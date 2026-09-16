@@ -18,6 +18,7 @@ Last updated 2026-11-29
 | scidthemes   | 1.0        |       |       | https://sourceforge.net/projects/scid/files/Scid/Additional%20Files/ | 1.0                              | TCL                     |
 | taccle       | 1.4        | y     |       | https://github.com/SAOImageDS9/taccle-maintenance                    | previous upstream abandoned      | GPL-2.0                 |
 | tcl9.0       | 9.0.4      |       | y     | https://github.com/tcltk/tcl                                         | 9.1.0 (9.0.4 on 9.0 branch) (6)  | TCL                     |
+| tclasdf      |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | tclfitsy     |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | tcllib       | 2.0        |       |       | https://github.com/tcltk/tcllib                                      | 2.0                              | TCL                     |
 | tclsignal    | 1.5.0      | y     |       | https://github.com/SAOImageDS9/tclsignal-maintenance                 | 1.5.0                            | HPND                    |

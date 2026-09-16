@@ -4,7 +4,7 @@ Last updated 2026-11-29
 
 | name         | version    | SAO   | dirty | upstream                                                             | latest                           | license                 |
 | ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| ast          | 9.4.1      |       |       | https://github.com/Starlink/ast                                      | 9.5.0                            | LGPL-3.0-or-later       |
+| ast          | 9.4.1      |       | y     | https://github.com/Starlink/ast                                      | 9.4.1 (6)                        | LGPL-3.0-or-later       |
 | awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                       | Zlib                    |
 | certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                       | MPL-2.0                 |
 | ds9          | 8.8        | y     |       |                                                                      |                                  | GPL-3.0                 |
@@ -37,6 +37,7 @@ Last updated 2026-11-29
 | tktable      | 2.12.2     |       |       | https://github.com/bohagan1/TkTable                                  | 2.12.2 + master ba66aa6 (9)      | TCL                     |
 | tls          | 2.0.1      |       | y     | https://core.tcl-lang.org/tcltls/index                               | 2.0.1 (5)                        | TCL                     |
 | ttkthemes    | 3.3.0      |       |       | https://github.com/TkinterEP/ttkthemes/                              | 3.3.0                            | GPL-3.0                 |
+| utils        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | vector       |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                            | MIT (15)                |
 | zlib         | 1.3.2      |       |       | https://github.com/madler/zlib                                       | 1.3.2                            | Zlib                    |

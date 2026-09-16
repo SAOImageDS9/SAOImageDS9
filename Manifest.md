@@ -4,13 +4,14 @@ Last updated 2026-11-29
 
 | name         | version    | SAO   | dirty | upstream                                                             | latest                           | license                 |
 | ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| ast          | 9.2.14     |       |       | https://github.com/Starlink/ast                                      | 9.5.0                            | LGPL-3.0-or-later       |
+| ast          | 9.4.1      |       |       | https://github.com/Starlink/ast                                      | 9.5.0                            | LGPL-3.0-or-later       |
 | awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                       | Zlib                    |
 | certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                       | MPL-2.0                 |
 | ds9          | 8.8        | y     |       |                                                                      |                                  | GPL-3.0                 |
 | fickle       | 2.2        | y     |       | https://github.com/SAOImageDS9/fickle-maintenance                    | previous upstream abandoned      | GPL-2.0                 |
 | fitsy        |            | y     |       |                                                                      | (10)                             | GPL-3.0                 |
 | funtools     | 1.5.0      | y     | y     | https://github.com/SAOImageDS9/funtools-maintenance                  | abandoned                        | GPL-2.0-or-later (12)   |
+| libyaml      | 0.2.5      |       |       | https://github.com/yaml/libyaml                                      | 0.2.5                            | MIT                     |
 | openssl      | 3.5.9      |       |       | https://github.com/openssl/openssl                                   | 4.1.0 (3.5.9 on 3.5 LTS)         | Apache-2.0              |
 | pdf4tcl      | 0.9.4      |       |       | https://sourceforge.net/projects/pdf4tcl/                            | 0.9.4                            | TCL                     |
 | scidthemes   | 1.0        |       |       | https://sourceforge.net/projects/scid/files/Scid/Additional%20Files/ | 1.0                              | TCL                     |

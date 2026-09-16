@@ -39,6 +39,7 @@ Last updated 2026-11-29
 | ttkthemes    | 3.3.0      |       |       | https://github.com/TkinterEP/ttkthemes/                              | 3.3.0                            | GPL-3.0                 |
 | vector       |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                            | MIT (15)                |
+| zlib         | 1.3.2      |       |       | https://github.com/madler/zlib                                       | 1.3.2                            | Zlib                    |
 | -- -- --     |            |       |       |                                                                      |                                  |                         |
 | compilers    |            | y     |       |                                                                      |                                  | LGPL-2.1 (tcc)          |
 | macos        |            | y     |       |                                                                      |                                  | GPL-3.0                 |

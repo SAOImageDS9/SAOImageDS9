@@ -4,7 +4,7 @@ Last updated 2026-11-29
 
 | name         | version    | SAO   | dirty | upstream                                                             | latest                           | license                 |
 | ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| ast          | 9.4.1      |       | y     | https://github.com/Starlink/ast                                      | 9.4.1 (6)                        | LGPL-3.0-or-later       |
+| ast          | 9.5.0      |       | y     | https://github.com/Starlink/ast                                      | 9.5.0 (6)                        | LGPL-3.0-or-later       |
 | awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                       | Zlib                    |
 | bzip2        | 1.0.8      |       |       | https://sourceware.org/pub/bzip2/                                    | 1.0.8                            | bzip2-1.0.6             |
 | certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                       | MPL-2.0                 |

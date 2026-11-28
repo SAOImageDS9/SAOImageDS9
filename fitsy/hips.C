@@ -42,6 +42,14 @@ class FitsHiPSTile : public FitsFitsAllocGZ {
 public:
   FitsHiPSTile(const char* fn, FitsFile::ScanMode mode)
     : FitsFitsAllocGZ(fn, mode, FitsFile::NOFLUSH) {}
+  // The base destructor only closes a stream whose load failed: a valid
+  // one may still be shared by a FitsMosaicNext* and is left to done().
+  // Nothing shares a HiPS tile, and the call sites below are stack
+  // temporaries that never call done(), so every tile that read cleanly
+  // leaked its gzFile -- about one handle per tile per load, until the
+  // descriptor table ran out and ds9 stopped answering. close() is
+  // idempotent (see FitsStream<T>::close), so release it either way.
+  virtual ~FitsHiPSTile() { close(); }
 };
 #else
 class FitsHiPSTile : public FitsFitsMMap {

@@ -1456,7 +1456,9 @@ proc MarkerLoadFrames {str frames format sys sky} {
 	return
     }
 
-    if {[catch {glob $str} fns]} {
+    # Tcl 9 glob returns an empty list where Tcl 8 raised an
+    # error; both mean nothing matched.
+    if {[catch {glob $str} fns] || $fns == {}} {
 	# reset errors, we don't want to hear about it
 	InitError tcl
 

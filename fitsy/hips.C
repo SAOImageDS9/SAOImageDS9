@@ -31,33 +31,49 @@ using namespace std;
 #include "util.h"
 
 // Tiles, the Allsky image and a MOC are read through this rather than
-// FitsFitsMMap directly: FitsMMap is an empty stub on Windows (there
-// is no mmap there), so everything read through it came back invalid
-// -- every tile counted as bad and a local HiPS failed with "no
-// readable tiles at order N". The stream reader is what frmarker.C
-// already falls back to there for region FITS files. Same interface,
-// so the call sites below do not care which one they got.
-#ifdef __WIN32
-class FitsHiPSTile : public FitsFitsAllocGZ {
+// FitsFitsMMap directly, for two reasons.
+//
+// FitsMMap is an empty stub on Windows (there is no mmap there), so
+// everything read through it came back invalid -- every tile counted
+// as bad and a local HiPS failed with "no readable tiles at order N".
+// The stream reader is what frmarker.C already falls back to there for
+// region FITS files.
+//
+// And a tile may be compressed. IRSA's mirror of CDS/P/DSS2/red serves
+// Norder3/Allsky.fits as a gzip stream under that name: 4932972 bytes
+// that unpack to the 6417216-byte FITS it claims to be. The map reader
+// looks for SIMPLE at byte 0, so that survey's reduced Allsky was
+// unreadable everywhere but Windows -- reported as "Allsky.fits is
+// unreadable", with the order's tiles used instead.
+//
+// The map reader hands back a pointer into the mapping where the
+// stream reader allocates and copies each tile, so mmap stays the
+// first choice: the stream reader takes over only for a file mmap
+// could not read at all, which until now was simply a tile lost.
+class FitsHiPSTileGZ : public FitsFitsAllocGZ {
 public:
-  FitsHiPSTile(const char* fn, FitsFile::ScanMode mode)
+  FitsHiPSTileGZ(const char* fn, FitsFile::ScanMode mode)
     : FitsFitsAllocGZ(fn, mode, FitsFile::NOFLUSH) {}
   // The base destructor only closes a stream whose load failed: a valid
   // one may still be shared by a FitsMosaicNext* and is left to done().
-  // Nothing shares a HiPS tile, and the call sites below are stack
-  // temporaries that never call done(), so every tile that read cleanly
-  // leaked its gzFile -- about one handle per tile per load, until the
-  // descriptor table ran out and ds9 stopped answering. close() is
-  // idempotent (see FitsStream<T>::close), so release it either way.
-  virtual ~FitsHiPSTile() { close(); }
+  // Nothing shares a HiPS tile, and the call sites below never call
+  // done(), so every tile that read cleanly leaked its gzFile -- about
+  // one handle per tile per load, until the descriptor table ran out
+  // and ds9 stopped answering. close() is idempotent (see
+  // FitsStream<T>::close), so release it either way.
+  virtual ~FitsHiPSTileGZ() { close(); }
 };
-#else
-class FitsHiPSTile : public FitsFitsMMap {
-public:
-  FitsHiPSTile(const char* fn, FitsFile::ScanMode mode)
-    : FitsFitsMMap(fn, mode) {}
-};
+
+static FitsFile* openHiPSTile(const char* fn, FitsFile::ScanMode mode)
+{
+#ifndef __WIN32
+  FitsFile* ff = new FitsFitsMMap(fn, mode);
+  if (ff->isValid())
+    return ff;
+  delete ff;
 #endif
+  return new FitsHiPSTileGZ(fn, mode);
+}
 
 // The deepest map chosen automatically: nside 2048 is 50M pixels
 // (200 MB). A window samples the map itself (FitsHPX flat, which takes
@@ -744,7 +760,8 @@ std::shared_ptr<const float> FitsHiPS::tile(int order, long long npix,
 	    for (size_t ii=0; ii<(size_t)ww*ww; ii++)
 	      ident_[ii] = ii;
 	}
-	FitsHiPSTile ff(fn, FitsFile::EXACTIMAGE);
+	unique_ptr<FitsFile> ff_(openHiPSTile(fn, FitsFile::EXACTIMAGE));
+	FitsFile& ff = *ff_;
 	if (ident_ && ff.isValid() && ff.isImage() &&
 	    ff.head()->naxis(0) == ww && ff.head()->naxis(1) == ww) {
 	  img = HiPSImagePtr(new (nothrow) HiPSImage(ww, ww));
@@ -962,7 +979,8 @@ int FitsHiPS::allskyWidth(int order)
     int nx =0;
     int ny =0;
     if (!strcmp(tileExt_, "fits")) {
-      FitsHiPSTile img(fn, FitsFile::EXACTIMAGE);
+      unique_ptr<FitsFile> img_(openHiPSTile(fn, FitsFile::EXACTIMAGE));
+      FitsFile& img = *img_;
       if (img.isValid() && img.isImage()) {
 	nx = img.head()->naxis(0);
 	ny = img.head()->naxis(1);
@@ -1005,7 +1023,8 @@ int FitsHiPS::mocTiles(const char* fn, int order, std::vector<long long>* out)
   out->clear();
   if (order < 0 || order > 29)
     return 0;
-  FitsHiPSTile ff(fn, FitsFile::RELAXTABLE);
+  unique_ptr<FitsFile> ff_(openHiPSTile(fn, FitsFile::RELAXTABLE));
+  FitsFile& ff = *ff_;
   if (!ff.isValid() || !ff.isBinTable() || !ff.data())
     return 0;
   FitsHead* hd = ff.head();
@@ -1249,7 +1268,8 @@ int FitsHiPS::buildMap(float* map)
     char* fn = allskyPath(order_, tileExt_);
     int ncol = allskyCols(order_);
     if (fits) {
-      FitsHiPSTile img(fn, FitsFile::EXACTIMAGE);
+      unique_ptr<FitsFile> img_(openHiPSTile(fn, FitsFile::EXACTIMAGE));
+      FitsFile& img = *img_;
       if (img.isValid() && img.isImage()) {
 	for (int nn=0; nn<ntile_; nn++) {
 	  if (copyBlock(&img, (nn/ncol)*ww, (nn%ncol)*ww, ww, map+nn*w2, sub))
@@ -1278,7 +1298,8 @@ int FitsHiPS::buildMap(float* map)
       char* fn = tilePath(order_, nn, tileExt_);
       if (fileExists(fn)) {
 	if (fits) {
-	  FitsHiPSTile img(fn, FitsFile::EXACTIMAGE);
+	  unique_ptr<FitsFile> img_(openHiPSTile(fn, FitsFile::EXACTIMAGE));
+	  FitsFile& img = *img_;
 	  if (img.isValid() && img.isImage() &&
 	      img.head()->naxis(0) == ww && img.head()->naxis(1) == ww &&
 	      copyBlock(&img, 0, 0, ww, map+nn*w2, sub))

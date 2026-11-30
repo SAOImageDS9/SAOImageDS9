@@ -1,52 +1,52 @@
 # List of SAOImageDS9 packages
 
-Last updated 2026-11-26
+Last updated 2026-11-29
 
-| name         | version    | SAO   | dirty | upstream                                                             | latest                          |
-| ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | ------------------------------- |
-| ast          | 9.2.14     |       |       | https://github.com/Starlink/ast                                      | 9.5.0                           |
-| awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                      |
-| certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                      |
-| ds9          | 8.8        | y     |       |                                                                      |                                 |
-| fickle       | 2.2        | y     |       | https://github.com/SAOImageDS9/fickle-maintenance                    | previous upstream abandoned     |
-| fitsy        |            | y     |       |                                                                      | (10)                            |
-| funtools     | 1.5.0      | y     | y     | https://github.com/SAOImageDS9/funtools-maintenance                  | abandoned                       |
-| openssl      | 3.5.9      |       |       | https://github.com/openssl/openssl                                   | 4.1.0 (3.5.9 on 3.5 LTS)        |
-| pdf4tcl      | 0.9.4      |       |       | https://sourceforge.net/projects/pdf4tcl/                            | 0.9.4                           |
-| scidthemes   | 1.0        |       |       | https://sourceforge.net/projects/scid/files/Scid/Additional%20Files/ | 1.0                             |
-| taccle       | 1.4        | y     |       | https://github.com/SAOImageDS9/taccle-maintenance                    | previous upstream abandoned     |
-| tcl9.0       | 9.0.4      |       | y     | https://github.com/tcltk/tcl                                         | 9.1.0 (9.0.4 on 9.0 branch) (6) |
-| tclfitsy     |            | y     |       |                                                                      |                                 |
-| tcllib       | 2.0        |       |       | https://github.com/tcltk/tcllib                                      | 2.0                             |
-| tclsignal    | 1.5.0      | y     |       | https://github.com/SAOImageDS9/tclsignal-maintenance                 | 1.5.0                           |
-| tclxml       | 3.2        | y     | y     | https://tclxml.sourceforge.net/tclxml.html                           | forked from 3.2                 |
-| tclxmlrpc    | 1.0        | y     |       |                                                                      |                                 |
-| ~~tclzipfs~~ | ~~1.0.1~~  | ~~y~~ |       | ~~https://github.com/wjoye/tclzipfs~~                                | ~~?not sure if incl. in 9?~~    |
-| tk9.0        | 9.0.4      |       | y     | https://github.com/tcltk/tk                                          | 9.1.0 (9.0.4 on 9.0 branch) (11) |
-| tkagif       | 1.1        | y     |       | https://github.com/SAOImageDS9/tkagif-maintenance                    | 1.1                             |
-| tkblt        | 3.3        | y     | y     | https://github.com/SAOImageDS9/tkblt-maintenance                     | previous upstream abandoned (1) |
-| tkcon        | 2.8.1      |       |       | https://github.com/bohagan1/TkCon                                    | 2.8.1 + master 74212b6 (9)      |
-| tkdnd        | 2.9.5      |       | y     | https://github.com/petasis/tkdnd                                     | 2.9.5 (8)                       |
-| tkhtml1      | 1.1        | y     | y     | https://github.com/SAOImageDS9/tkhtml1-maintenance                   | previous upstream abandoned (2) |
-| **tkimg**    | 2.1.2      |       | y     | https://sourceforge.net/projects/tkimg/                              | 2.1.2 (4)                       |
-| tklib        | 0.9        |       |       | https://github.com/tcltk/tklib                                       | 0.9                             |
-| tkmpeg       | 1.1        | y     |       | https://github.com/SAOImageDS9/tkmpeg-maintenance                    | 1.1                             |
-| tksao        |            | y     |       |                                                                      |                                 |
-| ~~tksvg~~    | ~~0.7.2~~  |       | ~~y~~ | ~~https://github.com/wjoye/tksvg~~                                   | removed (3)                     |
-| tktable      | 2.12.2     |       |       | https://github.com/bohagan1/TkTable                                  | 2.12.2 + master ba66aa6 (9)     |
-| tls          | 2.0.1      |       | y     | https://core.tcl-lang.org/tcltls/index                               | 2.0.1 (5)                       |
-| ttkthemes    | 3.3.0      |       |       | https://github.com/TkinterEP/ttkthemes/                              | 3.3.0                           |
-| vector       |            | y     |       |                                                                      |                                 |
-| xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                           |
-| -- -- --     |            |       |       |                                                                      |                                 |
-| compilers    |            | y     |       |                                                                      |                                 |
-| macos        |            | y     |       |                                                                      |                                 |
-| tclconfig    | 2016-03-11 | ?     |       | https://core.tcl-lang.org/tclconfig                                  | 2016-03-11                      |
-| tkmacosx     |            | y     |       |                                                                      |                                 |
-| tkwin        |            | y     |       |                                                                      |                                 |
-| unix         |            | y     |       |                                                                      |                                 |
-| win          |            | y     |       |                                                                      |                                 |
-|              |            |       |       |                                                                      |                                 |
+| name         | version    | SAO   | dirty | upstream                                                             | latest                           | license                 |
+| ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| ast          | 9.2.14     |       |       | https://github.com/Starlink/ast                                      | 9.5.0                            | LGPL-3.0-or-later       |
+| awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                       | Zlib                    |
+| certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                       | MPL-2.0                 |
+| ds9          | 8.8        | y     |       |                                                                      |                                  | GPL-3.0                 |
+| fickle       | 2.2        | y     |       | https://github.com/SAOImageDS9/fickle-maintenance                    | previous upstream abandoned      | GPL-2.0                 |
+| fitsy        |            | y     |       |                                                                      | (10)                             | GPL-3.0                 |
+| funtools     | 1.5.0      | y     | y     | https://github.com/SAOImageDS9/funtools-maintenance                  | abandoned                        | GPL-2.0-or-later (12)   |
+| openssl      | 3.5.9      |       |       | https://github.com/openssl/openssl                                   | 4.1.0 (3.5.9 on 3.5 LTS)         | Apache-2.0              |
+| pdf4tcl      | 0.9.4      |       |       | https://sourceforge.net/projects/pdf4tcl/                            | 0.9.4                            | TCL                     |
+| scidthemes   | 1.0        |       |       | https://sourceforge.net/projects/scid/files/Scid/Additional%20Files/ | 1.0                              | TCL                     |
+| taccle       | 1.4        | y     |       | https://github.com/SAOImageDS9/taccle-maintenance                    | previous upstream abandoned      | GPL-2.0                 |
+| tcl9.0       | 9.0.4      |       | y     | https://github.com/tcltk/tcl                                         | 9.1.0 (9.0.4 on 9.0 branch) (6)  | TCL                     |
+| tclfitsy     |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| tcllib       | 2.0        |       |       | https://github.com/tcltk/tcllib                                      | 2.0                              | TCL                     |
+| tclsignal    | 1.5.0      | y     |       | https://github.com/SAOImageDS9/tclsignal-maintenance                 | 1.5.0                            | HPND                    |
+| tclxml       | 3.2        | y     | y     | https://tclxml.sourceforge.net/tclxml.html                           | forked from 3.2                  | BSD-style (Zveno/ACSys) |
+| tclxmlrpc    | 1.0        | y     |       |                                                                      |                                  | GPL-3.0                 |
+| ~~tclzipfs~~ | ~~1.0.1~~  | ~~y~~ |       | ~~https://github.com/wjoye/tclzipfs~~                                | ~~?not sure if incl. in 9?~~     |                         |
+| tk9.0        | 9.0.4      |       | y     | https://github.com/tcltk/tk                                          | 9.1.0 (9.0.4 on 9.0 branch) (11) | TCL                     |
+| tkagif       | 1.1        | y     |       | https://github.com/SAOImageDS9/tkagif-maintenance                    | 1.1                              | GPL-2.0                 |
+| tkblt        | 3.3        | y     | y     | https://github.com/SAOImageDS9/tkblt-maintenance                     | previous upstream abandoned (1)  | MIT                     |
+| tkcon        | 2.8.1      |       |       | https://github.com/bohagan1/TkCon                                    | 2.8.1 + master 74212b6 (9)       | TCL                     |
+| tkdnd        | 2.9.5      |       | y     | https://github.com/petasis/tkdnd                                     | 2.9.5 (8)                        | TCL                     |
+| tkhtml1      | 1.1        | y     | y     | https://github.com/SAOImageDS9/tkhtml1-maintenance                   | previous upstream abandoned (2)  | LGPL-2.0-or-later (13)  |
+| **tkimg**    | 2.1.2      |       | y     | https://sourceforge.net/projects/tkimg/                              | 2.1.2 (4)                        | TCL (14)                |
+| tklib        | 0.9        |       |       | https://github.com/tcltk/tklib                                       | 0.9                              | TCL                     |
+| tkmpeg       | 1.1        | y     |       | https://github.com/SAOImageDS9/tkmpeg-maintenance                    | 1.1                              | GPL-2.0                 |
+| tksao        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| ~~tksvg~~    | ~~0.7.2~~  |       | ~~y~~ | ~~https://github.com/wjoye/tksvg~~                                   | removed (3)                      |                         |
+| tktable      | 2.12.2     |       |       | https://github.com/bohagan1/TkTable                                  | 2.12.2 + master ba66aa6 (9)      | TCL                     |
+| tls          | 2.0.1      |       | y     | https://core.tcl-lang.org/tcltls/index                               | 2.0.1 (5)                        | TCL                     |
+| ttkthemes    | 3.3.0      |       |       | https://github.com/TkinterEP/ttkthemes/                              | 3.3.0                            | GPL-3.0                 |
+| vector       |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                            | MIT (15)                |
+| -- -- --     |            |       |       |                                                                      |                                  |                         |
+| compilers    |            | y     |       |                                                                      |                                  | LGPL-2.1 (tcc)          |
+| macos        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| tclconfig    | 2016-03-11 | ?     |       | https://core.tcl-lang.org/tclconfig                                  | 2016-03-11                       | TCL                     |
+| tkmacosx     |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| tkwin        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| unix         |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+| win          |            | y     |       |                                                                      |                                  | GPL-3.0                 |
+|              |            |       |       |                                                                      |                                  |                         |
 
 (1) There is a newer fork 'version 4' at https://sourceforge.net/p/blt/src/ci/master/tree/. Should review and decide if adopt or keep separate.
 
@@ -69,3 +69,14 @@ Last updated 2026-11-26
 (10) fitsy reads TIFF at full depth (fitsy/tiff.C, TODO_TIFF16.md) through tkimg's libtiff, the `tifftcl` package, by its stubs table. So fitsy is built after tkimg in `{unix,macos,win}/Makefile.in`, compiles against `tkimg/libtiff` and `tkimg/libtiff/libtiff`, and relies on the `-ltifftclstub` already on ds9's link line. The Deflate codec it decodes is registered by tkimg's `Tkimgtiff_Init` at ds9 startup.
 
 (11) tk9.0: backported the core-9-0-branch fix for Tk ticket 6872190648 (upstream 0d024c3882), which drops a CGColorSpaceRelease of a colorspace obtained with CGImageGetColorSpace in macosx/tkMacOSXImage.c CreateCGImageFromDrawableRect(). The over-release freed the display colorspace shared with window layers, and Aqua ds9 crashed intermittently in CGColorSpaceRelease during a Core Animation commit. Drop this note once a Tk release includes the fix.
+
+
+(12) funtools: the top-level `copyright` file says GPL-2.0-or-later, but the bundled `COPYING` is the LGPL-2.1 text. The table follows `copyright`, which is what the source headers refer to.
+
+(13) tkhtml1: the source headers and `COPYRIGHT` (D. Richard Hipp) say GNU Library GPL version 2 or later, but the `LICENSE` file added by the maintenance fork is the GPL-2.0 text. The table follows the source headers.
+
+(14) tkimg: the package itself is under the Tcl license, but the bundled image libraries keep their own licenses (libjpeg: IJG, libpng: libpng, zlib: Zlib, libtiff: libtiff).
+
+(15) xpa: `LICENSE` and `README` say MIT, which replaced the GPL-2.0-or-later terms still in the older `copyright` file.
+
+License column: identifiers are SPDX where one fits. "TCL" is the Tcl/Tk BSD-style license (`license.terms`) and its close copies (pdf4tcl, scidthemes, tkcon, tktable, tkdnd, tls). SAO packages with no license file of their own (ds9, fitsy, tksao, vector, tclxmlrpc, and the platform directories) point their source headers at the top-level `copyright` file, which is GPL version 3 only. tclsignal is a historical permission notice (HPND-style) from Schwartz Computer Consulting Services; tclxml is a permissive "free for any purpose, keep this notice" license from Zveno, Explain and ACSys.

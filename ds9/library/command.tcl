@@ -609,7 +609,14 @@ proc ProcessCommand {argv argc} {
 		    win32 {
 			# if win32 and envoked via DOS shell
 			# we must expand wildcards ourselves
-			if {[catch {glob $item} fns]} {
+			# Tcl 9 glob returns an empty list where Tcl 8 raised an
+			# error, so a name that matched nothing has to be caught
+			# here as well: it is a name to load as it stands, not
+			# nothing. Anything carrying [options] -- foo.fits[3], a
+			# HiPS dir[norder=2] -- reads as a glob character class
+			# that matches no file, and was being dropped from the
+			# command line without a word.
+			if {[catch {glob $item} fns] || $fns == {}} {
 			    # cygwin/double click/DOS Shell no wildcards
 			    CommandLineLoad $item argv i
 			} else {

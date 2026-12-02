@@ -3808,8 +3808,17 @@ void Base::hpxWindowGeometry(FitsImage* ptr, double* pix, int* ww, int* hh)
   Vector bf = currentContext->blockFactor();
   double wanted = pp/zz;           // [deg] per window pixel per screen pixel
   *pix = wanted > ph ? wanted : ph;
-  *ww = (int)ceil(2*options->width*bf[0]*wanted / *pix);
-  *hh = (int)ceil(2*options->height*bf[1]*wanted / *pix);
+  // sized in displayed (blocked) pixels, even (as reshape() makes a
+  // window), then blocked up: rounding the blocked-up size instead left a
+  // blocked window a displayed pixel short of an unblocked one whenever
+  // the unblocked size came out odd (2*474/8 = 118.5 -> 119 -> 120, but
+  // 2*474*2/8 = 237 -> 238 window pixels = 119 displayed)
+  int dw = (int)ceil(2*options->width*wanted / *pix);
+  int dh = (int)ceil(2*options->height*wanted / *pix);
+  dw += dw % 2;
+  dh += dh % 2;
+  *ww = (int)ceil(dw*bf[0]);
+  *hh = (int)ceil(dh*bf[1]);
 
   // no bigger than the projection allows
   int mw = *ww, mh = *hh;

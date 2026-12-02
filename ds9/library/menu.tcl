@@ -142,6 +142,16 @@ proc AquaMenuProxy {real args} {
 			      [AquaMenuDeferOpts [lrange $args 2 end]]]
 	    }
 	}
+	entrycget {
+	    # entrycget index option: hide the wrapper, so callers that
+	    # look an entry up by its -command still find it
+	    set rr [uplevel 1 [list $real {*}$args]]
+	    if {[lindex $args 2] eq {-command} && [llength $rr] == 2 \
+		    && [lindex $rr 0] eq {AquaMenuDefer}} {
+		set rr [lindex $rr 1]
+	    }
+	    return $rr
+	}
 	inv* {
 	    # a scripted invoke is not affected by the bug, and callers
 	    # expect the command to have run (and its result) on return.

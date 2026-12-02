@@ -729,6 +729,11 @@ proc UpdateGraphAxisX {frame which} {
 	    horz {set xmax [$ds9(canvas) itemcget $frame -width]}
 	    vert {set xmax [$ds9(canvas) itemcget $frame -height]}
 	}
+	# sanity check: a tiled frame squeezed by its colorbar/graphs
+	# can end up with zero size, and blt rejects -min 0 -max 0
+	if {$xmax < 1} {
+	    set xmax 1
+	}
 	$gr xaxis configure -min 0 -max $xmax
 	$gr x2axis configure -min 0 -max $xmax
     } else {

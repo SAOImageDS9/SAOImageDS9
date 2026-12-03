@@ -136,7 +136,26 @@ proc CATExec {varname} {
 	puts stderr "CATExec $varname"
     }
 
-    VOTParse $var(catdb) $var(token)
+    if {![VOTParse $var(catdb) $var(token)]} {
+	# 404 and 503 come here too, in case the reply is a VOTable
+	# explaining the error. When it is not (e.g. an html error page),
+	# say what the server returned, not why the xml parser choked.
+	set code [http::ncode $var(token)]
+	if {$code >= 400} {
+	    upvar #0 $var(token) t
+	    set host [lindex [split $t(url) /] 2]
+	    set msg "[msgcat::mc {Unable to load catalog}] $var(catalog): $host [msgcat::mc {returned}] [lrange [http::code $var(token)] 1 end]"
+
+	    global errorInfo
+	    set errorInfo {}
+	    ARError $varname $msg
+	    if {$var(sync)} {
+		Error $msg
+	    }
+	    CATLoadDone $varname
+	    return
+	}
+    }
     ARDone $varname
     # row numbers refer to the old catalog
     set var(filter) [TBLRowFilterStrip $var(filter)]

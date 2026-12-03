@@ -4,6 +4,7 @@
 
 package provide DS9 1.0
 
+# returns 0 if the reply is not XML, e.g. a server's html error page
 proc VOTParse {t token} {
     upvar #0 $t T
     global $t
@@ -27,13 +28,16 @@ proc VOTParse {t token} {
 
     set T(tree,state) {}
     set T(tree,prev) {}
+    set rr 1
     if {[catch {$xml parse [http::data $token]} err]} {
 	if {$debug(tcl,cat) || $debug(tcl,sia) || $debug(tcl,fp)} {
 	    puts stderr "VOTParse Error: $err"
 	}
+	set rr 0
     }
 
     $xml free
+    return $rr
 }
 
 proc VOTRead {t fn} {

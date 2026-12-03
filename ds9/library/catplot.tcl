@@ -51,6 +51,11 @@ proc CATPlotGenerate {varname} {
     upvar #0 $varname var
     global $varname
 
+    # nothing to plot if the catalog never loaded (e.g. server down)
+    if {![TBLValidDB $var(tbldb)]} {
+	return
+    }
+
     CATPlotPrune $varname
     set vvarname $var(plot,var)
     if {$vvarname == {}} {
@@ -89,6 +94,11 @@ proc CATPlotCreate {varname} {
 proc CATPlotUpdate {varname} {
     upvar #0 $varname var
     global $varname
+
+    # nothing to plot if the catalog never loaded (e.g. server down)
+    if {![TBLValidDB $var(tbldb)]} {
+	return
+    }
 
     CATPlotPrune $varname
     foreach vvarname $var(plots) {
@@ -413,6 +423,11 @@ proc CATHistogramGenerate {varname} {
     upvar #0 $varname var
     global $varname
 
+    # nothing to plot if the catalog never loaded (e.g. server down)
+    if {![TBLValidDB $var(tbldb)]} {
+	return
+    }
+
     CATHistogramPrune $varname
     set vvarname $var(hist,var)
     if {$vvarname == {}} {
@@ -454,6 +469,11 @@ proc CATHistogramCreate {varname} {
 proc CATHistogramUpdate {varname} {
     upvar #0 $varname var
     global $varname
+
+    # nothing to plot if the catalog never loaded (e.g. server down)
+    if {![TBLValidDB $var(tbldb)]} {
+	return
+    }
 
     CATHistogramPrune $varname
     foreach vvarname $var(hists) {

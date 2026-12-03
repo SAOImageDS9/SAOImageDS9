@@ -1617,11 +1617,12 @@ proc LayoutFrameAdjust {wvar hvar} {
 	incr hh -$canvas(gap)
     }
 
-    # sanity check
-    if {$ww<0} {
+    # sanity check: a frame needs at least one pixel, or it can't
+    # create its XImage
+    if {$ww<1} {
 	set ww 1
     }
-    if {$hh<0} {
+    if {$hh<1} {
 	set hh 1
     }
 }

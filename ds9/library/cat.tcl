@@ -145,13 +145,7 @@ proc CATExec {varname} {
 	    upvar #0 $var(token) t
 	    set host [lindex [split $t(url) /] 2]
 	    set msg "[msgcat::mc {Unable to load catalog}] $var(catalog): $host [msgcat::mc {returned}] [lrange [http::code $var(token)] 1 end]"
-
-	    global errorInfo
-	    set errorInfo {}
-	    ARError $varname $msg
-	    if {$var(sync)} {
-		Error $msg
-	    }
+	    TBLError $varname $msg
 	    CATLoadDone $varname
 	    return
 	}

@@ -55,11 +55,25 @@ proc TBLGetURLFinish {varname token} {
 
     upvar #0 $token t
 
-    # Code
-    set code [http::ncode $token]
-
     # Log it
     HTTPLog $token
+
+    # no reply at all: there is no code to report, say why
+    set status [http::status $token]
+    if {$status != {ok}} {
+	global ihttp
+	set host [lindex [split $t(url) /] 2]
+	switch -- $status {
+	    timeout {set why "[msgcat::mc {no response after}] [expr {$ihttp(timeout)/1000}] [msgcat::mc {seconds}]"}
+	    eof {set why [msgcat::mc {connection closed without a reply}]}
+	    default {set why [http::error $token]}
+	}
+	TBLError $varname "[msgcat::mc {Unable to load from}] $host: $why"
+	return
+    }
+
+    # Code
+    set code [http::ncode $token]
 
     # Result?
     switch -- $code {
@@ -89,6 +103,20 @@ proc TBLGetURLFinish {varname token} {
 	default {
 	    eval [list $var(proc,error) $varname "[msgcat::mc {Error code was returned}] $code"]
 	}
+    }
+}
+
+# show an error in the dialog's status, and report it to the caller of
+# a synchronous (XPA, SAMP, command line) request
+proc TBLError {varname msg} {
+    upvar #0 $varname var
+    global $varname
+    global errorInfo
+
+    set errorInfo {}
+    eval [list $var(proc,error) $varname $msg]
+    if {$var(sync)} {
+	Error $msg
     }
 }
 

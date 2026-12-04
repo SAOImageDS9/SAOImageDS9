@@ -7,304 +7,574 @@
 <body>
 <h1 id="sun.pngsaoimageds9-version-8.8-release-notes"><img alt="" src="../sun.png" align="middle">SAOImageDS9
 Version 8.8.2 Release Notes</h1>
+<h2 id="highlights">Highlights</h2>
 <ul>
-<li><strong>BLOCK</strong>: New option to treat NaN pixel values as 0
-when blocking.</li>
-<li><strong>COLOR</strong>: The <code>Color</code> menu now displays
-<em>swatches</em> of each color map. This can be disabled by deselecting
-<code>View</code> -&gt; <code>Icons</code></li>
-<li><strong>TKSAO</strong>: (Internal) Region vertices are now passed
-between the Tcl/Tk and C/C++ layer by variable name rather than string
-to allow for arbitrarily long polygons.</li>
-<li><strong>HEALPIX</strong>: Fix for matching frames with HEALPIX (and
-other) non-linear projections. ds9 now warns if the WCS alignment fit
-fails.</li>
-<li><strong>XPA</strong>: fix (most) issues with passing binary data on
-Windows.</li>
-<li><strong>DS9</strong>: Now saves a list of recently opened images.
-<code>File</code> -&gt; <code>Open Recent</code></li>
-<li><strong>ADVANCED VIEW</strong>: Generated a new set of icons that
-are more consistent. The bottom icon bar is now separated into visual
-groups (Block, Zoom, Frame, View).</li>
-<li><strong>ADVANCED VIEW</strong>: Buttons now also open/raise|close
-parameter windows (grid, contour, colormap, layout, smooth)</li>
-<li><strong>ADVANCED VIEW</strong>: New <code>Tile Parameters</code>
-button in the bottom icon row.</li>
-<li><strong>PLOT</strong>: Multiple data points can now be selected
-using one of the new selection geometries: <code>Circle</code>,
-<code>Box</code>, <code>Polygon</code>, or <code>Freehand</code>. Use
-<code>Shift+Drag</code> to add to existing selection.</li>
-<li><strong>PLOT</strong>: Improve error reporting, especially when
-running <code>plot</code> commands (eg via xpa) but no plots are
-created.</li>
-<li><strong>PLOT</strong>: add buttons (icons) for one-click
-actions</li>
-<li><strong>CATALOG</strong>: new option to filter the catalog on the
-selected points</li>
-<li><strong>REGION</strong>: new <code>freehand</code> option to create
-a polygon. <code>freehandline</code> creates a freehand line
-segment</li>
-<li><strong>ILLUSTRATE</strong>: new <code>freehand</code> option to
-create a polygon. <code>freehandline</code> creates a freehand line
-segment</li>
-<li><strong>ILLUSTRATE</strong>: Illustrate mode has its own freehand
-tolerance preference (<code>Preferences</code> -&gt;
-<code>Illustrate</code> -&gt; <code>Freehand</code>), separate from the
-region one.</li>
-<li><strong>ILLUSTRATE</strong>: preferences are now saved. Fixed bug
-where illustrate mode shape defaults would overwrite region shape
-defaults.</li>
-<li><strong>ILLUSTRATE</strong>: <code>xpaget $ds9 illustrate</code> now
-works (failed previously).</li>
-<li><strong>ILLUSTRATE</strong>: fix parser to accept commas and
-parentheses, eg <code>circle(a,b,c)</code>, and <code>key=value</code>
-properties, eg <code># color=red</code> (previously silently dropped).
-Double-quoted and braced text can now span multiple lines.</li>
-<li><strong>ILLUSTRATE</strong>: fix parser to stop losing shapes before
-a <code>line</code> segment.</li>
-<li><strong>ILLUSTRATE</strong>: Fixed bug where a frame hidden while
-Illustrate mode (or freeze) was on would no longer respond to the mouse
-and keyboard when shown again.</li>
-<li><strong>CATALOG</strong>: Better error reporting and support for
-catalog names with <code>.</code> in them</li>
-<li><strong>CATALOG</strong>: Clear plot row highlights when filtering
-catalog</li>
-<li><strong>REGION</strong>: Users can now choose different line-endings
-(caps) for <code>line</code>, <code>vector</code>, and
-<code>compass</code> shapes. These include the original
-<code>arrow</code> option with the new <code>openarrow</code>,
+<li><strong>HiPS surveys:</strong> Open Hierarchical Progressive Surveys
+(HiPS) from a local directory, a URL or by survey ID (for example
+<code>CDS/P/DSS2/color</code>). Remote tiles download in the background,
+and zoomed-in views fetch deeper tiles as you go.</li>
+<li><strong>Flexible frame layouts:</strong> Frames can be individually
+resized and repositioned within a tile grid, for example one large frame
+beside two small ones.</li>
+<li><strong>Glyph point regions:</strong> Use your own image (PNG, GIF,
+JPEG or SVG), or one of the built-in crosshair markers, as a point
+region or catalog symbol.</li>
+<li><strong>HEALPix all-sky and zenithal projections:</strong> Resample
+HEALPix maps to Aitoff, Mollweide and other all-sky projections, or view
+them through zenithal and conic projections that update as you pan and
+zoom, and drag like a globe. A new dialog sets these options when you
+open a file, and loading is much faster.</li>
+<li><strong>GHS scale:</strong> A new Generalized Hyperbolic Stretch
+scale brings out detail around a chosen data value, with a live
+parameters dialog.</li>
+<li><strong>Interactive plot selection:</strong> Select plot points with
+circle, box, polygon or freehand shapes. Catalogs support several
+live-linked plots at once, including histograms.</li>
+<li><strong>Drag and drop:</strong> Drop images, regions, catalogs,
+color maps and other supported files onto the DS9 window to load
+them.</li>
+<li><strong>Favorite color maps:</strong> Save your favorite color maps.
+The <code>Color</code> menu now shows a swatch for each map.</li>
+<li><strong>Contour styles per level:</strong> Set the color, width and
+dash style of each contour level separately, including contours loaded
+from a file or pasted from another frame.</li>
+<li><strong>New line endings:</strong> <code>line</code>,
+<code>vector</code> and <code>compass</code> regions can end in arrows,
+circles, boxes, triangles, chevrons or bars.</li>
+<li><strong>Freehand drawing:</strong> Draw freehand polygons and lines
+in both Region and Illustrate modes.</li>
+<li><strong>Copy a table cell:</strong> Copy a single value from the
+catalog tool and the other DS9 tables.</li>
+<li><strong>Native TIFF:</strong> TIFF images load at their full data
+depth, including 16-bit integers.</li>
+<li><strong>AVM metadata:</strong> DS9 reads Astronomy Visualization
+Metadata from PNG, JPEG, TIFF and GIF images and rebuilds the WCS when
+it is present.</li>
+<li><strong>Faster:</strong> Multi-threaded blocking, much faster
+HEALPix loading, and a 2–5× overall speed-up from compiler
+optimization.</li>
+<li><strong>Open Recent:</strong> <code>File</code> →
+<code>Open Recent</code> lists recently opened images and HiPS
+surveys.</li>
+</ul>
+<hr />
+<h2 id="new-features-and-improvements">New features and
+improvements</h2>
+<h3 id="frames-and-layout">Frames and layout</h3>
+<ul>
+<li><strong>Custom frame layouts:</strong> Frames can now be resized and
+repositioned individually. For example, three frames can share a 3×2
+grid, with one frame filling a 2×2 block and the other two as 1×1 frames
+beside it. Open <code>Edit</code> → <code>Layout</code>. Keyboard
+shortcuts:
+<ul>
+<li><strong>Left / Right:</strong> remove or add a column</li>
+<li><strong>Up / Down:</strong> remove or add a row</li>
+<li><strong>Page Up / Page Down:</strong> increase or decrease the gap
+between frames</li>
+</ul></li>
+<li><strong>Smarter <code>refresh</code>:</strong> <code>refresh</code>
+now reloads the image when the file has been replaced (for example,
+written to a new file and then renamed), or when its header has grown
+(for example, CIAO tools adding <code>HISTORY</code> records). The image
+must still be compatible (same <code>BITPIX</code>, <code>NAXIS</code>
+and <code>NAXISn</code>). Pan and regions are kept. This does not apply
+to mosaics or RGB/HSV/HLS frames.</li>
+<li><strong>Safer <code>refresh</code>:</strong> <code>refresh</code>
+now checks that the image dimensions, data type and header byte offset
+have not changed before reloading.</li>
+<li><strong>Base color:</strong> A new <code>base</code> color
+preference sets the color shown in the gaps between frames in
+<code>tile</code> mode. It follows your theme by default.</li>
+</ul>
+<h3 id="regions">Regions</h3>
+<ul>
+<li><strong>Freehand shapes:</strong> The new <code>freehand</code>
+option draws a polygon and <code>freehandline</code> draws a freehand
+line. In the Region menu they appear as <em>Freehand Polygon</em> and
+<em>Freehand Segment</em>.</li>
+<li><strong>Line endings (caps):</strong> <code>line</code>,
+<code>vector</code> and <code>compass</code> shapes can end in
+<code>arrow</code> (the original style), <code>openarrow</code>,
 <code>chevron</code>, <code>circle</code>, <code>opencircle</code>,
 <code>box</code>, <code>openbox</code>, <code>triangle</code>,
-<code>opentriangle</code>, or <code>bar</code>.</li>
-<li><strong>REGION</strong>: line caps now scale with the
-<code>width</code> of the line. This is a small change in behavior for
-existing region files with shapes with arrows with width &gt; 1.</li>
-<li><strong>TKSVG</strong>: removed, no longer needed with Tcl/Tk 9</li>
-<li><strong>TKIMG</strong>: Updated to 2.1.2</li>
-<li><strong>TCL/TK</strong>: Update to 9.0.4</li>
-<li><strong>CERTIFI</strong>: Updated to 2026.10.23</li>
-<li><strong>TLS</strong>: updated to 2.0.1</li>
-<li><strong>OPENSSL</strong>: Update to 3.5.9 LTS (supported until April
-2030). OpenSSL 3.6 support ended November 1, 2026.</li>
-<li><strong>XPA</strong>: Updated to 2.2.2 (fixes to support binary
-files on Windows)</li>
-<li><strong>FUNTOOLS</strong>: Update to 1.5.1 (removes unused
-<code>gcat</code> tool).</li>
-<li><strong>FRAME</strong>: Users can now individually resize and
-reposition frames. For example 3 frames can be added to a 3x2 grid where
-1 frame takes up a 2x2 section and the other two frames as smaller 1x1
-on the opposite side. <code>Edit</code> -&gt; <code>Layout</code>. Arrow
-keys are keyboard shorts: Left - remove column, Right - add column, Up -
-remove row, Down - add row. PageUp and PageDown increase and decrease
-the gap between frames.</li>
-<li><strong>XPA</strong>: Fixed bug <code>frame move</code> commands:
-<code>first</code>, <code>last</code>, <code>forward</code>, and
-<code>back</code> were not working. Rather than moving the frame they
-were simply selecting the frame.</li>
-<li><strong>FRAME</strong>: add extra error checking when doing a
-<code>refresh</code> to be sure that image dimensions, datatype, and
-header (byte offset) haven’t changed.</li>
-<li><strong>FRAME</strong>: <code>refresh</code> now reloads the image
-if the file was replaced (eg written to a new file then renamed) or its
-header grew (eg CIAO tools adding <code>HISTORY</code> records), as long
-as the image is compatible (same <code>BITPIX</code>,
-<code>NAXIS</code>, <code>NAXISn</code>). Pan and regions are preserved.
-Not supported for mosaics or RGB/HSV/HLS frames.</li>
-<li><strong>PREFERENCES</strong>: added new <code>base</code> color.
-This is the color users see in the gap between frames in
-<code>tile</code> mode. By default it matches the users theme, but can
-now be changed to any color.</li>
-<li><strong>BLOCK</strong>: speed up. Now multi-threaded.</li>
-<li><strong>HEALPIX</strong>: speed up load, a lot (35sec to 6sec)</li>
-<li><strong>TKSAO</strong> and <strong>FITSY</strong>: turn on compiler
-optimization, overall speed up ~2-5x.</li>
-<li><strong>COLORMAP</strong>: Users can now save a list of their
-favorite color maps <code>Color</code> -&gt; <code>Favorite</code> -&gt;
-<code>Add name to favorites</code>. In Advanced view, the favorites are
-now shown in the top icon bar. New
-<code>cmap favorite add|delete|clear</code> commands added.</li>
-<li><strong>CONTOUR</strong>: Users can now specify separate line styles
-for each contour level: color, width, and dash. An
-<code>Apply Style to All</code> button copies the last changed style to
-every level.</li>
-<li><strong>CONTOUR</strong>: Fix issue with dashes not scaling well
-with zoom<br />
-</li>
-<li><strong>PDF</strong>: Fix problem with colorbar outline; it could
-inherit the line style (color, width, dash) of a region or contour drawn
-on the image.</li>
-<li><strong>TCLSH</strong>: Fix parallel build issue on Linux where
-<code>tclsh</code> is not built before it is needed (configured).</li>
-<li><strong>BUILD</strong>: (Internal) Removed dead
-<code>tclzipfs</code> build code; fixed Thread 3.0.6 configure for macOS
-framework builds.</li>
-<li><strong>SAMP</strong>: work on improving robustness when
-encountering errors that could cause SAMP clients to hang waiting on
-response. <code>ds9.get</code> always replies; outgoing calls now time
-out after 60 seconds instead of waiting forever; replies containing
-double quotes, and names, titles, and paths containing spaces, are no
-longer broken or truncated.</li>
-<li><strong>LANGUAGE</strong>: New Italian translation
-(<code>-language it</code>). The Czech, Danish, German, Spanish, French,
-Japanese, Portuguese, and Chinese translations now cover every message
-in the GUI, and many previously untranslated entries have been
-translated.</li>
-<li><strong>CATALOG</strong>: copy a single table value. Clicking a
-cell outlines it within the selected row; <code>Edit</code> -&gt;
-<code>Copy Cell</code> (<code>Shift-Ctrl-C</code>) copies it, and
-<code>Copy</code> still copies the selected rows. Right-clicking a cell
-opens a menu to copy the value, the row, or the column name. Also in the
-footprint, SIA, SIA registry, CDS catalog search and Prism tables, the
-HiPS window's list (where the clicked cell is shown in bold, underlined),
-and (value and row only) the Pixel Table.</li>
-<li><strong>CATALOG</strong>: Fix <code>Ctrl</code>-click dropping the
-previously selected rows when the earlier row had finished blinking.
-The footprint table always lost them.</li>
-<li><strong>THEMES</strong>: Updated <code>awthemes</code> to use UTF-8
-when reading files; caused run time failure with
-<code>LANG=zh|ja</code>.</li>
-<li><strong>CATALOG</strong>: Fix bug in xpa
-<code>catalog symbol N [shape|remove]</code> command calling an
-undefined command.</li>
-<li><strong>REGION</strong>: new <code>glyph</code> point shape: an
-image of your own (PNG, GIF, JPEG, even SVG) placed as a marker, drawn
-upright at a fixed size in screen pixels, with transparency. White in
-SVG images is drawn in the region color. <code>Region</code> -&gt;
-<code>Shape</code> -&gt; <code>Point</code> -&gt; <code>Glyph</code>
-(also in the Advanced view’s Region Shape icon menu),
-<code>point(x,y) # point=glyph [size] {file}</code> in region files, and
-<code>regions shape glyph point</code>. Relative glyph file names are
-resolved against the region file’s directory, and backups include the
-glyph files. On 3D frames glyphs tilt with the view like the other point
+<code>opentriangle</code> or <code>bar</code>.</li>
+<li><strong>Caps scale with width:</strong> Line caps now scale with the
+line <code>width</code>. See the behavior change note above.</li>
+<li><strong>Glyph point shape:</strong> A new <code>glyph</code> point
+shape uses an image as the marker. Glyphs can be PNG, GIF, JPEG or SVG
+files. They keep their transparency and are drawn upright at a fixed
+size in screen pixels. White areas in SVG images are drawn in the region
+color.
+<ul>
+<li>Menu: <code>Region</code> → <code>Shape</code> → <code>Point</code>
+→ <code>Glyph</code>, also in the Advanced View Region Shape icon
+menu</li>
+<li>Region file syntax:
+<code>point(x,y) # point=glyph [size] {file}</code></li>
+<li>Command: <code>regions shape glyph point</code></li>
+<li>Relative file names are resolved against the region file’s
+directory, and region backups include the glyph files.</li>
+<li>On 3D frames, glyphs tilt with the view like other point
 shapes.</li>
-<li><strong>REGION</strong>: built-in glyphs: a set of crosshair style
-SVG markers, plain and outlined, shipped with ds9 and named
-<code>builtin://name.svg</code> in region and symbol files. The new
-Glyph picker (<code>Browse...</code> in the point dialog, Preferences
-and catalog symbols) chooses one, or an image file of your own. The
-default glyph is
-<code>builtin://closed_circle_crosshairs.svg</code>.</li>
-<li><strong>CATALOG</strong>: catalog symbols can be glyphs, with the
-image file chosen per row from column values
+</ul></li>
+<li><strong>Built-in glyphs:</strong> DS9 ships with a set of
+crosshair-style SVG markers, plain and outlined, referenced as
+<code>builtin://name.svg</code> in region and symbol files. The default
+is <code>builtin://closed_circle_crosshairs.svg</code>. A new glyph
+picker, opened with <code>Browse...</code> in the point dialog, the
+Preferences and the catalog symbol dialog, chooses a built-in glyph or
+one of your own image files.</li>
+</ul>
+<h3 id="illustrate-mode">Illustrate mode</h3>
+<ul>
+<li><strong>Freehand shapes:</strong> <code>freehand</code> (polygon)
+and <code>freehandline</code> are available in Illustrate mode too.</li>
+<li><strong>Separate freehand tolerance:</strong> Illustrate mode has
+its own freehand tolerance (<code>Preferences</code> →
+<code>Illustrate</code> → <code>Freehand</code>), separate from the
+Region setting.</li>
+<li><strong>Saved preferences:</strong> Illustrate preferences are now
+saved between sessions.</li>
+<li><strong>Better parser:</strong> Illustrate files now accept commas
+and parentheses (for example <code>circle(a,b,c)</code>) and
+<code>key=value</code> properties (for example
+<code># color=red</code>). Double-quoted and braced text can span
+several lines.</li>
+</ul>
+<h3 id="catalogs-plots-and-tables">Catalogs, plots and tables</h3>
+<ul>
+<li><strong>Plot selection shapes:</strong> Select several data points
+at once with <code>Circle</code>, <code>Box</code>, <code>Polygon</code>
+or <code>Freehand</code>. Hold <code>Shift</code> while dragging to add
+to the current selection.</li>
+<li><strong>Plot toolbar:</strong> Plots have new icon buttons for
+one-click actions.</li>
+<li><strong>Plot error messages:</strong> Errors are clearer, especially
+when <code>plot</code> commands (for example over XPA) run but no plot
+is created.</li>
+<li><strong>Several live-linked plots:</strong> A catalog can now drive
+more than one live-linked plot.</li>
+<li><strong>Live histograms:</strong> Histogram plots are live-linked to
+the catalog. Selecting a bin selects every row whose value falls in that
+bin. Several histograms can be open at once.</li>
+<li><strong>Filter on selection:</strong> A new option filters the
+catalog down to the selected points.</li>
+<li><strong>Glyph symbols:</strong> Catalog symbols can be glyphs, with
+the image file for each row taken from column values
 (<code>catalog symbol shape {glyph point}</code>,
 <code>catalog symbol glyph &lt;file&gt;</code>).</li>
-<li><strong>FILE</strong>: SVG files are now included in the image
-(photo) file types in the file dialogs.</li>
-<li><strong>PHOTO</strong>: Added support for reading <em>AVM</em>
-(Astronomy Visualization Metadata) tags from PNG, JPEG, TIFF, and GIF
-images and reconstructing the WCS if it is present. The AVM tags
-(creator, title, description, credit, facility, …) are listed after the
-header in <code>File</code> -&gt; <code>Header</code>.</li>
-<li><strong>PDF</strong>: images with transparency (glyph points and
-illustrate images) keep their transparency in PDF output; transparent
-areas of illustrate images were previously drawn black.</li>
-<li><strong>PLOT</strong>: Fixed the <code>plot font title</code>
-command (previously was a no-op).</li>
-<li><strong>PREFERENCES</strong>: now support micro version
-(<code>x.y.z</code>) when updating preference files; also now support
-semantic versioning (8.10 is newer than 8.1)</li>
-<li><strong>FONTS</strong>: Internal changes to <strong>REGION</strong>,
-<strong>PLOT</strong>, and <strong>CATALOG</strong> to better support
-the possible upgrade to additional/arbitrary fonts. Fixed a crash
-reading region files with long (16+ character) font family names, and
-braced multi-word families (eg
-<code>font="{DejaVu Sans} 30 bold roman"</code>) are now parsed
-correctly. Fixed the catalog preferences font weight menu, and frame
-<code>graph</code> axis fonts whose family name contains a space (eg
-Windows <code>Segoe UI</code>).</li>
-<li><strong>TKDND</strong>: Add drag and drop support (not available on
-macOS X11). Users can drag and drop files from their desktop or file
-manager (Linux: eg nautilus, dolphin, etc, MacOS: finder, Windows: File
-Manager) onto the DS9 canvas to load the file. This works for images, eg
-<code>*.fits</code> as well as all the other ds9 supported file types
-including regions, contours, color maps, catalogs, etc. This does
-include a new dependency on Linux to <code>libXcursor</code> which is
-required when building from source.</li>
-<li><strong>THEMES</strong>: Two new ds9 specific themes:
-<code>ops</code> and <code>opsdark</code>. IYKYK</li>
-<li><strong>PREFERENCES</strong>: windows are now scrollable for large
-selections.</li>
-<li><strong>MACOS</strong>: use the system’s keychain certificates
-rather than the <code>/etc/ssl/cert.pem</code> file; the later does not
-keep up with the former and can cause some sites to be
-inaccessible.</li>
-<li><strong>HEALPIX</strong>: support new <code>proj</code> (projection)
-options. Allows ds9 to <strong>resample</strong> the <code>HPX</code>
-projection to other all sky projections including: Hammer-Aitoff
-(<code>ait</code>), Mollweide (<code>mol</code>), Plate Carree
+<li><strong>Catalog names:</strong> Catalog names can contain
+<code>.</code>, and catalog errors are reported more clearly.</li>
+<li><strong>Copy a table cell:</strong> Clicking a cell outlines it
+within the selected row. <code>Edit</code> → <code>Copy Cell</code>
+(<code>Shift+Ctrl+C</code>) copies that value; <code>Copy</code> still
+copies the selected rows. Right-click a cell for a menu to copy the
+value, the row or the column name. This works in the catalog tool,
+Footprint, SIA, SIA registry, CDS catalog search and Prism tables, and
+the HiPS window’s list. The Pixel Table supports copying the value or
+the row.</li>
+</ul>
+<h3 id="hips">HiPS</h3>
+<ul>
+<li><strong>Open a HiPS:</strong> Load a HiPS (IVOA Hierarchical
+Progressive Survey) as a HEALPix map, with all the HEALPix projection
+options. Open it with <code>File</code> → <code>Open as</code> →
+<code>HiPS...</code>, the <code>-hips</code> command-line option, or the
+<code>hips</code> XPA/SAMP command, for example
+<code>-hips /data/Fermi/HiPS[norder=2,proj=mol]</code>. By default DS9
+reads the deepest order up to NSIDE 2048, from the tiles or from
+<code>Allsky.fits</code>; missing tiles are blank. The dialog shows the
+survey and, for each order, its NSIDE, source and memory use.</li>
+<li><strong>Remote surveys:</strong> Open a HiPS by URL
+(<code>-hips https://...</code>, or <code>Open URL...</code> in the HiPS
+window), with an on-disk cache and mirror fallback. PNG and JPEG tiles
+are supported, and color surveys load into an RGB frame.</li>
+<li><strong>Find surveys by ID:</strong> Load a HiPS by its ID
+(<code>-hips CDS/P/DSS2/color</code>), looked up in the CDS MocServer,
+or pick one from the MocServer’s list (<code>xpaget hips list</code>, or
+the HiPS window).</li>
+<li><strong>Background loading:</strong> A remote HiPS opened from the
+menus loads in the background, into the frame that was current when it
+started. Several can load at once, each with its own progress line and
+<code>Cancel</code> button. From the command line, XPA, SAMP and
+backups, <code>hips</code> still waits until the survey has loaded.</li>
+<li><strong>Zoom into deeper tiles:</strong> Zenithal and conic views of
+a HiPS fetch deeper tiles as you zoom, down to the survey’s deepest
+order. Remote tiles download in worker threads, so DS9 stays responsive
+with slow servers. A status line with <code>Cancel</code> appears at the
+lower left while tiles download (<code>hips cancel</code>,
+<code>xpaget hips status</code>). The <code>HIPSORD</code> keyword gives
+the order shown.</li>
+<li><strong>Survey defaults:</strong> The survey’s suggested scale
+limits (<code>hips_pixel_cut</code>) are applied on load (turn this off
+in <code>Preferences</code> → <code>HEALPix</code>), and zenithal
+projections start at the survey’s initial view
+(<code>hips_initial_ra/dec/fov</code>).</li>
+<li><strong>Coverage:</strong> <code>Analysis</code> →
+<code>HiPS Coverage</code> (<code>hips coverage</code>) outlines the sky
+a HiPS covers, from its <code>Moc.fits</code>, in any projection.</li>
+<li><strong>Tile format:</strong> <code>format=fits|png|jpeg</code>
+chooses which tiles to read when a survey has several kinds (also the
+<em>Tiles</em> choice in the HiPS dialog). <code>hips close</code>
+clears a HiPS frame.</li>
+<li><strong>Cubes:</strong> HiPS cubes load one frame at a time
+(<code>slice=</code>, counting from 1 as in the Cube dialog). The Cube
+dialog and the <code>cube</code> command step through them, fetching
+each frame as it is shown.</li>
+<li><strong>Recent files and backups:</strong> HiPS surveys appear in
+<code>Open Recent</code>. Backups record a HiPS by its directory and
+options without copying its tiles.</li>
+</ul>
+<h3 id="healpix">HEALPix</h3>
+<ul>
+<li><strong>All-sky projections:</strong> New <code>proj</code> options
+resample the <code>HPX</code> projection to Hammer-Aitoff
+(<code>ait</code>), Mollweide (<code>mol</code>), Plate Carrée
 (<code>car</code>), Sanson-Flamsteed
-(<code>sfl</code>/<code>gls</code>), parabolic (<code>par</code>) and
-cylindrical equal area (<code>cea</code>), centred on <code>lon0</code>.
-Example: <code>foo.fits[proj=mol,lon0=180]</code>. Nearest-neighbour
-resampling, so every image pixel is a real HEALPix value. Resampling is
-multi-threaded.</li>
-<li><strong>HEALPIX</strong>: zenithal (<code>tan</code>,
-<code>sin</code>, <code>stg</code>, <code>arc</code>, <code>zea</code>)
-and conic (<code>cop</code>, <code>coe</code>, <code>cod</code>,
-<code>coo</code>, <code>bon</code>) projections, with new
-<code>lat0</code> and <code>fov</code> options. These are live windows
-that are rebuilt as you pan and zoom; regions, catalogs and contours
-keep their sky positions. Works with blocking and with RGB/HSV/HLS
+(<code>sfl</code>/<code>gls</code>), parabolic (<code>par</code>) or
+cylindrical equal area (<code>cea</code>), centered on
+<code>lon0</code>. Example: <code>foo.fits[proj=mol,lon0=180]</code>.
+Resampling uses nearest neighbor, so every image pixel is a real HEALPix
+value, and it is multi-threaded.</li>
+<li><strong>Zenithal and conic projections:</strong> New zenithal
+(<code>tan</code>, <code>sin</code>, <code>stg</code>, <code>arc</code>,
+<code>zea</code>) and conic (<code>cop</code>, <code>coe</code>,
+<code>cod</code>, <code>coo</code>, <code>bon</code>) projections, with
+new <code>lat0</code> and <code>fov</code> options. These are live views
+that are rebuilt as you pan and zoom. Regions, catalogs and contours
+keep their sky positions. They work with blocking and with RGB/HSV/HLS
 frames.</li>
-<li><strong>HEALPIX</strong>: The <code>filename[ext,hpx]</code> form
-(e.g. <code>foo.fits[1,order=nested]</code>) now applies the HEALPix
-options; they were silently ignored.</li>
-<li><strong>HEALPIX</strong>: <em>File &gt; Open</em> on a HEALPix map
-or MOC shows a dialog to choose the data column, projection, center and
-field of view, HPX layout, and ordering/coordinate system overrides. The
-choices are added to the file name. New <em>HEALPix</em> preferences
-turn the dialog off and set the projection it starts with.</li>
-<li><strong>WCS</strong>: Fix crash listing WCS coordinates (pixel
-values, regions) for points that are not on the sky, such as outside an
-Aitoff ellipse.</li>
-<li><strong>SCALE</strong>: New <code>ghs</code> scale, the Generalized
-Hyperbolic Stretch of D. Payne and M. Cranfield. It adds contrast around a
-chosen data value (the symmetry point, e.g. the sky level), with adjustable
-stretch and intensity and optional shadow/highlight protection points
+<li><strong>Globe-style dragging:</strong> Dragging a zenithal view now
+works like turning a globe: the sky point you grab stays under the
+pointer.</li>
+<li><strong>Open dialog:</strong> <code>File</code> → <code>Open</code>
+on a HEALPix map or MOC shows a dialog to choose the data column,
+projection, center and field of view, HPX layout, and ordering or
+coordinate-system overrides. Your choices are added to the file name.
+New HEALPix preferences can turn the dialog off and set its starting
+projection.</li>
+<li><strong>Header cards kept:</strong> A HEALPix table’s
+<code>HISTORY</code> and <code>COMMENT</code> cards are kept in the
+image header, and so in <code>File</code> → <code>Save</code>.</li>
+<li><strong>MOC order:</strong> <code>mocorder=n</code> draws a MOC at
+order <code>n</code>, coarser or finer than its own resolution.</li>
+<li><strong>Faster loading:</strong> HEALPix files load much faster (one
+example went from 35 seconds to 6 seconds).</li>
+<li><strong>Alignment warning:</strong> DS9 now warns when the WCS
+alignment fit fails while matching frames.</li>
+</ul>
+<h3 id="color-scales-and-contours">Color, scales and contours</h3>
+<ul>
+<li><strong>Color map swatches:</strong> The <code>Color</code> menu
+shows a swatch of each color map. Turn them off with <code>View</code> →
+<code>Icons</code>.</li>
+<li><strong>Favorite color maps:</strong> Add maps to your favorites
+with <code>Color</code> → <code>Favorite</code> →
+<code>Add name to favorites</code>. In Advanced View, favorites appear
+in the top icon bar. New commands:
+<code>cmap favorite add|delete|clear</code>.</li>
+<li><strong>GHS scale:</strong> A new <code>ghs</code> scale implements
+the Generalized Hyperbolic Stretch of D. Payne and M. Cranfield. It adds
+contrast around a chosen data value (the symmetry point, for example the
+sky level), with adjustable stretch and intensity and optional shadow
+and highlight protection points
 (<code>scale ghs stretch|intensity|sp|lp|hp</code>). A new <em>GHS
-Parameters</em> dialog updates the image live, and contours can use it
-(<code>contour scale ghs</code>). GHS uses a 2<sup>20</sup>-entry lookup
-table so faint sky noise does not band on wide-range data.</li>
-<li><strong>SCALE</strong>: The <em>Scale Parameters</em> graph now draws the
-scale function over the histogram. For <code>ghs</code> it has draggable
-SP, LP and HP handles.</li>
-<li><strong>HIPS</strong>: Load a local HiPS (IVOA Hierarchical
-Progressive Survey with FITS tiles) as the HEALPix map it holds at one
-order, with all the HEALPix projection options:
-<code>-hips /data/Fermi/HiPS[norder=2,proj=mol]</code>, the
-<code>hips</code> XPA/SAMP command, or <em>File &gt; Open as &gt; HiPS...</em>.
-By default the deepest order up to NSIDE 2048 is read, from its tiles or
-its <code>Allsky.fits</code>; missing tiles are blank. The dialog shows
-the survey and, for each order present, its NSIDE, source and memory.
-</li>
-<li><strong>HIPS</strong>: The survey's suggested scale limits
-(<code>hips_pixel_cut</code>) are applied when it loads (can be turned
-off in <em>Preferences &gt; HEALPix</em>), and zenithal projections
-start at its initial view (<code>hips_initial_ra/dec/fov</code>).</li>
-<li><strong>HIPS</strong>: <em>Analysis &gt; HiPS Coverage</em>
-(<code>hips coverage</code>) outlines the sky a HiPS covers, from its
-<code>Moc.fits</code>, in any projection.</li>
-<li><strong>HIPS</strong>: Zenithal and conic windows on a HiPS zoom into its deeper tiles, down to its deepest order; a remote HiPS fetches the visible tiles in the background (in worker threads, so ds9 stays responsive with slow servers). <code>HIPSORD</code> gives the order shown. While tiles are fetched, a status line with <em>Cancel</em> shows at the lower left (<code>hips cancel</code>, <code>xpaget hips status</code>).</li>
-<li><strong>HIPS</strong>: A remote HiPS opened from the menus or dialogs loads in the background, into the frame that was current when it started; several can load at once, each with its own progress line and <em>Cancel</em>, which stops its downloads at once. From the command line, XPA, SAMP and backups, <code>hips</code> still returns once the HiPS is loaded.</li>
-<li><strong>HIPS</strong>: Remote HiPS can be opened by URL (<code>-hips https://...</code>, <em>Open URL...</em> in the HiPS window), with an on-disk cache and mirror fallback; PNG/JPEG and colour HiPS (into an RGB frame) are supported.</li>
-<li><strong>HIPS</strong>: A HiPS can be loaded by ID (<code>-hips CDS/P/DSS2/color</code>), looked up in the CDS MocServer, or chosen from the MocServer's list (<code>xpaget hips list</code>, and the HiPS window: <em>File &gt; Open as &gt; HiPS...</em>, which also opens a local HiPS or one by URL or ID from its own <em>File</em> menu).</li>
-<li><strong>HIPS</strong>: <code>format=fits|png|jpeg</code> picks the tiles read when a HiPS has several kinds (also a <em>Tiles</em> choice in the HiPS dialog); <code>hips close</code> clears a HiPS frame.</li>
-<li><strong>HIPS</strong>: HiPS cubes load one frame at a time (<code>slice=</code>, from 1 as in the Cube dialog; default <code>hips_cube_firstframe</code>); the Cube dialog and the <code>cube</code> command step through them, fetching each frame as it is shown.</li>
-<li><strong>HIPS</strong>: A HiPS is listed in <em>Open Recent</em>,
-and backups record it by directory and options without copying its
-tiles.</li>
-<li><strong>HEALPIX</strong>: A table's HISTORY and COMMENT cards are
-kept in the image header (and so in <em>File &gt; Save</em>).</li>
-<li><strong>MOC</strong>: <code>mocorder=n</code> draws a MOC at order
-<code>n</code>, coarser or finer than its own resolution.</li>
-<li><strong>FITS</strong>: Fix crashes reading truncated FITS files, or
-asking for an extension past the end of an unpadded file.</li>
-<li><strong>FITS</strong>: Fix memory corruption from HISTORY or
-COMMENT cards longer than a card.</li>
-<li><strong>CONTOUR</strong>: Fix crash saving or listing a contour
-with no points.</li>
-<li><strong>BACKUP</strong>: Contours on a HEALPix projection window are
-restored in the right place (they are now saved on the sky).</li>
+Parameters</em> dialog updates the image live. Contours can use it too
+(<code>contour scale ghs</code>).</li>
+<li><strong>Scale function on the histogram:</strong> The <em>Scale
+Parameters</em> graph now draws the scale function over the pixel
+histogram. For <code>ghs</code>, the SP, LP and HP points can be
+dragged.</li>
+<li><strong>Per-level contour styles:</strong> Each contour level can
+have its own color, width and dash style.
+<code>Apply Style to All</code> copies the most recently changed style
+to every level.</li>
+<li><strong>Loaded contour sets:</strong> Each contour file you load, or
+set you paste from another frame, is kept as its own set. In <em>Contour
+Parameters</em> you can select, restyle, reset or delete each set; new
+<code>contour aux</code> commands do the same from the command line, XPA
+and SAMP. Backups save each set to its own file.</li>
+</ul>
+<h3 id="opening-and-reading-files">Opening and reading files</h3>
+<ul>
+<li><strong>Open Recent:</strong> DS9 keeps a list of recently opened
+images under <code>File</code> → <code>Open Recent</code>.</li>
+<li><strong>Drag and drop:</strong> Drag files from your desktop or file
+manager (for example Nautilus or Dolphin on Linux, Finder on macOS, File
+Explorer on Windows) onto the DS9 canvas to load them. This works for
+images such as <code>*.fits</code> and for every other file type DS9
+supports, including regions (<code>*.reg</code>), contours
+(<code>*.ctr</code>), color maps (<code>*.lut</code>) and catalogs
+(<code>*.vot</code>). Not available on macOS X11. Building from source
+on Linux now requires <code>libXcursor</code>.</li>
+<li><strong>Native TIFF:</strong> TIFF images are read at their full
+native data depth, including 16-bit integers.</li>
+<li><strong>Compressed files everywhere:</strong> Compressed region,
+catalog, plot and contour files are read without calling external
+programs. gzip files are decompressed inside DS9, so they now work on
+Windows. bzip2, <code>.Z</code>, zstd, lz4 and xz files still need the
+matching program, and DS9 reports <code>no decoder for ...</code> when
+it is missing.</li>
+<li><strong>AVM metadata:</strong> DS9 reads AVM (Astronomy
+Visualization Metadata) tags from PNG, JPEG, TIFF and GIF images and
+rebuilds the WCS when it is present. Other AVM tags (creator, title,
+description, credit, facility and so on) are listed after the header in
+<code>File</code> → <code>Header</code>.</li>
+<li><strong>SVG in file dialogs:</strong> SVG files are now included in
+the image (photo) file types.</li>
+<li><strong>Blocking with NaNs:</strong> A new option treats NaN pixels
+as 0 when blocking.</li>
+</ul>
+<h3 id="advanced-view-and-appearance">Advanced View and appearance</h3>
+<ul>
+<li><strong>New icons:</strong> A new, more consistent set of icons. The
+bottom icon bar is now split into groups: Block, Zoom, Frame and
+View.</li>
+<li><strong>Parameter windows:</strong> Buttons now open, raise or close
+their parameter windows (grid, contour, colormap, layout and
+smooth).</li>
+<li><strong>Tile Parameters button:</strong> A new
+<code>Tile Parameters</code> button sits in the bottom icon row.</li>
+<li><strong>New themes:</strong> Two DS9-specific themes:
+<code>ops</code> and <code>opsdark</code>.</li>
+<li><strong>Scrollable preferences:</strong> Preference windows now
+scroll when they have many options.</li>
+</ul>
+<h3 id="languages">Languages</h3>
+<ul>
+<li><strong>Italian:</strong> New Italian translation
+(<code>-language it</code>).</li>
+<li><strong>Complete translations:</strong> The Czech, Danish, German,
+Spanish, French, Japanese, Portuguese and Chinese translations now cover
+every message in the GUI, and many previously untranslated entries are
+now translated.</li>
+</ul>
+<h3 id="samp">SAMP</h3>
+<ul>
+<li><strong>More reliable SAMP:</strong> Errors no longer leave SAMP
+clients waiting for a reply that never comes. <code>ds9.get</code>
+always replies, and outgoing calls time out after 60 seconds instead of
+waiting forever.</li>
+</ul>
+<h3 id="macos">macOS</h3>
+<ul>
+<li><strong>System certificates:</strong> On macOS, DS9 uses the system
+keychain certificates instead of <code>/etc/ssl/cert.pem</code>. That
+file falls behind the keychain, which made some sites unreachable.</li>
+</ul>
+<h3 id="performance">Performance</h3>
+<ul>
+<li><strong>Blocking:</strong> Blocking is now multi-threaded.</li>
+<li><strong>HEALPix:</strong> Much faster loading (see <a
+href="#healpix">HEALPix</a>).</li>
+<li><strong>Overall:</strong> Compiler optimization is now on for the
+core display libraries (<code>tksao</code> and <code>fitsy</code>), for
+an overall speed-up of about 2–5×.</li>
+</ul>
+<hr />
+<h2 id="bug-fixes">Bug fixes</h2>
+<h3 id="regions-illustrate-and-fonts">Regions, Illustrate and fonts</h3>
+<ul>
+<li>Illustrate shape defaults no longer overwrite Region shape
+defaults.</li>
+<li><code>xpaget $ds9 illustrate</code> now works. It failed
+before.</li>
+<li>The Illustrate parser no longer silently drops
+<code>key=value</code> properties such as <code># color=red</code>.</li>
+<li>The Illustrate parser no longer loses shapes that come before a
+<code>line</code> segment.</li>
+<li>A frame that was hidden while Illustrate mode (or freeze) was on now
+responds to the mouse and keyboard again when shown.</li>
+<li>Fixed a crash when reading region files with long font family names
+(16 or more characters).</li>
+<li>Braced multi-word font families, for example
+<code>font="{DejaVu Sans} 30 bold roman"</code>, are now parsed
+correctly.</li>
+<li>Fixed the font weight menu in the catalog preferences.</li>
+<li>Frame <code>graph</code> axis fonts whose family name contains a
+space (for example Windows <code>Segoe UI</code>) now work.</li>
+</ul>
+<h3 id="catalogs-plots-and-tables-1">Catalogs, plots and tables</h3>
+<ul>
+<li>Plot row highlights are cleared when the catalog is filtered.</li>
+<li>Fixed the XPA command <code>catalog symbol N [shape|remove]</code>,
+which called an undefined command.</li>
+<li><code>plot font title</code> now works. It did nothing before.</li>
+<li><code>Ctrl</code>-click no longer drops the previously selected rows
+once the earlier row has finished blinking. The Footprint table always
+lost them.</li>
+<li>SkyBoT queries work again. They now use IMCCE’s new conesearch
+service; the old address returned “403 Forbidden”.</li>
+<li>The mouse wheel now scrolls a sensible amount (3 rows per notch) in
+every table: catalogs, Prism, Footprint, SIA and so on.</li>
+<li>Prism’s temporary files are now removed. DS9 was keeping the file
+open.</li>
+</ul>
+<h3 id="healpix-hips-and-wcs">HEALPix, HiPS and WCS</h3>
+<ul>
+<li>Fixed frame matching with HEALPix and other non-linear
+projections.</li>
+<li>The <code>filename[ext,hpx]</code> form (for example
+<code>foo.fits[1,order=nested]</code>) now applies the HEALPix options.
+They were silently ignored before.</li>
+</ul>
+<h3 id="files-contours-and-pdf-output">Files, contours and PDF
+output</h3>
+<ul>
+<li>Fixed crashes when reading truncated FITS files, or when asking for
+an extension past the end of an unpadded file.</li>
+<li>Fixed memory corruption caused by <code>HISTORY</code> or
+<code>COMMENT</code> cards longer than one card.</li>
+<li>Fixed a crash when saving or listing a contour with no points.</li>
+<li>Contours on a HEALPix projection view are now restored to the right
+place from a backup (they are saved in sky coordinates).</li>
+<li>Contour dashes now scale correctly with zoom.</li>
+<li>In PDF output, the colorbar outline no longer picks up the line
+style (color, width, dash) of a region or contour drawn on the
+image.</li>
+<li>In PDF output, images with transparency (glyph points and Illustrate
+images) keep their transparency. Transparent areas of Illustrate images
+used to be drawn black.</li>
+<li>Restoring a bookmark saved from an ordinary frame into an
+RGB/HSV/HLS frame (for example an RGB HiPS) no longer fails. At startup
+(<code>-bookmark goto</code>) this used to stop DS9.</li>
+</ul>
+<h3 id="windows">Windows</h3>
+<ul>
+<li>File names with options in brackets on the command line, for example
+<code>ds9 -fits foo.fits[3]</code> or <code>-hips dir[norder=2]</code>,
+were silently ignored. Region file names such as <code>foo[bar]</code>
+were affected on every platform.</li>
+<li>Listing a local directory in the web viewer no longer depends on
+<code>ls</code>, and handles names with spaces and special
+characters.</li>
+</ul>
+<h3 id="xpa-and-samp">XPA and SAMP</h3>
+<ul>
+<li>Fixed most problems with sending binary data over XPA on Windows,
+including reading data and WCS over the XPA sockets.</li>
+<li><code>frame move first|last|forward|back</code> now moves the frame.
+Before, it only selected it.</li>
+<li>SAMP replies containing double quotes, and names, titles and paths
+containing spaces, are no longer broken or cut short.</li>
+</ul>
+<h3 id="macos-1">macOS</h3>
+<ul>
+<li>Fixed an intermittent crash (“ds9 quit unexpectedly”) on Retina
+displays after many window captures (<code>saveimage</code>, plot
+export, movies).</li>
+<li>Under XQuartz, repeated plot exports no longer fail with “An error
+has occurred while creating”.</li>
+</ul>
+<h3 id="themes-and-languages">Themes and languages</h3>
+<ul>
+<li>Fixed a startup failure with <code>LANG=zh</code> or
+<code>LANG=ja</code>: <code>awthemes</code> now reads its files as
+UTF-8.</li>
+</ul>
+<hr />
+<h2 id="internal-changes">Internal changes</h2>
+<h3 id="bundled-dependencies">Bundled dependencies</h3>
+<table>
+<colgroup>
+<col style="width: 11%" />
+<col style="width: 88%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Package</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Tcl/Tk</td>
+<td>Updated to 9.0.4, with a backported macOS (Aqua) fix for Tk ticket
+6872190648</td>
+</tr>
+<tr class="even">
+<td>TkImg</td>
+<td>Updated to 2.1.2</td>
+</tr>
+<tr class="odd">
+<td>tksvg</td>
+<td>Removed; not needed with Tcl/Tk 9</td>
+</tr>
+<tr class="even">
+<td>tkcon</td>
+<td>Replaced with the maintained fork from <span class="citation"
+data-cites="bohagan1">@bohagan1</span></td>
+</tr>
+<tr class="odd">
+<td>Tktable</td>
+<td>Replaced with the maintained fork from <span class="citation"
+data-cites="bohagan1">@bohagan1</span></td>
+</tr>
+<tr class="even">
+<td>TLS</td>
+<td>Updated to 2.0.1</td>
+</tr>
+<tr class="odd">
+<td>OpenSSL</td>
+<td>Updated to 3.5.9 LTS</td>
+</tr>
+<tr class="even">
+<td>certifi</td>
+<td>Updated to 2026.10.23</td>
+</tr>
+<tr class="odd">
+<td>XPA</td>
+<td>Updated to 2.2.2 (fixes for binary files on Windows)</td>
+</tr>
+<tr class="even">
+<td>funtools</td>
+<td>Updated to 1.5.1 (removes the unused <code>gcat</code> tool)</td>
+</tr>
+<tr class="odd">
+<td>awthemes</td>
+<td>Reads files as UTF-8 (see <a href="#themes-and-languages">Bug
+fixes</a>)</td>
+</tr>
+<tr class="even">
+<td>libXcursor</td>
+<td>New Linux build dependency, needed for drag and drop</td>
+</tr>
+</tbody>
+</table>
+<h3 id="build">Build</h3>
+<ul>
+<li>Compiler optimization is turned on for <code>tksao</code> and
+<code>fitsy</code> (see <a href="#performance">Performance</a>).</li>
+<li>Fixed a parallel build problem on Linux where <code>tclsh</code> was
+not built before it was needed during configure.</li>
+<li>Removed dead <code>tclzipfs</code> build code.</li>
+<li>Fixed the Thread 3.0.6 configure step for macOS framework
+builds.</li>
+</ul>
+<h3 id="code">Code</h3>
+<ul>
+<li><strong>tksao:</strong> Region vertices are passed between the
+Tcl/Tk and C/C++ layers by variable name instead of as a string, so
+polygons can be any length.</li>
+<li><strong>Fonts:</strong> Internal changes to the region, plot and
+catalog code to prepare for supporting additional or arbitrary
+fonts.</li>
+<li><strong>Preferences:</strong> Preference-file upgrades now handle
+micro versions (<code>x.y.z</code>) and compare versions semantically
+(8.10 is newer than 8.1).</li>
+<li><strong>Windows I/O:</strong> XPA reads its data socket with
+<code>recv()</code>, reads the WCS socket once and gives each slice its
+own stream; HiPS tiles are read without <code>mmap</code>.</li>
+</ul>
+<hr />
+<h2 id="work-in-progress">Work in progress</h2>
+<p>These features are under development and not included in this
+release.</p>
+<ul>
+<li><strong>ASDF:</strong> Support for Advanced Science Data Format
+files produced by the <em>Roman</em> Space Telescope.</li>
+<li><strong>XISF:</strong> Support for XISF format data.</li>
 </ul>
 
 </body>

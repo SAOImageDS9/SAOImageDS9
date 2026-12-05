@@ -30,6 +30,14 @@
 #include "fitsmask.h"
 #include "regionstats.h"
 
+// Added to every sample position, in data coords, when an image is
+// resampled onto the screen (2D frames) or ray cast (3D frames). At integer
+// zooms many samples land exactly on pixel or voxel boundaries, so which
+// one they pick depends on last-bit round off in the matrix. The nudge makes
+// them land where exact arithmetic would. Must exceed the round off
+// (~1e-12) and stay well below a pixel.
+#define SAMPLE_NUDGE 1e-3
+
 extern int DebugMosaic;
 extern int DebugPerf;
 extern int DebugWCS;

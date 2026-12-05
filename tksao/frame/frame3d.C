@@ -287,6 +287,16 @@ void* raytrace(void* arg)
   int srcd = context->naxis(2);
   double* mm = targ->matrix.mm();
 
+  // At face-on views and integer zooms the samples land exactly on voxel
+  // boundaries, so which voxel they pick depends on last-bit round off in
+  // the matrix, and differs between platforms. Nudge every sample by a
+  // fixed amount in data space so it lands in the voxel exact arithmetic
+  // picks. Must exceed the round off (~1e-12) and stay well below a voxel.
+  const double nudge = 1e-3;
+  double tx = mm[12] + nudge;
+  double ty = mm[13] + nudge;
+  double tz = mm[14] + nudge;
+
   FitsImage* ptr = context->fits;
 
   // if more than 3 axes, walk it forward
@@ -338,9 +348,9 @@ void* raytrace(void* arg)
 
     int inside =0;
     for (int kk=kks; kk<kkt; kk++) {
-      double xx = ii0 + jj4 + kk*mm[8]  + mm[12];
-      double yy = ii1 + jj5 + kk*mm[9]  + mm[13];
-      double zz = ii2 + jj6 + kk*mm[10] + mm[14];
+      double xx = ii0 + jj4 + kk*mm[8]  + tx;
+      double yy = ii1 + jj5 + kk*mm[9]  + ty;
+      double zz = ii2 + jj6 + kk*mm[10] + tz;
 
       if (xx>=params->xmin && xx<params->xmax && 
 	  yy>=params->ymin && yy<params->ymax &&

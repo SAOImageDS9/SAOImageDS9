@@ -7,6 +7,13 @@
 
 #include "base.h"
 
+// Added to every sample position, in data coords, when an image is
+// resampled onto the screen. At integer zooms many samples land exactly on
+// pixel boundaries, so which pixel they pick depends on last-bit round off
+// in the matrix. The nudge makes them land in the pixel exact arithmetic
+// picks. Must exceed the round off (~1e-12) and stay well below a pixel.
+#define SAMPLE_NUDGE 1e-3
+
 class FrameBase : public Base {
 protected:
   XImage* colormapXM;      // colormap dest ximage

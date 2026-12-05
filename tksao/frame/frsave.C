@@ -501,8 +501,8 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
       float v = NAN;
 
       do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
+	double xx = ii*mm[0] + jj*mm[3] + mm[6] + SAMPLE_NUDGE;
+	double yy = ii*mm[1] + jj*mm[4] + mm[7] + SAMPLE_NUDGE;
 
 	if (xx>=params->xmin && xx<params->xmax && 
 	    yy>=params->ymin && yy<params->ymax) {

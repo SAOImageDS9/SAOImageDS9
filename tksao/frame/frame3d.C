@@ -287,15 +287,9 @@ void* raytrace(void* arg)
   int srcd = context->naxis(2);
   double* mm = targ->matrix.mm();
 
-  // At face-on views and integer zooms the samples land exactly on voxel
-  // boundaries, so which voxel they pick depends on last-bit round off in
-  // the matrix, and differs between platforms. Nudge every sample by a
-  // fixed amount in data space so it lands in the voxel exact arithmetic
-  // picks. Must exceed the round off (~1e-12) and stay well below a voxel.
-  const double nudge = 1e-3;
-  double tx = mm[12] + nudge;
-  double ty = mm[13] + nudge;
-  double tz = mm[14] + nudge;
+  double tx = mm[12] + SAMPLE_NUDGE;
+  double ty = mm[13] + SAMPLE_NUDGE;
+  double tz = mm[14] + SAMPLE_NUDGE;
 
   FitsImage* ptr = context->fits;
 

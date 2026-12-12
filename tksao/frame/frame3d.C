@@ -266,6 +266,42 @@ unsigned char* Frame3d::fillImage(int width, int height,
   return img;
 }
 
+// Intersect the integer depth range [start, stop) with one pair of
+// data-space planes. Keep the sample loop's order of operations when
+// checking the last discarded point: solving for k can lose precision
+// for nearly parallel rays. Monotonicity then covers the entire discard.
+static inline void clipRayAxis(double base, double step, double offset,
+                               double pivot, double low, double high,
+                               int& start, int& stop)
+{
+  if (step == 0) {
+    double value = base + offset;
+    if (value < low || value >= high)
+      start = stop;
+    return;
+  }
+
+  double nearPlane = step > 0 ? low : high;
+  double farPlane = step > 0 ? high : low;
+  double entry = pivot + ((nearPlane - offset) - base) / step;
+  double exit = pivot + ((farPlane - offset) - base) / step;
+
+  // Clamp before converting to int. Round outward and leave exact
+  // boundary ownership to the existing half-open voxel tests.
+  if (entry > start) {
+    int first = entry >= stop ? stop : int(floor(entry));
+    double prev = base + (double(first)-1-pivot)*step + offset;
+    if (step > 0 ? prev < low : prev >= high)
+      start = first;
+  }
+  if (exit < stop) {
+    int last = exit < start ? start : int(floor(exit)) + 1;
+    double next = base + (last-pivot)*step + offset;
+    if (step > 0 ? next >= high : next < low)
+      stop = last;
+  }
+}
+
 void* raytrace(void* arg)
 {
   t_arg* targ = (t_arg*)arg;
@@ -342,12 +378,23 @@ void* raytrace(void* arg)
       return 0;
     }
 
+    // Clipping and sampling must use the same ray origin and depth axis.
+    const double xbase = ii0 + jj4;
+    const double ybase = ii1 + jj5;
+    const double zbase = ii2 + jj6;
+    clipRayAxis(xbase, mm[8], data[0], screen[2],
+                params->xmin, params->xmax, kks, kkt);
+    clipRayAxis(ybase, mm[9], data[1], screen[2],
+                params->ymin, params->ymax, kks, kkt);
+    clipRayAxis(zbase, mm[10], data[2], screen[2],
+                zparams->zmin, zparams->zmax, kks, kkt);
+
     int inside =0;
     for (int kk=kks; kk<kkt; kk++) {
       double dk = kk - screen[2];
-      double xx = ii0 + jj4 + dk*mm[8]  + data[0];
-      double yy = ii1 + jj5 + dk*mm[9]  + data[1];
-      double zz = ii2 + jj6 + dk*mm[10] + data[2];
+      double xx = xbase + dk*mm[8]  + data[0];
+      double yy = ybase + dk*mm[9]  + data[1];
+      double zz = zbase + dk*mm[10] + data[2];
 
       if (xx>=params->xmin && xx<params->xmax && 
 	  yy>=params->ymin && yy<params->ymax &&
@@ -1131,38 +1178,10 @@ BBox3d Frame3d::imageBounds(int width, int height, Matrix3d mm)
   if (bb.ur[1]>height)
     bb.ur[1] = height;
     
-  // try to limit the z depth, sometime will fail
-  double zz0 = zdepth_;
-  double zz1 = 0;
-  for (int kk=zmin; kk<=zmax; kk++) {
-    // 4 corners
-    ibv3d(Vector3d(xmin,ymin,kk), mx, width, height, &zz0, &zz1);
-    ibv3d(Vector3d(xmax,ymin,kk), mx, width, height, &zz0, &zz1);
-    ibv3d(Vector3d(xmax,ymax,kk), mx, width, height, &zz0, &zz1);
-    ibv3d(Vector3d(xmin,ymax,kk), mx, width, height, &zz0, &zz1);
-    // center
-    ibv3d(Vector3d((xmax-xmin)/2.,(ymax-ymin)/2.,kk), mx, width, height,
-	  &zz0, &zz1);
-  }
-  
-  if (zz0<zz1) {
-    bb.ll[2]=zz0;
-    bb.ur[2]=zz1;
-  }
-
+  // Keep the full projected depth for shading and the outer ray bounds.
+  // At high zoom none of a slice's corners need be visible. Clip each
+  // ray against the data volume instead of inferring depth from corners.
   return bb;
-}
-
-void Frame3d::ibv3d(Vector3d uu, Matrix3d& mm, int ww, int hh, 
-		  double* zz0, double* zz1)
-{
-  Vector3d vv = uu*mm;
-  if (vv[0]>=0 && vv[0]<=ww && vv[1]>=0 && vv[1]<=hh) {
-    if (vv[2] < *zz0)
-      *zz0 = vv[2];
-    if (vv[2] > *zz1)
-      *zz1 = vv[2];
-  }
 }
 
 void Frame3d::reset()

@@ -17,7 +17,7 @@ typedef struct {
   unsigned char* mkzbuf;
   Context* context;
 
-  Matrix3d matrix;
+  RaySampler sampler;
 
   int* xid;
   int* yid;
@@ -57,7 +57,8 @@ class Frame3d : public Frame3dBase {
 
   BBox3d imageBounds(int, int, Matrix3d);
   void ibv3d(Vector3d, Matrix3d&, int, int, double*, double*);
-  int fillImageJoin(RayTrace*);
+  RaySampler makeSampler(RayTrace*, Coord::InternalSystem);
+  int fillImageJoin(RayTrace*, Coord::InternalSystem);
   unsigned char* fillImageColor(RayTrace*);
   RayTrace* findInCache(List<RayTrace>&, double, double);
   void cacheIt(List<RayTrace>&, RayTrace*);

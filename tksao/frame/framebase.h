@@ -9,6 +9,22 @@
 
 class FrameBase : public Base {
 protected:
+  struct ImageSampler {
+    const double* matrix;
+    Vector screen;
+    Vector data;
+
+    void map(double i, double j, double& x, double& y) const {
+      double di = i - screen[0];
+      double dj = j - screen[1];
+      x = di*matrix[0] + dj*matrix[3] + data[0];
+      y = di*matrix[1] + dj*matrix[4] + data[1];
+    }
+  };
+
+  void prepareSamplers(std::vector<ImageSampler>&, FitsImage*,
+                       Coord::InternalSystem, int, int);
+
   XImage* colormapXM;      // colormap dest ximage
   Pixmap colormapPM;       // colormap pixmap
   GC colormapGCXOR;        // GC for interactive colormap

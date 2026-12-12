@@ -282,7 +282,9 @@ unsigned char* Frame::fillImage(int width, int height,
   int mosaic = isMosaic();
 
   // variable
-  double* mm = sptr->matrixToData(sys).mm();
+  std::vector<ImageSampler> samples;
+  prepareSamplers(samples, sptr, sys, width, height);
+  const ImageSampler* sample = &samples[0];
   FitsBound* params = sptr->getDataParams(context->secMode());
   int srcw = sptr->width();
 
@@ -299,7 +301,7 @@ unsigned char* Frame::fillImage(int width, int height,
       if (mosaic) {
 	sptr = context->cfits;
 
-	mm = sptr->matrixToData(sys).mm();
+	sample = &samples[0];
 	params = sptr->getDataParams(context->secMode());
 	srcw = sptr->width();
 
@@ -309,8 +311,8 @@ unsigned char* Frame::fillImage(int width, int height,
       }
 
       do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
+	double xx, yy;
+	sample->map(ii, jj, xx, yy);
 
 	if (xx>=params->xmin && xx<params->xmax && 
 	    yy>=params->ymin && yy<params->ymax) {
@@ -347,7 +349,7 @@ unsigned char* Frame::fillImage(int width, int height,
 	    sptr = sptr->nextMosaic();
 
 	    if (sptr) {
-	      mm = sptr->matrixToData(sys).mm();
+	      ++sample;
 	      params = sptr->getDataParams(context->secMode());
 	      srcw = sptr->width();
 
@@ -434,7 +436,9 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
   int mosaic = cc->isMosaic();
 
   // variable
-  double* mm = sptr->matrixToData(sys).mm();
+  std::vector<ImageSampler> samples;
+  prepareSamplers(samples, sptr, sys, width, height);
+  const ImageSampler* sample = &samples[0];
   FitsBound* params = sptr->getDataParams(cc->secMode());
   int srcw = sptr->width();
 
@@ -448,14 +452,14 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
       if (mosaic) {
 	sptr = currentMsk;
 
-	mm = sptr->matrixToData(sys).mm();
+	sample = &samples[0];
 	params = sptr->getDataParams(cc->secMode());
 	srcw = sptr->width();
       }
 
       do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
+	double xx, yy;
+	sample->map(ii, jj, xx, yy);
 
 	if (xx>=params->xmin && xx<params->xmax && 
 	    yy>=params->ymin && yy<params->ymax) {
@@ -511,7 +515,7 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
 	    sptr = sptr->nextMosaic();
 
 	    if (sptr) {
-	      mm = sptr->matrixToData(sys).mm();
+	      ++sample;
 	      params = sptr->getDataParams(cc->secMode());
 	      srcw = sptr->width();
 	    }

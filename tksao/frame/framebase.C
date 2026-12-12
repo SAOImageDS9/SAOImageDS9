@@ -3,6 +3,8 @@
 // For conditions of distribution and use, see copyright notice in "copyright"
 
 #include <tkInt.h>
+#include <float.h>
+#include <math.h>
 
 #include "framebase.h"
 #include "fitsimage.h"
@@ -225,6 +227,73 @@ void FrameBase::coordToTclArray(FitsImage* ptr, const Vector3d& vv,
   doubleToTclArray(rr[0], var, base, "x");
   doubleToTclArray(rr[1], var, base, "y");
   doubleToTclArray(rr[2], var, base, "z");
+}
+
+// Use the same pivot as the forward projection. Recovering it from the
+// combined inverse would reintroduce cancellation at pixel boundaries.
+void FrameBase::prepareSamplers(std::vector<ImageSampler>& samples,
+                                FitsImage* first, Coord::InternalSystem sys,
+                                int width, int height)
+{
+  Vector ref = cursor;
+  Vector screen;
+  switch (sys) {
+  case Coord::WIDGET:
+    screen = userToWidget[2];
+    break;
+  case Coord::CANVAS:
+    screen = userToCanvas[2];
+    break;
+  case Coord::WINDOW:
+    screen = userToCanvas[2] * canvasToWindow;
+    break;
+  case Coord::PANNER:
+    ref = imageCenter(FrScale::IMGSEC) * Translate(-.5, -.5);
+    screen = userToPanner[2];
+    break;
+  case Coord::MAGNIFIER:
+    ref = magnifierCursor * canvasToRef;
+    screen = userToMagnifier[2];
+    break;
+  case Coord::PS:
+    screen = Vector(width,height)/2.;
+    break;
+  case Coord::REF:
+    screen = ref;
+    break;
+  case Coord::USER:
+    screen = Vector();
+    break;
+  }
+
+  const double dx = fmax(fabs(screen[0]), fabs(width-1-screen[0]));
+  const double dy = fmax(fabs(screen[1]), fabs(height-1-screen[1]));
+
+  // gamma_5 for the stored transform: center, multiply, two additions
+  // and rounding the biased pivot. This estimates evaluation error,
+  // not the error in constructing the matrix.
+  const double u = DBL_EPSILON / 2;
+  const double gamma5 = (5*u) / (1 - 5*u);
+  samples.clear();
+  for (FitsImage* ptr=first; ptr; ptr=ptr->nextMosaic()) {
+    ImageSampler sample;
+    sample.matrix = ptr->matrixToData(sys).mm();
+    sample.screen = screen;
+    // Includes both mosaic placement and channel/mask registration.
+    sample.data = ref * ptr->refToData;
+    for (int j=0; j<2; j++) {
+      double magnitude = fabs(sample.data[j]) +
+        dx * fabs(sample.matrix[j]) + dy * fabs(sample.matrix[3+j]);
+      // Resolve ties toward increasing reference coordinates. Where
+      // adjoining tiles have opposite axes, a positive data-space bias
+      // on both sides would leave a gap or sample the shared edge twice.
+      double x = ptr->refToData.matrix(0,j);
+      double y = ptr->refToData.matrix(1,j);
+      double direction = fabs(x) >= fabs(y) ? x : y;
+      sample.data[j] += copysign(gamma5 * magnitude, direction);
+    }
+    samples.push_back(sample);
+  }
 }
 
 double FrameBase::calcZoomPanner()

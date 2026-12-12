@@ -56,7 +56,6 @@ class Frame3d : public Frame3dBase {
   int bkgDetach(double az, double el);
 
   BBox3d imageBounds(int, int, Matrix3d);
-  void ibv3d(Vector3d, Matrix3d&, int, int, double*, double*);
   RaySampler makeSampler(RayTrace*, Coord::InternalSystem);
   int fillImageJoin(RayTrace*, Coord::InternalSystem);
   unsigned char* fillImageColor(RayTrace*);

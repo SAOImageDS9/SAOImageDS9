@@ -157,7 +157,7 @@ unsigned char* Frame3d::fillImage(int width, int height,
 	BBox3d bb = imageBounds(width, height, mm);
 	rt = new RayTrace(az_, el_, width, height, mm, bb,
 			  renderMethod_ == FIP && shade_);
-	if (!fillImageJoin(rt))
+	if (!fillImageJoin(rt, sys))
 	  return NULL;
 	cacheIt(cache_, rt);
       }
@@ -198,7 +198,7 @@ unsigned char* Frame3d::fillImage(int width, int height,
 	  // are we very small?
 	  if (bb.volume() < 1.25e7*nthreads_) {
 	    // yes, just do it
-	    if (!fillImageJoin(rt_))
+	    if (!fillImageJoin(rt_, sys))
 	      return NULL;
 	    img = fillImageColor(rt_);
 	    cacheIt(cache_, rt_);
@@ -239,7 +239,7 @@ unsigned char* Frame3d::fillImage(int width, int height,
 	BBox3d bb = imageBounds(width, height, mm);
 	rt = new RayTrace(az_, el_, width, height, mm, bb,
 			  renderMethod_ == FIP && shade_);
-	if (!fillImageJoin(rt))
+	if (!fillImageJoin(rt, sys))
 	  return NULL;
 	cacheIt(pannerCache_, rt);
       }
@@ -251,7 +251,7 @@ unsigned char* Frame3d::fillImage(int width, int height,
       BBox3d bb = imageBounds(width, height, mm);
       RayTrace* rt = new RayTrace(az_, el_, width, height, mm, bb,
 				  renderMethod_ == FIP && shade_);
-      if (!fillImageJoin(rt))
+      if (!fillImageJoin(rt, sys))
 	return NULL;
       img = fillImageColor(rt);
       if (rt)
@@ -285,7 +285,9 @@ void* raytrace(void* arg)
 
   // this will be incorrect for multiple ext/file cubes
   int srcd = context->naxis(2);
-  double* mm = targ->matrix.mm();
+  const double* mm = targ->sampler.matrix.mm();
+  const Vector3d& screen = targ->sampler.screenPivot;
+  const Vector3d& data = targ->sampler.dataPivot;
 
   FitsImage* ptr = context->fits;
 
@@ -314,12 +316,16 @@ void* raytrace(void* arg)
     int& jj = yid[ll];
     int& ii = xid[ll];
 
-    double ii0 = ii*mm[0];
-    double ii1 = ii*mm[1];
-    double ii2 = ii*mm[2];
-    double jj4 = jj*mm[4];
-    double jj5 = jj*mm[5];
-    double jj6 = jj*mm[6];
+    // Work relative to the projected pivot, especially along the depth
+    // axis where absolute camera coordinates are near 100000.
+    double di = ii - screen[0];
+    double dj = jj - screen[1];
+    double ii0 = di*mm[0];
+    double ii1 = di*mm[1];
+    double ii2 = di*mm[2];
+    double jj4 = dj*mm[4];
+    double jj5 = dj*mm[5];
+    double jj6 = dj*mm[6];
 
     int cnt=0;
     float acc=0;
@@ -338,9 +344,10 @@ void* raytrace(void* arg)
 
     int inside =0;
     for (int kk=kks; kk<kkt; kk++) {
-      double xx = ii0 + jj4 + kk*mm[8]  + mm[12];
-      double yy = ii1 + jj5 + kk*mm[9]  + mm[13];
-      double zz = ii2 + jj6 + kk*mm[10] + mm[14];
+      double dk = kk - screen[2];
+      double xx = ii0 + jj4 + dk*mm[8]  + data[0];
+      double yy = ii1 + jj5 + dk*mm[9]  + data[1];
+      double zz = ii2 + jj6 + dk*mm[10] + data[2];
 
       if (xx>=params->xmin && xx<params->xmax && 
 	  yy>=params->ymin && yy<params->ymax &&
@@ -400,7 +407,29 @@ void* raytrace(void* arg)
   return NULL;
 }
 
-int Frame3d::fillImageJoin(RayTrace* rt)
+RaySampler Frame3d::makeSampler(RayTrace* rt, Coord::InternalSystem sys)
+{
+  // The last row maps the user origin to the screen. Obtain its data
+  // position independently, without subtracting the camera translation.
+  Vector3d screen;
+  Vector3d pivot = vp_;
+  if (sys == Coord::PANNER) {
+    pivot = imageCenter3d(FrScale::IMGSEC) * Translate3d(-.5, -.5, -.5);
+    screen = userToPanner3d[3];
+  }
+  else if (sys == Coord::PS)
+    screen = psPivot_;
+  else
+    // Background views change the rotation, which leaves the origin fixed.
+    screen = userToWidget3d[3];
+
+  RaySampler sampler;
+  sampler.matrix = rt->mm_;
+  sampler.setPivots(screen, pivot * context->fits->refToData3d, rt->bb_);
+  return sampler;
+}
+
+int Frame3d::fillImageJoin(RayTrace* rt, Coord::InternalSystem sys)
 {
   BBox3d& bb = rt->bb_;
 
@@ -432,6 +461,7 @@ int Frame3d::fillImageJoin(RayTrace* rt)
   // local var overide
   pthread_t thread[nthreads_];
   t_arg* targ = new t_arg[nthreads_];
+  RaySampler sampler = makeSampler(rt, sys);
 
   for (int ii=0; ii<nthreads_; ii++) {
     targ[ii].renderMethod = renderMethod_;
@@ -441,7 +471,7 @@ int Frame3d::fillImageJoin(RayTrace* rt)
     targ[ii].mkzbuf = rt->mkzbuf_;
     targ[ii].context = context;
 
-    targ[ii].matrix = rt->mm_;
+    targ[ii].sampler = sampler;
 
     targ[ii].xid = xid;
     targ[ii].yid = yid;
@@ -529,6 +559,7 @@ void Frame3d::fillImageDetach(RayTrace* rt)
   // init threads
   thread_ = new pthread_t[nthreads_];
   targ_ = new t_arg[nthreads_];
+  RaySampler sampler = makeSampler(rt, Coord::WIDGET);
 
   for (int ii=0; ii<nthreads_; ii++) {
     targ_[ii].renderMethod = renderMethod_;
@@ -538,7 +569,7 @@ void Frame3d::fillImageDetach(RayTrace* rt)
     targ_[ii].mkzbuf = rt->mkzbuf_;
     targ_[ii].context = context;
 
-    targ_[ii].matrix = rt->mm_;
+    targ_[ii].sampler = sampler;
 
     targ_[ii].xid = xid_;
     targ_[ii].yid = yid_;
@@ -849,7 +880,7 @@ int Frame3d::bkgDetach(double az, double el) {
       RotateX3d(el) *
 
       Translate3d(viewCursor_) *
-      Scale3d(zoom_, zzoom_) *
+      Scale3d(zoom_, depthZoom(az, el)) *
 
       // must be int to align with screen pixels
       Translate3d((int)(options->width/2.), (int)(options->height/2.), 

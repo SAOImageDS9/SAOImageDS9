@@ -1922,7 +1922,7 @@ public:
   virtual void set3dHighliteColorCmd(const char*) {}
   virtual void set3dScaleCmd(double) {}
   virtual void set3dSyncCmd(int) {}
-  virtual void set3dViewCmd(float, float) {}
+  virtual void set3dViewCmd(double, double) {}
   virtual void set3dViewPointCmd(const Vector3d&, const Vector&) {}
   virtual void set3dRenderMethodCmd(int) {}
   virtual void set3dRenderBackgroundCmd(int) {}

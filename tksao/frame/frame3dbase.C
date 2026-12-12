@@ -705,6 +705,7 @@ Matrix3d Frame3dBase::psMatrix(float scale, int width, int height)
     FlipY3d() *
     Translate3d(width/2., height/2., zdepth_/2.);
 
+  psPivot_ = userToPS3d[3];
   return refToUser3d*userToPS3d;
 }
 
@@ -772,22 +773,24 @@ void Frame3dBase::updateGCs()
   setClipRectangles(display, threedGC, 0, 0, rectWidget, 1, Unsorted);
 }
 
+// Use the target view's depth step even when rendering ahead in the
+// background. Quarter turns include negative angles stored in [0, 2*pi).
+double Frame3dBase::depthZoom(double az, double el) const
+{
+  if (teq(remainder(az, M_PI_2), 0, .001) &&
+      teq(remainder(el, M_PI_2), 0, .001))
+    return 1;
+
+  double zz = (zoom_[0]+zoom_[1])/2.;
+  return zz < 1 ? 1 : zz;
+}
+
 void Frame3dBase::updateMatrices()
 {
   if (DebugPerf)
     cerr << "Frame3dBase::updateMatrices()..." << endl;
 
-  zzoom_ = (zoom_[0]+zoom_[1])/2.;
-  if (zzoom_<1)
-    zzoom_ = 1;
-
-  // if othogonal, reset zzoom
-  if ((teq(az_,0,.001) || 
-       teq(fabs(az_),M_PI_2,.001) || 
-       teq(fabs(az_),M_PI,.001)) &&
-      (teq(el_,0,.001) || 
-       teq(fabs(el_),M_PI_2,.001)))
-      zzoom_ =1;
+  zzoom_ = depthZoom(az_, el_);
 
   // These are the basic tranformation matrices
   // Note: imageCenter() is in IMAGE coords

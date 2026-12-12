@@ -8,6 +8,16 @@
 #include "list.h"
 #include "vector3d.h"
 
+// Immutable during rendering. The projection matrix remains unbiased for
+// bounding boxes and coordinate queries.
+struct RaySampler {
+  Matrix3d matrix;
+  Vector3d screenPivot;
+  Vector3d dataPivot;
+
+  void setPivots(const Vector3d&, const Vector3d&, const BBox3d&);
+};
+
 class RayTrace {
  public:
   double az_;

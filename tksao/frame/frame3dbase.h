@@ -20,12 +20,14 @@ class Frame3dBase : public Base {
  protected:
   int zdepth_;
   double zzoom_;
+  double depthZoom(double, double) const;
   double zscale_;
   Vector3d vp_;
+  Vector3d psPivot_;
   Vector viewCursor_;
 
-  float az_;
-  float el_;
+  double az_;
+  double el_;
   RenderMethod renderMethod_;
   int shade_;
   double shadeAmbient_;
@@ -230,7 +232,7 @@ class Frame3dBase : public Base {
   void set3dShadeNormalStrengthCmd(double);
   void set3dScaleCmd(double);
   void set3dSyncCmd(int);
-  void set3dViewCmd(float, float);
+  void set3dViewCmd(double, double);
   void set3dViewPointCmd(const Vector3d&, const Vector&);
 
 #ifdef __WIN32

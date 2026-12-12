@@ -488,7 +488,7 @@ void Frame3dBase::set3dSyncCmd(int which)
   update(MATRIX);
 }
 
-void Frame3dBase::set3dViewCmd(float az, float el)
+void Frame3dBase::set3dViewCmd(double az, double el)
 {
   az_ = zeroTWOPI(degToRad(az));
   el_ = zeroTWOPI(degToRad(el));

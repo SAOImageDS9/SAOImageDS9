@@ -480,7 +480,9 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
   int mosaic = isMosaic();
 
   // variable
-  double* mm = sptr->matrixToData(Coord::WIDGET).mm();
+  std::vector<ImageSampler> samples;
+  prepareSamplers(samples, sptr, Coord::WIDGET, width, height);
+  const ImageSampler* sample = &samples[0];
   FitsBound* params = sptr->getDataParams(currentContext->secMode());
   int srcw = sptr->width();
 
@@ -493,7 +495,7 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
       if (mosaic) {
 	sptr = currentContext->fits;
 
-	mm = sptr->matrixToData(Coord::WIDGET).mm();
+	sample = &samples[0];
 	params = sptr->getDataParams(currentContext->secMode());
 	srcw = sptr->width();
       }
@@ -501,8 +503,8 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
       float v = NAN;
 
       do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
+	double xx, yy;
+	sample->map(ii, jj, xx, yy);
 
 	if (xx>=params->xmin && xx<params->xmax && 
 	    yy>=params->ymin && yy<params->ymax) {
@@ -516,7 +518,7 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
 	    sptr = sptr->nextMosaic();
 
 	    if (sptr) {
-	      mm = sptr->matrixToData(Coord::WIDGET).mm();
+	      ++sample;
 	      params = sptr->getDataParams(currentContext->secMode());
 	      srcw = sptr->width();
 	    }

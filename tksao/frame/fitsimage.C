@@ -712,7 +712,7 @@ FitsImageTiff::FitsImageTiff(Context* cx, Tcl_Interp* pp,
 			     int id)
   : FitsImage(cx, pp)
 {
-  fits_ = new FitsTiff(pp, path, (FitsTiff::Mode)mode);
+  fits_ = new FitsTiff(pp, path, (FitsTiff::Mode)mode, cx->nthreads());
   process(fn,id);
 }
 

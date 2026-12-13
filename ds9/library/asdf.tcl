@@ -228,6 +228,9 @@ proc AsdfWrapBareTransform {subtree} {
 # unsupported types. Used only on the small inline coefficient arrays a
 # GWCS subtree carries, never on pixels.
 proc AsdfBinaryFmt {datatype byteorder count} {
+    if {$byteorder ni {big little}} {
+        error "invalid ndarray byteorder: $byteorder"
+    }
     set big [expr {$byteorder eq "big"}]
     switch -- $datatype {
 	float64 {set code [expr {$big ? "Q" : "q"}]}
@@ -245,99 +248,44 @@ proc AsdfBinaryFmt {datatype byteorder count} {
     return "$code$count"
 }
 
-# Formats a flat list of decoded numeric values as a YAML-nested list
-# matching `shape`, indented under `indent`. Mirrors resolve_ndarray.py's
-# _nest.
-proc AsdfNest {vals shape indent} {
-    if {[llength $shape] <= 1} {
-	return "\[[join $vals {, }]\]"
+# Flow sequences work in both block and flow mappings.
+proc AsdfNest {vals shape} {
+    if {[llength $shape] == 1} {
+        return "\[[join $vals {, }]\]"
     }
-    set cols 1
-    foreach s [lrange $shape 1 end] {
-	set cols [expr {$cols * $s}]
+    set width [expr {[llength $vals] / [lindex $shape 0]}]
+    set rows {}
+    for {set i 0} {$i < [llength $vals]} {incr i $width} {
+        lappend rows [AsdfNest [lrange $vals $i [expr {$i+$width-1}]] [lrange $shape 1 end]]
     }
-    set lines {}
-    for {set r 0} {$r < [lindex $shape 0]} {incr r} {
-	set rowVals [lrange $vals [expr {$r*$cols}] [expr {$r*$cols+$cols-1}]]
-	if {[llength $shape] == 2} {
-	    lappend lines "$indent- \[[join $rowVals {, }]\]"
-	} else {
-	    lappend lines "$indent- [AsdfNest $rowVals [lrange $shape 1 end] \
-					  "$indent  "]"
-	}
-    }
-    return "\n[join $lines "\n"]"
+    return "\[[join $rows {, }]\]"
 }
 
-# Decodes `decoded` (raw bytes for one already-decompressed block) per
-# `datatype`/`byteorder`/`shapelist` and nests it as a YAML `data:` literal.
-proc AsdfNestValues {decoded datatype byteorder shapelist indent} {
-    set n 1
-    foreach s $shapelist {
-	set n [expr {$n * $s}]
-    }
-    set fmt [AsdfBinaryFmt $datatype $byteorder $n]
-    if {$fmt eq {}} {
-	error "unsupported ndarray datatype: $datatype"
-    }
-    binary scan $decoded $fmt vals
-    return [AsdfNest $vals $shapelist $indent]
-}
-
-# Rewrites every block-sourced `!core/ndarray-*` node in `text` (a GWCS
-# subtree, already extracted/renamed/wrapped) as an inline `data:` literal,
-# reading each one's real block bytes out of `fn` as it goes - AST's
-# YamlChan only accepts inline ndarrays, never block-sourced ones (design
-# doc SS7b). Real Roman GWCS documents always use block-sourced ndarrays,
-# even for tiny coefficient matrices - this is required, not an edge case
-# (TODO_ASDF.md Phase 1). Mirrors resolve_ndarray.py's resolve().
+# AST requires inline coefficients. The C++ decoder validates the same
+# metadata used for image pixels and supplies the source entry's span.
 proc AsdfResolveNdarrays {text fn} {
-    # Two Tcl-regex-specific gotchas fixed here, both confirmed the hard
-    # way against a real multi-hundred-line GWCS subtree, not assumed:
-    # (1) Tcl's "." matches newlines too, unlike most other regex flavors
-    #     (no -line option is in play here) - a naive ".*\n" per mid-line
-    #     doesn't stop at end-of-line at all, letting a single "iteration"
-    #     swallow arbitrarily many real lines. Fixed by using "[^\n]*"
-    #     instead of ".*" so each iteration is truly one physical line.
-    # (2) Tcl's ARE engine picks an overall leftmost-LONGEST match (POSIX
-    #     semantics), not Perl-style leftmost-shortest, so even a properly
-    #     line-bounded but unrestricted "*" mid-loop would still prefer
-    #     matching through many more (non-"shape:") lines than intended
-    #     before hitting a later, wrong "shape:" occurrence. Fixed with an
-    #     explicit "(?!shape:)" negative lookahead so a "shape:" line can
-    #     never be consumed by the generic loop in the first place, which
-    #     removes the ambiguity outright instead of relying on greediness.
-    set re {!core/ndarray-([0-9.]+)\n([ \t]+)source:[ \t]*([0-9]+)[ \t]*\n((?:[ \t]+(?!shape:)[A-Za-z_]+:[^\n]*\n)*)([ \t]+)shape:[ \t]*\[([0-9, ]+)\][ \t]*\n}
     set result {}
     set pos 0
-    while {[regexp -indices -start $pos -- $re $text m verIdx indentIdx \
-		srcIdx midIdx indent2Idx shapeIdx]} {
-	lassign $m mStart mEnd
-	append result [string range $text $pos [expr {$mStart - 1}]]
-
-	set ver [string range $text {*}$verIdx]
-	set indent [string range $text {*}$indentIdx]
-	set source [string range $text {*}$srcIdx]
-	set mid [string range $text {*}$midIdx]
-	set indent2 [string range $text {*}$indent2Idx]
-	set shapeText [string range $text {*}$shapeIdx]
-
-	set datatype float64
-	regexp {datatype:[ \t]*([A-Za-z0-9_]+)} $mid -> datatype
-	set byteorder little
-	regexp {byteorder:[ \t]*([A-Za-z0-9_]+)} $mid -> byteorder
-
-	set shapelist {}
-	foreach s [split $shapeText ,] {
-	    lappend shapelist [string trim $s]
-	}
-
-	set decoded [fitsy asdf block $fn $source]
-	set dataRepr [AsdfNestValues $decoded $datatype $byteorder \
-			  $shapelist $indent]
-
-	append result "!core/ndarray-$ver\n${indent}data: $dataRepr\n$mid${indent2}shape: \[$shapeText\]\n"
-	set pos [expr {$mEnd + 1}]
+    foreach entry [fitsy asdf coefficients $text] {
+        lassign $entry start end source datatype byteorder shape
+        set n 1
+        foreach dim $shape {
+            if {$dim <= 0} {
+                error "invalid GWCS ndarray shape: $shape"
+            }
+            set n [expr {$n * $dim}]
+        }
+        set fmt [AsdfBinaryFmt $datatype $byteorder $n]
+        if {$fmt eq {}} {
+            error "unsupported ndarray datatype: $datatype"
+        }
+        set decoded [fitsy asdf block $fn $source]
+        if {$n > [string length $decoded] || [binary scan $decoded $fmt vals] != 1} {
+            error "short GWCS coefficient block $source"
+        }
+        append result [string range $text $pos [expr {$start-1}]] \
+            "data: [AsdfNest $vals $shape]"
+        set pos $end
     }
     append result [string range $text $pos end]
     return $result
@@ -465,6 +413,8 @@ proc AsdfDestroyHeader {frame} {
     if {[info exists $varname]} {
 	SimpleTextDestroy $varname
     }
+
+    AsdfHeaderTreeDestroy "asdfhdr-$frame"
 }
 
 # Drops the cache and closes the viewer with it, so it can't keep showing
@@ -481,274 +431,31 @@ proc AsdfClearTree {frame} {
     AsdfDestroyHeader $frame
 }
 
-# Scan a line for the end of its top level key, tracking quotes and flow
-# collections so a ':' inside "http://x", '{a: b}' or a quoted string is not
-# mistaken for one. Returns the index of the ':' or -1.
-#
-# `stName' is an array carrying the two things that outlive a line: the flow
-# collection depth, and whether a quoted scalar is still open. Either one
-# above/!= its resting value means the next line continues this node rather
-# than starting a new one. A quoted scalar really can run over several lines
-# -- a Roman cal file's `cal_logs' is a flow sequence of them -- so losing
-# the quote state at the newline would let a bracket or colon inside the log
-# text be read as structure.
-proc AsdfScanLine {line stName} {
-    upvar 1 $stName st
-
-    set key -1
-    set nn [string length $line]
-
-    for {set ii 0} {$ii < $nn} {incr ii} {
-	set cc [string index $line $ii]
-
-	switch -- $st(quote) {
-	    {'} {
-		# YAML doubles a single quote to escape it
-		if {$cc eq {'}} {
-		    if {[string index $line [expr {$ii+1}]] eq {'}} {
-			incr ii
-		    } else {
-			set st(quote) {}
-		    }
-		}
-		continue
-	    }
-	    {"} {
-		if {$cc eq "\\"} {
-		    incr ii
-		} elseif {$cc eq {"}} {
-		    set st(quote) {}
-		}
-		continue
-	    }
-	}
-
-	switch -- $cc {
-	    {'} -
-	    {"} {set st(quote) $cc}
-	    {[} -
-	    "\{" {incr st(depth)}
-	    {]} -
-	    "\}" {if {$st(depth) > 0} {incr st(depth) -1}}
-	    {:} {
-		# A key's colon is followed by whitespace or ends the line,
-		# which is what separates it from the ones in a tag or a URI.
-		if {$key < 0 && $st(depth) == 0} {
-		    set next [string index $line [expr {$ii+1}]]
-		    if {$next eq {} || $next eq { }} {
-			set key $ii
-		    }
-		}
-	    }
-	    {#} {
-		# A comment starts only at the start of a line or after a
-		# space; anything else is an ordinary character.
-		if {$st(depth) == 0 && ($ii == 0 ||
-			[string index $line [expr {$ii-1}]] eq { })} {
-		    return $key
-		}
-	    }
-	}
-    }
-
-    # A quoted scalar that is still open at the end of the line continues on
-    # the next one; a plain one does not, so only the quote state persists.
-    return $key
-}
-
-# One column of guide for an ancestor level: a bar while that ancestor still
-# has siblings below, a gap once it does not.
-proc AsdfGuide {more aa} {
-    if {[dict exists $more $aa] && [dict get $more $aa]} {
-	return "\u2502  "
-    }
-    return "   "
-}
-
-# Draws an ASDF tree's YAML with box drawing guides, so the nesting of a
-# deep tree (roman/meta/wcs/steps/0/transform/forward/1/... is routine) can
-# be read at a glance instead of counted in spaces.
-#
-# The guides are derived from the YAML's own indentation rather than from a
-# parse: this is a viewer, and a full parser is a dependency the reader
-# deliberately does without. Two things make indentation alone insufficient,
-# and both are handled:
-#
-#   - a flow collection the emitter wrapped over several lines, whose
-#     continuation looks exactly like a mapping ("name: asdf, version: 5.4.0}")
-#   - a plain scalar folded over several lines, whose continuation is just
-#     more indented text
-#
-# Both become continuations of the node above rather than nodes of their own.
-# Anything the heuristic does misread costs a misplaced guide, never a lost
-# line: every input line appears in the output exactly once.
-proc AsdfPrettyTree {txt} {
-    set lines [split [string trimright $txt "\n"] "\n"]
-
-    # --- pass 1: classify each line, and give the nodes a depth ----------
-    #
-    # `stack' holds one {column kind} per open level. A sequence entry at the
-    # same column as the mapping key that introduced it ("steps:" then "- ")
-    # is a child of it, not a sibling, which is the one place YAML's
-    # indentation does not line up with its structure.
-    set items {}
-    set stack {}
-    array set st {depth 0 quote {}}
-    set preamble 1
-
-    foreach line $lines {
-	set ind [string length [lindex [regexp -inline {^ *} $line] 0]]
-	set body [string range $line $ind end]
-
-	# The directives, the document start and the document end frame the
-	# tree rather than living in it.
-	if {$preamble} {
-	    if {[string match {---*} $body] || $body eq {}} {
-		lappend items [list preamble $line 0]
-		if {[string match {---*} $body]} {
-		    set preamble 0
-		}
-		continue
-	    }
-	    if {[string match {#*} $body] || [string match {%*} $body]} {
-		lappend items [list preamble $line 0]
-		continue
-	    }
-	    set preamble 0
-	}
-
-	if {$body eq {...} || $body eq {}} {
-	    lappend items [list preamble $line 0]
-	    continue
-	}
-
-	set wasopen [expr {$st(depth) > 0 || $st(quote) ne {}}]
-	set key [AsdfScanLine $body st]
-
-	set isseq [expr {$body eq {-} || [string match {- *} $body]}]
-	if {$wasopen || (!$isseq && $key < 0)} {
-	    lappend items [list cont $body 0]
-	    continue
-	}
-
-	if {$isseq} {
-	    # A sequence entry replaces the entry before it at the same
-	    # column, and takes the next index; anything deeper just closes.
-	    set idx 0
-	    while {[llength $stack]} {
-		lassign [lindex $stack end] col kind previdx
-		if {$col > $ind || ($col == $ind && $kind eq {seq})} {
-		    if {$col == $ind && $kind eq {seq}} {
-			set idx [expr {$previdx + 1}]
-		    }
-		    set stack [lrange $stack 0 end-1]
-		} else {
-		    break
-		}
-	    }
-	    lappend stack [list $ind seq $idx]
-
-	    # The tee already says "list entry", so the YAML dash is dropped
-	    # and the index put in its place: it is what names the entry in
-	    # an array path (steps/0/transform/forward/1) and so is the part
-	    # worth reading.
-	    set rest [string trimleft [string range $body 1 end]]
-	    set body "\[$idx\][expr {$rest eq {} ? {} : " $rest"}]"
-	} else {
-	    while {[llength $stack]} {
-		lassign [lindex $stack end] col kind
-		if {$col >= $ind} {
-		    set stack [lrange $stack 0 end-1]
-		} else {
-		    break
-		}
-	    }
-	    lappend stack [list $ind map 0]
-	}
-
-	lappend items [list node $body [expr {[llength $stack] - 1}]]
-    }
-
-    # --- pass 2: a node is the last of its level until a later sibling
-    # turns up before the level closes ------------------------------------
-    #
-    # Read backwards, so "is there a sibling after me" is already known:
-    # `pending' holds, per level, whether a node at that level has been seen
-    # since the last shallower one. A shallower node closes every level below
-    # it, which is what stops a nephew counting as a sibling.
-    set nn [llength $items]
-    set last [lrepeat $nn 0]
-    array set pending {}
-
-    for {set ii [expr {$nn - 1}]} {$ii >= 0} {incr ii -1} {
-	lassign [lindex $items $ii] kind body level
-	if {$kind ne {node}} {
-	    continue
-	}
-	lset last $ii [expr {![info exists pending($level)]}]
-	foreach deeper [array names pending] {
-	    if {$deeper > $level} {
-		unset pending($deeper)
-	    }
-	}
-	set pending($level) 1
-    }
-
-    # --- emit -------------------------------------------------------------
-    #
-    # `more' records, per level, whether the node opened there still has a
-    # siblings to come; that is what decides between a vertical bar and a
-    # gap in the columns its descendants draw through.
-    set out {}
-    set more {}
-    set lastlevel 0
-    set lastmore 0
-
-    for {set ii 0} {$ii < $nn} {incr ii} {
-	lassign [lindex $items $ii] kind body level
-	set islast [lindex $last $ii]
-
-	switch -- $kind {
-	    preamble {
-		lappend out $body
-	    }
-	    node {
-		set pfx {}
-		for {set aa 0} {$aa < $level} {incr aa} {
-		    append pfx [AsdfGuide $more $aa]
-		}
-		append pfx [expr {$islast ? "└─ " : "├─ "}]
-		lappend out "$pfx$body"
-		dict set more $level [expr {!$islast}]
-		set lastlevel $level
-		set lastmore [expr {!$islast}]
-	    }
-	    cont {
-		# Continuations hang under the node they belong to, past the
-		# tee, so a wrapped value reads as part of its own line.
-		set pfx {}
-		for {set aa 0} {$aa < $lastlevel} {incr aa} {
-		    append pfx [AsdfGuide $more $aa]
-		}
-		append pfx [expr {$lastmore ? "│  " : "   "}]
-		lappend out "$pfx  $body"
-	    }
-	}
-    }
-
-    return "[join $out \n]\n"
-}
-
-# Shows the cached tree in the same SimpleTextDialog widget the FITS
-# header viewer uses (header.tcl's DisplayHeader), so it inherits that
-# window's Save/Print/Find machinery for free. No keyword tagging: that
-# loop tags a fixed 8-character column, which is a FITS card convention
-# with no YAML equivalent.
-#
-# What is displayed is the drawn tree, not the raw YAML. The cache keeps
-# the YAML, so `header save' (SaveHeaderCmd, which reads AsdfGetTree) still
-# writes the file's own text; only this window is decorated.
+# Tree dialogs adapted from embray/libasdf-support 4f5ab256a.
+# Parse exactly the snapshot whose source ranges Copy and Save use.
 proc DisplayAsdfHeader {frame} {
+    global asdf
+
+    if {![AsdfHasTree $frame]} {
+	return
+    }
+
+    if {[winfo exists .asdfhdr-$frame]} {
+        raise .asdfhdr-$frame
+        return
+    }
+
+    # the tree navigator; the plain text dump if the YAML cannot be walked
+    if {[catch {fitsy asdf yaml $asdf(tree,$frame)} nodes] || ![llength $nodes]} {
+	AsdfHeaderText $frame
+	return
+    }
+    AsdfHeaderTreeDialog $frame $nodes
+}
+
+# The YAML tree as plain text, which is also what the header viewer
+# showed before it became a tree.
+proc AsdfHeaderText {frame} {
     global asdf
 
     if {![AsdfHasTree $frame]} {
@@ -759,7 +466,335 @@ proc DisplayAsdfHeader {frame} {
     global $varname
 
     SimpleTextDialog $varname [file tail $asdf(file,$frame)] 80 40 \
-	insert top [AsdfPrettyTree $asdf(tree,$frame)]
+	insert top $asdf(tree,$frame)
+}
+
+# The header viewer for an ASDF frame: the YAML directives as text, then
+# the document as a tree. Any node can be copied, which copies its source
+# text as a source excerpt. `nodes' is `fitsy asdf yaml'.
+proc AsdfHeaderTreeDialog {frame nodes} {
+    global asdf
+    global ds9
+
+    set varname "asdfhdr-$frame"
+    upvar #0 $varname var
+    global $varname
+
+    set var(top) ".${varname}"
+    set var(mb) ".${varname}mb"
+
+    set var(frame) $frame
+    set tree $asdf(tree,$frame)
+    set var(tree) $tree
+
+    set w $var(top)
+    set mb $var(mb)
+    Toplevel $w $mb 7 [file tail $asdf(file,$frame)] \
+	[list AsdfHeaderTreeDestroy $varname]
+
+    # Save and Print are SimpleText's, writing the tree text rather than a
+    # text widget's contents, and saving as YAML
+    set var(contents) AsdfHeaderTreeContents
+    set var(fbox) yamlfbox
+    set var(search) {}
+
+    $mb add cascade -label [msgcat::mc {File}] -menu $mb.file
+    ThemeMenu $mb.file
+    $mb.file add command -label "[msgcat::mc {Save}]..." \
+	-command [list AsdfHeaderTreeSave $varname] \
+	-accelerator "${ds9(ctrl)}S"
+    $mb.file add separator
+    $mb.file add command -label "[msgcat::mc {Print}]..." \
+	-command [list SimpleTextPrint $varname] \
+	-accelerator "${ds9(ctrl)}P"
+    $mb.file add separator
+    $mb.file add command -label "[msgcat::mc {View as Text}]..." \
+	-command [list AsdfHeaderText $frame]
+    $mb.file add separator
+    $mb.file add command -label [msgcat::mc {Close}] \
+	-command [list AsdfHeaderTreeDestroy $varname] \
+	-accelerator "${ds9(ctrl)}W"
+
+    $mb add cascade -label [msgcat::mc {Edit}] -menu $mb.edit
+    ThemeMenu $mb.edit
+    $mb.edit add command -label [msgcat::mc {Copy}] \
+	-command [list AsdfHeaderTreeCopy $varname] \
+	-accelerator "${ds9(ctrl)}C"
+    $mb.edit add separator
+    $mb.edit add command -label "[msgcat::mc {Find}]..." \
+	-command [list AsdfHeaderTreeFind $varname] \
+	-accelerator "${ds9(ctrl)}F"
+    $mb.edit add command -label [msgcat::mc {Find Next}] \
+	-command [list AsdfHeaderTreeFindNext $varname] \
+	-accelerator "${ds9(ctrl)}G"
+    $mb.edit add separator
+    $mb.edit add command -label [msgcat::mc {Expand All}] \
+	-command [list AsdfHeaderTreeOpen $varname 1]
+    $mb.edit add command -label [msgcat::mc {Collapse All}] \
+	-command [list AsdfHeaderTreeOpen $varname 0]
+
+    # The directives preceding the document start.
+    set directives {}
+    foreach line [split $tree \n] {
+	if {[string match ---* $line]} {
+	    break
+	}
+	lappend directives $line
+    }
+    set var(text) $w.text
+    roText::roText $var(text)
+    $var(text) configure -height [llength $directives] -width 80 \
+	-wrap none -fg [ThemeTreeForeground] -bg [ThemeTreeBackground] \
+	-state normal
+    $var(text) insert end [join $directives \n]
+
+    # the document
+    set f [ttk::frame $w.tf]
+    set tv [ttk::treeview $f.tree \
+		-yscroll [list $f.yscroll set] \
+		-xscroll [list $f.xscroll set] \
+		-selectmode extended \
+		-columns {tag value} \
+		-height 24 \
+	       ]
+    set var(tv) $tv
+    ttk::scrollbar $f.yscroll -command [list $tv yview]
+    ttk::scrollbar $f.xscroll -command [list $tv xview] -orient horizontal
+    $tv heading #0 -text [msgcat::mc {Node}] -anchor w
+    $tv heading tag -text [msgcat::mc {Tag}] -anchor w
+    $tv heading value -text [msgcat::mc {Value}] -anchor w
+    $tv column #0 -width 260 -stretch 0
+    $tv column tag -width 260 -stretch 0
+    $tv column value -width 360 -stretch 1
+
+    AsdfFillYamlTree $varname $nodes
+
+    grid $tv $f.yscroll -sticky news
+    grid $f.xscroll -sticky ew
+    grid rowconfigure $f 0 -weight 1
+    grid columnconfigure $f 0 -weight 1
+
+    pack $var(text) -side top -fill x
+    pack [ttk::separator $w.sep -orient horizontal] -side top -fill x
+    pack $f -side top -fill both -expand true
+
+    bind $tv <<Copy>> [list AsdfHeaderTreeCopy $varname]
+    bind $w <<Close>> [list AsdfHeaderTreeDestroy $varname]
+    bind $w <<Save>> [list AsdfHeaderTreeSave $varname]
+    bind $w <<Print>> [list SimpleTextPrint $varname]
+    bind $w <<Find>> [list AsdfHeaderTreeFind $varname]
+    bind $w <<FindNext>> [list AsdfHeaderTreeFindNext $varname]
+}
+
+proc AsdfHeaderTreeContents {varname} {
+    upvar #0 $varname var
+    global $varname
+
+    return $var(tree)
+}
+
+proc AsdfHeaderTreeSave {varname} {
+    upvar #0 $varname var
+    global $varname
+    global asdf
+    global yamlfbox
+
+    # suggest the ASDF file's own name, as YAML
+    set yamlfbox(file) "[file rootname [file tail $asdf(file,$var(frame))]].yaml"
+    SimpleTextSaveFile $varname
+}
+
+# Find searches the nodes in document order (depth first), matching a
+# node's key (in a mapping), its tag (only if explicit) and a scalar's
+# value, as a case-insensitive regexp like the text view's Find.
+proc AsdfHeaderTreeFind {varname} {
+    upvar #0 $varname var
+    global $varname
+
+    set result $var(search)
+    if {[EntryDialog [msgcat::mc {Search}] \
+	     [msgcat::mc {Enter Search Expression}] 40 result]} {
+	# we might have been closed while waiting
+	if {![info exists $varname]} {
+	    return
+	}
+	set var(search) $result
+	AsdfHeaderTreeSearch $varname 0
+    }
+}
+
+proc AsdfHeaderTreeFindNext {varname} {
+    upvar #0 $varname var
+    global $varname
+
+    if {$var(search) eq {}} {
+	return
+    }
+    set sel [lindex [$var(tv) selection] 0]
+    AsdfHeaderTreeSearch $varname [expr {$sel eq {} ? 0 : $sel + 1}]
+}
+
+# Selects the first node at or after `from' that matches, wrapping around.
+proc AsdfHeaderTreeSearch {varname from} {
+    upvar #0 $varname var
+    global $varname
+
+    set nn $var(nnodes)
+    for {set ii 0} {$ii < $nn} {incr ii} {
+	set id [expr {($from + $ii) % $nn}]
+	foreach str $var(match,$id) {
+	    if {[catch {regexp -nocase -- $var(search) $str} hit]} {
+		Error "[msgcat::mc {Invalid search expression}]: $var(search)"
+		return
+	    }
+	    if {$hit} {
+		set ancestors {}
+                for {set p [lindex $var(nodes) $id 0]} {$p >= 0} {set p [lindex $var(nodes) $p 0]} {
+                    lappend ancestors $p
+                }
+                foreach p [lreverse $ancestors] {
+                    AsdfHeaderChildren $varname $p 0
+                }
+                $var(tv) see $id
+		$var(tv) selection set [list $id]
+		$var(tv) focus $id
+		return
+	    }
+	}
+    }
+    Error "$var(search) [msgcat::mc {Not Found}]"
+}
+
+proc AsdfHeaderTreeDestroy {varname} {
+    upvar #0 $varname var
+    global $varname
+
+    if {[info exists var(top)] && [winfo exists $var(top)]} {
+	destroy $var(top)
+	destroy $var(mb)
+    }
+    unset -nocomplain $varname
+}
+
+# Index the full document for Find, but create Tk rows only when a
+# branch is opened. Node numbers always refer to document order.
+proc AsdfFillYamlTree {varname nodes} {
+    upvar #0 $varname var
+    global asdftree
+    set var(nodes) $nodes
+    set var(nnodes) [llength $nodes]
+    set id 0
+    foreach node $nodes {
+        lassign $node parent kind label tag anchor value
+        lappend var(children,$parent) $id
+        set var(match,$id) {}
+        if {$parent >= 0 && [lindex $nodes $parent 1] eq "m"} {
+            lappend var(match,$id) $label
+        }
+        if {$tag ne {}} {
+            lappend var(match,$id) $tag
+        }
+        if {$kind eq "v"} {
+            lappend var(match,$id) $value
+        }
+        incr id
+    }
+    AsdfHeaderChildren $varname -1 $asdftree(headerdepth)
+    bind $var(tv) <<TreeviewOpen>> [list AsdfHeaderExpand $varname]
+}
+
+proc AsdfHeaderExpand {varname} {
+    upvar #0 $varname var
+    AsdfHeaderChildren $varname [$var(tv) focus] 0
+}
+
+proc AsdfHeaderChildren {varname parent depth} {
+    upvar #0 $varname var
+    if {![info exists var(children,$parent)] || [info exists var(filled,$parent)]} {
+        return
+    }
+    set tv $var(tv)
+    set var(filled,$parent) 1
+    set pid $parent
+    if {$parent == -1} {
+        set pid {}
+    } else {
+        $tv delete pending$parent
+    }
+    foreach id $var(children,$parent) {
+        lassign [lindex $var(nodes) $id] _ kind label tag anchor value
+        if {$parent == -1} {
+            set label [msgcat::mc {(document)}]
+        } elseif {[lindex $var(nodes) $parent 1] eq "s"} {
+            set label "\[$label\]"
+        }
+        set count [expr {[info exists var(children,$id)] ? [llength $var(children,$id)] : 0}]
+        switch -- $kind {
+            m {set vv "{$count}"}
+            s {set vv "\[$count\]"}
+            a {set vv "*$value"}
+            default {
+                set vv [string map [list \n { } \r {} \t { }] $value]
+                if {[string length $vv] > 120} {
+                    set vv "[string range $vv 0 116]..."
+                }
+            }
+        }
+        if {$anchor ne {}} {
+            append tag " &$anchor"
+        }
+        $tv insert $pid end -id $id -text $label -values [list $tag $vv] \
+            -open [expr {$depth > 0}]
+        if {$count} {
+            $tv insert $id end -id pending$id
+            if {$depth > 0} {
+                AsdfHeaderChildren $varname $id [expr {$depth-1}]
+            }
+        }
+    }
+}
+
+proc AsdfHeaderTreeOpen {varname open} {
+    upvar #0 $varname var
+    for {set id 0} {$id < $var(nnodes)} {incr id} {
+        if {![info exists var(children,$id)] || ![$var(tv) exists $id]} {
+            continue
+        }
+        if {$open} {
+            AsdfHeaderChildren $varname $id 0
+        }
+        $var(tv) item $id -open $open
+    }
+}
+
+# Copies the selected nodes' source text; with nothing selected in the tree
+# but a selection in the directives, copies that instead.
+proc AsdfHeaderTreeCopy {varname} {
+    upvar #0 $varname var
+    global $varname
+
+    set sel [$var(tv) selection]
+    if {$sel eq {}} {
+	if {[$var(text) tag ranges sel] ne {}} {
+	    clipboard clear -displayof $var(top)
+	    clipboard append -displayof $var(top) \
+		[$var(text) get sel.first sel.last]
+	}
+	return
+    }
+
+    set out {}
+    foreach id $sel {
+	if {$id == 0} {
+            set out [list $var(tree)]
+            break
+        }
+        lassign [lrange [lindex $var(nodes) $id] 6 8] key start end
+        set from [expr {$key >= 0 ? $key : $start}]
+        lappend out [string range $var(tree) $from [expr {$end-1}]]
+    }
+    clipboard clear -displayof $var(top)
+    clipboard append -displayof $var(top) [join $out \n]
 }
 
 # Hands an extracted, self-contained GWCS document to the current frame
@@ -1045,48 +1080,17 @@ proc AsdfAttachWcs {yamltext} {
 # non-Roman file contains. Cheap to build: resolving what is in a file
 # needs only the YAML tree, never any block bytes.
 
-# Every enumerated array that could actually be displayed, as
-# {path label} pairs, largest first so a file's science arrays sort above
-# its small WCS coefficient matrices - a real Roman *_cal.asdf enumerates
-# 27 ndarrays, of which 12 are 6x6 polynomial coefficients that nobody
-# wants to look at as an image. Rank and datatype are filtered by the same
-# rules AsdfLoadArray enforces, so nothing offered here can fail on
-# selection.
+# Return loadable entries in document order, keeping their shape and
+# datatype for the picker. The reader supplies BITPIX after widening.
 proc AsdfLoadableArrays {entries} {
     set rows {}
     foreach entry $entries {
-	lassign $entry path source datatype byteorder shapelist \
-	    unsupported maskscalar bitpix
-
-	if {$unsupported ne {}} {
-	    continue
-	}
-
-	set rank [llength $shapelist]
-	if {$rank != 2 && $rank != 3} {
-	    continue
-	}
-
-	# an empty bitpix is the reader's own answer for "no BITPIX holds
-	# this datatype, and no lossless widening does either", so there
-	# is no second copy of that table here
-	if {$bitpix eq {}} {
-	    continue
-	}
-
-	set nn 1
-	foreach ss $shapelist {
-	    set nn [expr {$nn * $ss}]
-	}
-	lappend rows [list $nn $path \
-			  "$path  \[[join $shapelist {, }]\]  $datatype"]
+        lassign $entry path source datatype byteorder shape unsupported scalar bitpix
+        if {$unsupported eq {} && $bitpix ne {} && [llength $shape] in {2 3}} {
+            lappend rows $entry
+        }
     }
-
-    set result {}
-    foreach row [lsort -integer -decreasing -index 0 $rows] {
-	lappend result [list [lindex $row 1] [lindex $row 2]]
-    }
-    return $result
+    return $rows
 }
 
 # Asks which array to load, and sets `varname` to its path. Returns 1 to
@@ -1113,13 +1117,146 @@ proc AsdfPathDialog {fn varname} {
 	}
     }
 
-    set rr [DisplayHeaderListDialog $rows [msgcat::mc {Select Array}] 60]
+    set rr [AsdfArrayTreeDialog $entries $rows [msgcat::mc {Select Array}]]
     if {$rr == {}} {
 	return 0
     }
 
-    set var [lindex [lindex $rr 0] 0]
+    set var $rr
     return 1
+}
+
+proc AsdfDef {} {
+    global asdftree
+
+    # levels of the array picker's tree shown open; deeper ones start closed
+    set asdftree(opendepth) 3
+    # same, for the header viewer's tree
+    set asdftree(headerdepth) 2
+}
+
+# Fills treeview `tv' with the file's loadable arrays, as the tree they sit
+# in: only the branches leading to a loadable array appear. `entries' is
+# AsdfArrays' result (tree order), `rows' AsdfLoadableArrays' (the loadable
+# subset). Item ids are the paths themselves; array items
+# carry the `array' tag and their shape and datatype. A node can be both an
+# array and a branch - a masked array's `mask' is itself loadable.
+# Prefer the scripted default if selectable, then the largest array.
+proc AsdfFillArrayTree {tv entries rows} {
+    global asdftree
+
+    set preferred [AsdfResolvePath $entries data]
+    set first {}
+    set largest -1
+    foreach entry $rows {
+        lassign $entry path source datatype byteorder shapelist
+        set size 1
+        foreach dim $shapelist {
+            set size [expr {$size * $dim}]
+        }
+        if {$first eq {} || $path eq $preferred || ($first ne $preferred && $size > $largest)} {
+            set first $path
+            set largest $size
+        }
+
+	set parent {}
+	set prefix {}
+	set depth 0
+	foreach part [split $path /] {
+	    incr depth
+	    if {$prefix eq {}} {
+		set prefix $part
+	    } else {
+		append prefix /$part
+	    }
+	    if {![$tv exists $prefix]} {
+		$tv insert $parent end -id $prefix -text $part \
+		    -open [expr {$depth < $asdftree(opendepth)}] \
+		    -tags branch
+	    }
+	    set parent $prefix
+	}
+
+	$tv item $path -values [list "\[[join $shapelist {, }]\]" $datatype] \
+	    -tags array
+    }
+
+    return $first
+}
+
+# Modal array picker for an ASDF file. Returns the chosen array's path, or
+# {} if cancelled.
+proc AsdfArrayTreeDialog {entries rows title} {
+    global ed
+
+    set w {.asdftree}
+    set ed(ok) 0
+
+    DialogCreate $w $title ed(ok)
+
+    set f [ttk::frame $w.ed]
+    ttk::scrollbar $f.yscroll -command "$f.tree yview"
+    ttk::scrollbar $f.xscroll -command "$f.tree xview" -orient horizontal
+    set tv [ttk::treeview $f.tree \
+		-yscroll "$f.yscroll set" \
+		-xscroll "$f.xscroll set" \
+		-selectmode browse \
+		-columns {shape datatype} \
+		-height 16 \
+	       ]
+    $tv heading #0 -text [msgcat::mc {Array}] -anchor w
+    $tv heading shape -text [msgcat::mc {Shape}] -anchor w
+    $tv heading datatype -text [msgcat::mc {Type}] -anchor w
+    $tv column #0 -width 300 -stretch 1
+    $tv column shape -width 140 -stretch 0
+    $tv column datatype -width 80 -stretch 0
+    # Branches carry no shape or datatype and cannot be accepted.
+
+    set first [AsdfFillArrayTree $tv $entries $rows]
+    $tv see $first
+    $tv selection set [list $first]
+    $tv focus $first
+
+    grid $f.tree $f.yscroll -sticky news
+    grid $f.xscroll -sticky ew
+    grid rowconfigure $f 0 -weight 1
+    grid columnconfigure $f 0 -weight 1
+
+    set f [ttk::frame $w.buttons]
+    ttk::button $f.ok -text [msgcat::mc {OK}] \
+	-command [list AsdfArrayTreeOK $tv]
+    ttk::button $f.cancel -text [msgcat::mc {Cancel}] \
+	-command {set ed(ok) 0}
+    pack $f.ok $f.cancel -side left -expand true -padx 2 -pady 4
+
+    ttk::separator $w.sep -orient horizontal
+    pack $w.buttons $w.sep -side bottom -fill x
+    pack $w.ed -side top -fill both -expand true
+
+    # double click chooses an array; on a branch it keeps the treeview's
+    # own open/close behavior
+    bind $tv <Double-1> [list AsdfArrayTreeOK $tv]
+    bind $w <Return> [list AsdfArrayTreeOK $tv]
+
+    DialogWait $w ed(ok) $w.buttons.ok
+
+    set rr {}
+    if {$ed(ok)} {
+	set rr [lindex [$tv selection] 0]
+    }
+
+    destroy $w
+    return $rr
+}
+
+# Accepts the dialog only when the selection is an array.
+proc AsdfArrayTreeOK {tv} {
+    global ed
+
+    set sel [lindex [$tv selection] 0]
+    if {$sel ne {} && [lsearch [$tv item $sel -tags] array] >= 0} {
+	set ed(ok) 1
+    }
 }
 
 # Splits pds9's "<filename>:<path inside the file>" convention into the
@@ -1325,7 +1462,7 @@ proc AsdfLoadArray {fn {key {}} {layer {}}} {
     # reports itself: FitsImageAsdf puts the reason in the frame's error
     # and ProcessLoad passes it on.
     if {[lsearch -exact $unsupported byteorder] >= 0} {
-	Error "[msgcat::mc {ASDF: ndarray has no byteorder}] $path"
+	Error "[msgcat::mc {ASDF: missing or invalid ndarray byteorder}] $path"
 	return 0
     }
     if {$unsupported ne {}} {

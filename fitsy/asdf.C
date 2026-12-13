@@ -24,6 +24,9 @@
 #include <zlib.h>
 #include <lz4.h>
 #include <bzlib.h>
+#define YAML_DECLARE_STATIC
+#include <yaml.h>
+#include <errno.h>
 
 #include <new>
 #include <string>
@@ -81,15 +84,6 @@ static long long asdfFindBlk(const char* pp, size_t nn, size_t from)
   return -1;
 }
 
-static string asdfTrim(const string& ss)
-{
-  size_t aa = ss.find_first_not_of(" \t\r\n");
-  if (aa == string::npos)
-    return string();
-  size_t bb = ss.find_last_not_of(" \t\r\n");
-  return ss.substr(aa, bb-aa+1);
-}
-
 // asdf's own spellings of the non-finite floats, plus anything strtod
 // accepts. Used for a scalar `mask'.
 static int asdfDouble(const string& ss, double* out)
@@ -144,6 +138,7 @@ const char* asdfWiden(const char* datatype)
   // refusing the array. uint64 has no lossless target in fitsy's set and
   // so is deliberately absent.
   //
+  //   int8    -> int16    sign extension preserves negative pixels.
   //   float16 -> float32  half has an 11 bit significand and 5 bit
   //                       exponent, every value of which (subnormals, inf
   //                       and nan included) is exact in single.
@@ -151,6 +146,7 @@ const char* asdfWiden(const char* datatype)
   //                       all of uint32.
   if (!datatype)
     return NULL;
+  if (!strcmp(datatype,"int8")) return "int16";
   if (!strcmp(datatype,"float16")) return "float32";
   if (!strcmp(datatype,"uint32")) return "int64";
   return NULL;
@@ -172,7 +168,7 @@ FitsAsdfNode::FitsAsdfNode()
 
 // ---------------------------------------------------------- FitsAsdfFile
 
-FitsAsdfFile::FitsAsdfFile(const char* fn)
+FitsAsdfFile::FitsAsdfFile(const char* fn, bool enumerate)
 {
   stream_ = NULL;
   fileSize_ = 0;
@@ -201,9 +197,10 @@ FitsAsdfFile::FitsAsdfFile(const char* fn)
   if (!readBlockOffsets())
     return;
 
-  enumNdarrays();
-
-  valid_ = 1;
+  // NUL padding before the first block is not part of the YAML input.
+  // Keep it until the block offset walk above has used the original size.
+  tree_.erase(tree_.find_last_not_of('\0')+1);
+  valid_ = !enumerate || enumNdarrays();
 }
 
 FitsAsdfFile::~FitsAsdfFile()
@@ -328,257 +325,343 @@ const FitsAsdfNode* FitsAsdfFile::find(const char* path)
   return NULL;
 }
 
-// Enumerates every block sourced core/ndarray node in the tree, anywhere
-// in it, with a root relative slash path (roman/data,
-// roman/meta/wcs/steps/0/transform/forward/1/coefficients).
-//
-// A real indent walker rather than bounded regexps, because a path needs
-// the enclosing structure, not just the node. Checked against every
-// sample file: all core/ndarray nodes in all of them are block style
-// mapping values - none inside a flow mapping, none as a bare sequence
-// element - with consistent 2 space indentation, so mapping keys plus
-// sequence elements is full coverage in practice. An ndarray written in
-// flow style ({source: 0, ...}) is skipped rather than misread.
-//
-// Sequence elements get a numeric path component, which matters: a GWCS
-// document has many `coefficients' keys and only the step index tells
-// them apart. The element is pushed at indent+1 - a half level - so that
-// a following element at the same indent pops it while leaving its parent
-// key, and a deeper mapping key pops neither.
-void FitsAsdfFile::enumNdarrays()
-{
-  // {indent, name}
-  vector<pair<int,string> > stack;
-  // indent -> next sequence index
-  vector<pair<int,int> > seq;
+// ------------------------------------------------------------ YAML nodes
 
-  // A *stack* of nodes being collected, innermost last, each
-  // {path, indent, fields}. It has to be a stack rather than one node
-  // because a core/ndarray may contain another: asdf serializes a numpy
-  // masked array as a `mask:' ndarray nested inside the `data:' one, and
-  // the parent's own datatype/shape follow *after* that nested block.
-  // Collecting into a single node merged the two, last write winning, so
-  // `data' came back carrying the mask's `source:'.
-  vector<string> pendPath;
-  vector<int> pendIndent;
-  vector<vector<pair<string,string> > > pendFields;
+// Adapted from embray/libasdf-support 4f5ab256a.
+// Walks libyaml's event stream for one document, recording every node with
+// its source offsets so that the header viewer can show the tree and copy
+// any node's text verbatim.
+class AsdfYamlWalker {
+ public:
+  yaml_parser_t parser_;
+  vector<FitsAsdfYamlNode>& nodes_;
+  vector<pair<string,string> > tags_;   // {handle, prefix}
+  string error_;
 
-  size_t pos = 0;
-  while (pos <= tree_.size()) {
-    size_t nl = tree_.find('\n', pos);
-    string line = tree_.substr(pos, nl == string::npos ?
-			       string::npos : nl-pos);
-    if (nl == string::npos)
-      pos = tree_.size()+1;
-    else
-      pos = nl+1;
+  AsdfYamlWalker(vector<FitsAsdfYamlNode>& nn) : nodes_(nn) {}
 
-    // right trim
-    size_t rr = line.find_last_not_of(" \t\r");
-    line = rr == string::npos ? string() : line.substr(0, rr+1);
+  int next(yaml_event_t* ev) {
+    if (yaml_parser_parse(&parser_, ev))
+      return 1;
+    char buf[512];
+    snprintf(buf, sizeof(buf), "YAML error at line %lu: %s",
+	     (unsigned long)parser_.problem_mark.line+1,
+	     parser_.problem ? parser_.problem : "unknown");
+    error_ = buf;
+    return 0;
+  }
 
-    size_t ll = line.find_first_not_of(" \t");
-    string body = ll == string::npos ? string() : line.substr(ll);
+  string shortTag(const yaml_char_t* tag) {
+    if (!tag)
+      return string();
+    string tt = (const char*)tag;
+    for (size_t ii=0; ii<tags_.size(); ii++) {
+      const string& pp = tags_[ii].second;
+      if (!tt.compare(0, pp.size(), pp))
+	return tags_[ii].first + tt.substr(pp.size());
+    }
+    return "!<" + tt + ">";
+  }
 
-    if (body.empty() || body[0] == '#' || body[0] == '%' ||
-	!body.compare(0,3,"---") || !body.compare(0,3,"..."))
-      continue;
+  static string str(const yaml_char_t* ss) {
+    return ss ? string((const char*)ss) : string();
+  }
 
-    int ind = (int)(line.size() - body.size());
+  // consumes the events of one node, which starts with *ev
+  int skip(yaml_event_t* ev) {
+    int depth = (ev->type == YAML_SEQUENCE_START_EVENT ||
+		 ev->type == YAML_MAPPING_START_EVENT) ? 1 : 0;
+    yaml_event_delete(ev);
+    while (depth) {
+      yaml_event_t ee;
+      if (!next(&ee))
+	return 0;
+      if (ee.type == YAML_SEQUENCE_START_EVENT ||
+	  ee.type == YAML_MAPPING_START_EVENT)
+	depth++;
+      else if (ee.type == YAML_SEQUENCE_END_EVENT ||
+	       ee.type == YAML_MAPPING_END_EVENT)
+	depth--;
+      yaml_event_delete(&ee);
+    }
+    return 1;
+  }
 
-    if (body == "-" || !body.compare(0,2,"- ")) {
-      while (!stack.empty() && stack.back().first > ind)
-	stack.pop_back();
+  // records the node starting with *ev, and everything below it
+  int node(yaml_event_t* ev, int parent, const string& label,
+           long long keystart, int depth = 0) {
+    if (depth > 128 || nodes_.size() >= 1000000) {
+      yaml_event_delete(ev);
+      error_ = "ASDF YAML exceeds depth or node limit";
+      return 0;
+    }
+    FitsAsdfYamlNode nn;
+    nn.parent_ = parent;
+    nn.ndarray_ = false;
+    nn.next_ = (int)nodes_.size()+1;
+    nn.label_ = label;
+    nn.keystart_ = keystart;
+    nn.start_ = (long long)ev->start_mark.index;
+    nn.end_ = (long long)ev->end_mark.index;
 
-      int idx = 0;
-      size_t ss = 0;
-      for (; ss<seq.size(); ss++)
-	if (seq[ss].first == ind)
-	  break;
-      if (ss == seq.size())
-	seq.push_back(pair<int,int>(ind,0));
-      idx = seq[ss].second;
-      seq[ss].second = idx+1;
+    switch (ev->type) {
+    case YAML_SCALAR_EVENT:
+      nn.kind_ = 'v';
+      nn.tag_ = shortTag(ev->data.scalar.tag);
+      nn.anchor_ = str(ev->data.scalar.anchor);
+      nn.value_ = string((const char*)ev->data.scalar.value,
+			 ev->data.scalar.length);
+      nodes_.push_back(nn);
+      yaml_event_delete(ev);
+      return 1;
 
-      char num[32];
-      snprintf(num, sizeof(num), "%d", idx);
-      stack.push_back(pair<int,string>(ind+1, string(num)));
+    case YAML_ALIAS_EVENT:
+      nn.kind_ = 'a';
+      nn.value_ = str(ev->data.alias.anchor);
+      nodes_.push_back(nn);
+      yaml_event_delete(ev);
+      return 1;
 
-      // YAML's compact form puts the element's first key on the dash line
-      // itself, two columns further in
-      body = body.size() > 2 ? body.substr(2) : string();
-      ind += 2;
-      if (body.empty())
+    case YAML_SEQUENCE_START_EVENT:
+    case YAML_MAPPING_START_EVENT:
+      break;
+
+    default:
+      yaml_event_delete(ev);
+      error_ = "unexpected YAML event";
+      return 0;
+    }
+
+    int isMap = ev->type == YAML_MAPPING_START_EVENT;
+    if (isMap) {
+      string tag = str(ev->data.mapping_start.tag);
+      nn.ndarray_ = tag.find("tag:stsci.edu:asdf/core/ndarray-") == 0 ||
+                    tag.find("!core/ndarray-") == 0;
+    }
+    nn.kind_ = isMap ? 'm' : 's';
+    nn.tag_ = shortTag(isMap ? ev->data.mapping_start.tag :
+		       ev->data.sequence_start.tag);
+    nn.anchor_ = str(isMap ? ev->data.mapping_start.anchor :
+		     ev->data.sequence_start.anchor);
+    yaml_event_delete(ev);
+
+    int id = (int)nodes_.size();
+    nodes_.push_back(nn);
+
+    for (int ii=0; ; ii++) {
+      yaml_event_t ee;
+      if (!next(&ee))
+	return 0;
+
+      if (ee.type == YAML_SEQUENCE_END_EVENT ||
+	  ee.type == YAML_MAPPING_END_EVENT) {
+	nodes_[id].next_ = (int)nodes_.size();
+	nodes_[id].end_ = (long long)ee.end_mark.index;
+	yaml_event_delete(&ee);
+	return 1;
+      }
+
+      if (!isMap) {
+	char num[32];
+	snprintf(num, sizeof(num), "%d", ii);
+	if (!node(&ee, id, num, -1, depth+1))
+	  return 0;
 	continue;
-    }
-
-    // key: value, with the ndarray schema's own key charset
-    size_t colon = body.find(':');
-    if (colon == string::npos || colon == 0)
-      continue;
-    string kk = body.substr(0, colon);
-    int ok = 1;
-    for (size_t cc=0; cc<kk.size(); cc++) {
-      char ch = kk[cc];
-      if (!((ch>='A'&&ch<='Z') || (ch>='a'&&ch<='z') || (ch>='0'&&ch<='9') ||
-	    ch=='_' || ch=='.' || ch=='+' || ch=='-')) {
-	ok = 0;
-	break;
       }
-    }
-    if (!ok)
-      continue;
-    string vv = body.substr(colon+1);
 
-    // a key at or outside a collecting node's own indent ends it, and
-    // ends everything nested inside it too
-    while (!pendPath.empty() && ind <= pendIndent.back()) {
-      flushNode(pendPath.back(), pendIndent.back(), pendFields.back());
-      pendPath.pop_back();
-      pendIndent.pop_back();
-      pendFields.pop_back();
-    }
-
-    while (!stack.empty() && stack.back().first >= ind)
-      stack.pop_back();
-    stack.push_back(pair<int,string>(ind,kk));
-    for (size_t ss=0; ss<seq.size(); ) {
-      if (seq[ss].first >= ind)
-	seq.erase(seq.begin()+ss);
-      else
-	ss++;
-    }
-
-    string tv = asdfTrim(vv);
-    if (!tv.compare(0,14,"!core/ndarray-")) {
-      string path;
-      for (size_t ss=0; ss<stack.size(); ss++) {
-	if (ss)
-	  path += '/';
-	path += stack[ss].second;
+      // a mapping entry: the key, then its value
+      long long ks = (long long)ee.start_mark.index;
+      string key;
+      if (ee.type == YAML_SCALAR_EVENT) {
+	key = string((const char*)ee.data.scalar.value,
+		     ee.data.scalar.length);
+	yaml_event_delete(&ee);
       }
-      pendPath.push_back(path);
-      pendIndent.push_back(ind);
-      pendFields.push_back(vector<pair<string,string> >());
-      continue;
+      else {
+	// a complex key; rare enough to show by position only
+	key.clear();
+	if (!skip(&ee))
+	  return 0;
+      }
+
+      yaml_event_t vv;
+      if (!next(&vv) || !node(&vv, id, key, ks, depth+1))
+	return 0;
+    }
+  }
+};
+
+bool asdfYaml(const char* text, size_t size, vector<FitsAsdfYamlNode>& nodes,
+              string& error)
+{
+  nodes.clear();
+
+  AsdfYamlWalker ww(nodes);
+  if (!yaml_parser_initialize(&ww.parser_)) {
+    error = "unable to initialize YAML parser";
+    return 0;
+  }
+  yaml_parser_set_input_string(&ww.parser_,
+			       (const unsigned char*)text,
+			       size);
+
+  // only the first document: an ASDF file has exactly one
+  int ok = 1;
+  int done = 0;
+  while (ok && !done) {
+    yaml_event_t ev;
+    if (!ww.next(&ev)) {
+      ok = 0;
+      break;
     }
 
-    // an ordinary key belongs to the innermost node still collecting
-    if (!pendPath.empty())
-      pendFields.back().push_back(pair<string,string>(kk,tv));
+    switch (ev.type) {
+    case YAML_DOCUMENT_START_EVENT:
+      for (yaml_tag_directive_t* tt=ev.data.document_start.tag_directives.start;
+	   tt != ev.data.document_start.tag_directives.end; tt++)
+	ww.tags_.push_back(pair<string,string>(AsdfYamlWalker::str(tt->handle),
+					       AsdfYamlWalker::str(tt->prefix)));
+      // YAML's default handles, after any the document redefines
+      ww.tags_.push_back(pair<string,string>("!!", "tag:yaml.org,2002:"));
+      ww.tags_.push_back(pair<string,string>("!", "!"));
+      yaml_event_delete(&ev);
+      {
+	yaml_event_t root;
+	ok = ww.next(&root) && ww.node(&root, -1, string(), -1);
+      }
+      done = 1;
+      break;
+
+    case YAML_STREAM_END_EVENT:
+      yaml_event_delete(&ev);
+      done = 1;
+      break;
+
+    default:
+      yaml_event_delete(&ev);
+      break;
+    }
   }
 
-  while (!pendPath.empty()) {
-    flushNode(pendPath.back(), pendIndent.back(), pendFields.back());
-    pendPath.pop_back();
-    pendIndent.pop_back();
-    pendFields.pop_back();
+  yaml_parser_delete(&ww.parser_);
+
+  if (!ok) {
+    error = ww.error_;
+    return 0;
   }
+  return 1;
 }
 
-// Records one enumerated node if it is block sourced and carries the
-// fields the load path needs. An inline (`data:') ndarray is skipped
-// rather than reported: it has no block to read, and the WCS path is the
-// only thing that consumes those.
-void FitsAsdfFile::flushNode(const string& path, int,
-			     const vector<pair<string,string> >& fields)
+// Only unsigned decimal dimensions and internal block indices are supported.
+static bool asdfIndex(const FitsAsdfYamlNode& field, long long& value)
 {
-  string source, datatype, shape, byteorder, offset, strides, mask;
-  int hasSource=0, hasDatatype=0, hasShape=0;
-  int hasByteorder=0, hasOffset=0, hasStrides=0, hasMask=0;
+  if (field.kind_ != 'v' || field.value_.empty() ||
+      field.value_.find_first_not_of("0123456789") != string::npos)
+    return false;
+  errno = 0;
+  value = strtoll(field.value_.c_str(), NULL, 10);
+  return errno != ERANGE;
+}
 
-  for (size_t ii=0; ii<fields.size(); ii++) {
-    const string& kk = fields[ii].first;
-    const string& vv = fields[ii].second;
-    if (kk == "source") {source = vv; hasSource=1;}
-    else if (kk == "datatype") {datatype = vv; hasDatatype=1;}
-    else if (kk == "shape") {shape = vv; hasShape=1;}
-    else if (kk == "byteorder") {byteorder = vv; hasByteorder=1;}
-    else if (kk == "offset") {offset = vv; hasOffset=1;}
-    else if (kk == "strides") {strides = vv; hasStrides=1;}
-    else if (kk == "mask") {mask = vv; hasMask=1;}
-  }
-
-  if (!hasSource || !hasDatatype || !hasShape)
-    return;
-
-  // source must be a plain integer block index
-  if (source.empty())
-    return;
-  for (size_t ii=0; ii<source.size(); ii++)
-    if (source[ii] < '0' || source[ii] > '9')
-      return;
-
-  // shape is [a, b, ...]
-  if (shape.size() < 2 || shape[0] != '[' || shape[shape.size()-1] != ']')
-    return;
-
-  FitsAsdfNode nn;
-  nn.path_ = path;
-  nn.source_ = atoi(source.c_str());
-  nn.datatype_ = datatype;
-
-  {
-    string body = shape.substr(1, shape.size()-2);
-    size_t at = 0;
-    while (at < body.size()) {
-      size_t comma = body.find(',', at);
-      string tok = asdfTrim(body.substr(at, comma == string::npos ?
-					string::npos : comma-at));
-      if (!tok.empty()) {
-	for (size_t ii=0; ii<tok.size(); ii++)
-	  if (tok[ii] < '0' || tok[ii] > '9')
-	    return;
-	if (nn.ndim_ < ASDF_MAXDIM)
-	  nn.dim_[nn.ndim_] = atoll(tok.c_str());
-	nn.ndim_++;
-      }
-      if (comma == string::npos)
-	break;
-      at = comma+1;
+// Visit direct children only. A nested mask is a separate ndarray and
+// must never contribute its own source, shape or byte order to its parent.
+// A negative source index distinguishes inline arrays from block arrays.
+bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
+               FitsAsdfNode& nn, int& source)
+{
+  source = -1;
+  int shape = -1, order = -1, type = -1;
+  for (int i=id+1; i<nodes[id].next_; i=nodes[i].next_) {
+    const FitsAsdfYamlNode& field = nodes[i];
+    const string& key = field.label_;
+    if (key == "source") {
+      if (source >= 0)
+        return false;
+      source = i;
+    }
+    else if (key == "byteorder") {
+      if (order >= 0)
+        return false;
+      order = i;
+    }
+    else if (key == "datatype") {
+      if (type >= 0)
+        return false;
+      type = i;
+    }
+    else if (key == "shape") {
+      if (shape >= 0)
+        return false;
+      shape = i;
+    }
+    else if (key == "offset" && (field.kind_ != 'v' || field.value_ != "0"))
+      nn.unsupported_ |= ASDF_OFFSET;
+    else if (key == "strides")
+      nn.unsupported_ |= ASDF_STRIDES;
+    else if (key == "mask" && !field.ndarray_) {
+      if (field.kind_ == 'v' && asdfDouble(field.value_, &nn.maskScalar_))
+        nn.hasMaskScalar_ = 1;
+      else
+        nn.unsupported_ |= ASDF_MASK;
     }
   }
-  if (!nn.ndim_)
-    return;
+  if (source < 0)
+    return true;
 
-  // No default for byteorder on purpose. The ndarray schema's
-  // `dependencies' make shape, datatype and byteorder all mandatory
-  // whenever `source' is present, so a block backed array with no
-  // byteorder can only come from a malformed file - and picking an order
-  // for it silently byte swaps every pixel when the guess is wrong, which
-  // is worse than refusing.
-  if (hasByteorder)
-    nn.big_ = byteorder == "big" ? 1 : 0;
+  long long block;
+  if (!asdfIndex(nodes[source], block) || block > INT_MAX ||
+      type < 0 || nodes[type].kind_ != 'v' || shape < 0 || nodes[shape].kind_ != 's')
+    return false;
+  nn.source_ = (int)block;
+  nn.datatype_ = nodes[type].value_;
+  if (nn.datatype_.find('\0') != string::npos)
+    return false;
+  if (order >= 0 && nodes[order].kind_ == 'v' &&
+      (nodes[order].value_ == "big" || nodes[order].value_ == "little"))
+    nn.big_ = nodes[order].value_ == "big";
   else
     nn.unsupported_ |= ASDF_BYTEORDER;
 
-  // asdf-standard's core/ndarray lets `offset' and `strides' describe a
-  // non-contiguous view into the block, in which case the block's raw
-  // bytes are NOT the array and handing them on would render the wrong
-  // pixels with no complaint. No sample file uses either, so rather than
-  // implement striding on speculation, record it and let the caller
-  // refuse. A zero offset is just the default, spelled out.
-  if (hasStrides)
-    nn.unsupported_ |= ASDF_STRIDES;
-  if (hasOffset && offset != "0")
-    nn.unsupported_ |= ASDF_OFFSET;
-
-  // A scalar `mask:' names the missing value sentinel outright. An
-  // ndarray mask is found separately as this node's own `<path>/mask'
-  // entry. A complex mask (asdf allows complex-1.0.0) is not a number
-  // usable as a sentinel, so it is recorded as unsupported rather than
-  // ignored.
-  if (hasMask && mask.compare(0,14,"!core/ndarray-")) {
-    double dd;
-    if (asdfDouble(mask, &dd)) {
-      nn.hasMaskScalar_ = 1;
-      nn.maskScalar_ = dd;
-    }
-    else
-      nn.unsupported_ |= ASDF_MASK;
+  for (int i=shape+1; i<nodes[shape].next_; i=nodes[i].next_) {
+    long long dim;
+    if (!asdfIndex(nodes[i], dim))
+      return false;
+    if (nn.ndim_ < ASDF_MAXDIM)
+      nn.dim_[nn.ndim_] = dim;
+    nn.ndim_++;
   }
+  return nn.ndim_ > 0;
+}
 
-  nodes_.push_back(nn);
+bool FitsAsdfFile::enumNdarrays()
+{
+  vector<FitsAsdfYamlNode> nodes;
+  if (!asdfYaml(tree_.data(), tree_.size(), nodes, error_))
+    return false;
+
+  for (int i=0; i<(int)nodes.size(); i++) {
+    if (!nodes[i].ndarray_)
+      continue;
+    FitsAsdfNode nn;
+    int source;
+    if (!asdfArray(nodes, i, nn, source) || source < 0)
+      continue;
+
+    // Slash separates components. The frame command uses brace-quoted
+    // strings with no escape for a closing brace (tksao/frame/lex.L).
+    for (int j=i; nodes[j].parent_ >= 0; j=nodes[j].parent_) {
+      const string& key = nodes[j].label_;
+      if (key.empty() || key.find_first_of("/}\\\r\n") != string::npos ||
+          key.find('\0') != string::npos) {
+        nn.path_.clear();
+        break;
+      }
+      nn.path_ = nn.path_.empty() ? key : key + "/" + nn.path_;
+    }
+    if (!nn.path_.empty())
+      nodes_.push_back(nn);
+  }
+  return true;
 }
 
 // ASDF's lz4 framing (see asdf/_compression.py upstream): the payload is
@@ -879,7 +962,11 @@ static char* asdfWidenBuffer(const char* src, size_t srcLen,
 			     size_t* outLen, string& err)
 {
   int srcSize, dstSize;
-  if (!strcmp(from,"float16") && !strcmp(to,"float32")) {
+  if (!strcmp(from,"int8") && !strcmp(to,"int16")) {
+    srcSize = 1;
+    dstSize = 2;
+  }
+  else if (!strcmp(from,"float16") && !strcmp(to,"float32")) {
     srcSize = 2;
     dstSize = 4;
   }
@@ -899,13 +986,25 @@ static char* asdfWidenBuffer(const char* src, size_t srcLen,
   }
 
   size_t nn = srcLen/srcSize;
-  char* dst = new char[nn*dstSize];
+  if (nn > SIZE_MAX/dstSize) {
+    err = "widened array is too large to address";
+    return NULL;
+  }
+  char* dst = new (std::nothrow) char[nn*dstSize];
+  if (!dst) {
+    err = "unable to allocate widened array";
+    return NULL;
+  }
 
   for (size_t ii=0; ii<nn; ii++) {
     const unsigned char* ss = (const unsigned char*)src + ii*srcSize;
     unsigned char* dd = (unsigned char*)dst + ii*dstSize;
 
-    if (srcSize == 2) {
+    if (srcSize == 1) {
+      dd[0] = ss[0];
+      dd[1] = (ss[0] & 0x80) ? 0xff : 0; // sign extend, little endian
+    }
+    else if (srcSize == 2) {
       uint16_t hh = big ? (uint16_t)((ss[0]<<8) | ss[1])
 	: (uint16_t)((ss[1]<<8) | ss[0]);
       uint32_t bits = asdfHalfToFloatBits(hh);
@@ -1262,7 +1361,7 @@ int FitsAsdf::build(const char* path)
   }
 
   if (nn->unsupported_ & ASDF_BYTEORDER) {
-    asdfError_ = string("ndarray has no byteorder ") + path;
+    asdfError_ = string("missing or invalid byteorder for ndarray ") + path;
     return 0;
   }
   if (nn->unsupported_ & (ASDF_STRIDES|ASDF_OFFSET)) {
@@ -1379,8 +1478,15 @@ int FitsAsdf::build(const char* path)
     size_t maskLen = 0;
 
     if (mn && !mn->unsupported_) {
-      mask = asdf_->block(mn->source_, &maskLen);
-      if (!mask) {
+      bool single = mn->ndim_ <= ASDF_MAXDIM;
+      for (int i=0; single && i<mn->ndim_; i++)
+        single = mn->dim_[i] == 1;
+      bool same = mn->ndim_ == 2 && mn->dim_[0] == ydim && mn->dim_[1] == xdim;
+      if ((!single && !same) ||
+          (mn->datatype_ != "bool8" && mn->datatype_ != "uint8")) {
+        internalError("Warning: ASDF: incompatible mask shape or type, loading without null values");
+      }
+      else if (!(mask = asdf_->block(mn->source_, &maskLen))) {
 	// Not fatal - the pixels are fine and the array loads without
 	// nulls - but not silent either, or a corrupt mask block looks
 	// exactly like a file that simply has no mask. The Tcl side warns
@@ -1391,6 +1497,11 @@ int FitsAsdf::build(const char* path)
 			   "without null values: ") +
 	  (asdf_->error() ? asdf_->error() : "unknown");
 	internalError(mm.c_str());
+      }
+      else if (maskLen != (single ? 1 : (size_t)xdim*ydim)) {
+        delete [] mask;
+        mask = NULL;
+        internalError("Warning: ASDF: wrong mask length, loading without null values");
       }
     }
 

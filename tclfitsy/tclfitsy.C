@@ -141,15 +141,87 @@ int TclFITSY::asdf(int argc, const char* argv[])
 {
   if (argc<4) {
     Tcl_AppendResult(interp_,
-		     "usage: fitsy asdf ?tree|arrays|block? ?filename? ...",
+		     "usage: fitsy asdf tree|arrays|block filename ... or fitsy asdf yaml|coefficients text",
 		     NULL);
     return TCL_ERROR;
   }
 
   const char* which = argv[2];
-  const char* fn = argv[3];
+  const char* input = argv[3];
 
-  FitsAsdfFile aa(fn);
+  // Parse the supplied frame snapshot or extracted WCS document. Never
+  // apply offsets from a reopened (possibly changed) file to cached text.
+  if (!strcmp(which,"yaml") || !strcmp(which,"coefficients")) {
+    // One element per YAML node, in document order; a node's parent is
+    // referred to by its index in this list (-1 for the root):
+    //   {parent kind label tag anchor value keystart start end}
+    // kind is m(apping), s(equence), v (scalar) or a(lias); the offsets
+    // are character indices into the input text.
+    vector<FitsAsdfYamlNode> nodes;
+    string error;
+    if (!asdfYaml(input, strlen(input), nodes, error)) {
+      Tcl_AppendResult(interp_, "fitsy asdf yaml: ",
+		       error.c_str(), NULL);
+      return TCL_ERROR;
+    }
+
+    if (!strcmp(which,"coefficients")) {
+      // Replace only the source entry, preserving field order, aliases
+      // and the surrounding mapping's block or flow style.
+      Tcl_Obj* result = Tcl_NewListObj(0,NULL);
+      Tcl_SetObjResult(interp_, result);
+      for (int i=0; i<(int)nodes.size(); i++) {
+        if (!nodes[i].ndarray_)
+          continue;
+        FitsAsdfNode array;
+        int source;
+        if (!asdfArray(nodes, i, array, source) || array.unsupported_ ||
+            array.ndim_ > ASDF_MAXDIM) {
+          Tcl_SetObjResult(interp_, Tcl_NewStringObj(
+            (array.unsupported_ & ASDF_BYTEORDER) ?
+            "missing or invalid byteorder for GWCS ndarray" :
+            "unsupported GWCS ndarray", -1));
+          return TCL_ERROR;
+        }
+        if (source < 0)
+          continue;
+        Tcl_Obj* shape = Tcl_NewListObj(0,NULL);
+        for (int j=0; j<array.ndim_; j++)
+          Tcl_ListObjAppendElement(interp_, shape, Tcl_NewWideIntObj(array.dim_[j]));
+        Tcl_Obj* row[] = {
+          Tcl_NewWideIntObj(nodes[source].keystart_),
+          Tcl_NewWideIntObj(nodes[source].end_),
+          Tcl_NewIntObj(array.source_),
+          Tcl_NewStringObj(array.datatype_.c_str(), -1),
+          Tcl_NewStringObj(array.big_ ? "big" : "little", -1),
+          shape
+        };
+        Tcl_ListObjAppendElement(interp_, result, Tcl_NewListObj(6,row));
+      }
+      return TCL_OK;
+    }
+
+    Tcl_Obj* list = Tcl_NewListObj(0,NULL);
+    for (size_t ii=0; ii<nodes.size(); ii++) {
+      const FitsAsdfYamlNode& nn = nodes[ii];
+      Tcl_Obj* row[9];
+      row[0] = Tcl_NewIntObj(nn.parent_);
+      row[1] = Tcl_NewStringObj(&nn.kind_, 1);
+      row[2] = Tcl_NewStringObj(nn.label_.c_str(), (Tcl_Size)nn.label_.size());
+      row[3] = Tcl_NewStringObj(nn.tag_.c_str(), (Tcl_Size)nn.tag_.size());
+      row[4] = Tcl_NewStringObj(nn.anchor_.c_str(), (Tcl_Size)nn.anchor_.size());
+      row[5] = Tcl_NewStringObj(nn.value_.c_str(), (Tcl_Size)nn.value_.size());
+      row[6] = Tcl_NewWideIntObj(nn.keystart_);
+      row[7] = Tcl_NewWideIntObj(nn.start_);
+      row[8] = Tcl_NewWideIntObj(nn.end_);
+      Tcl_ListObjAppendElement(interp_, list, Tcl_NewListObj(9, row));
+    }
+
+    Tcl_SetObjResult(interp_, list);
+    return TCL_OK;
+  }
+
+  FitsAsdfFile aa(input, !strcmp(which,"arrays"));
   if (!aa.isValid()) {
     Tcl_AppendResult(interp_, "fitsy asdf: ",
 		     aa.error() ? aa.error() : "unable to read", NULL);

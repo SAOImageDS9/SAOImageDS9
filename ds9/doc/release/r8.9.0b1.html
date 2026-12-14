@@ -84,7 +84,9 @@ XPA/SAMP command.</li>
 The open dialog lists them all, largest first. On the command line, name
 one after a colon, for example <code>-asdf foo.asdf:roman/dq</code>. The
 default is <code>roman/data</code>, and a bare name such as
-<code>err</code> means <code>roman/err</code>.</li>
+<code>err</code> means <code>roman/err</code>.
+The array selector GUI is adapted from @embray 's implementation.
+</li>
 <li><strong>GWCS coordinates:</strong> The file’s GWCS is read directly
 and attached as the frame’s WCS, so coordinates come from the
 instrument’s own transform, distortion included, rather than an
@@ -107,8 +109,10 @@ data) or NaN (floating point), as in FITS.</li>
 decompressed automatically. Large files are read in place, not loaded
 whole into memory.</li>
 <li><strong>Header and backups:</strong> <code>File</code> →
-<code>Header</code> shows the file’s YAML tree. Backups copy the ASDF
+<code>Header</code> shows the file’s YAML tree; this is adapted from
+@embray 's implementation. Backups copy the ASDF
 file, so the WCS is preserved and the save set stays portable.</li>
+<li></li>
 </ul>
 <h3 id="frames-and-layout">Frames and layout</h3>
 <ul>
@@ -430,7 +434,7 @@ file falls behind the keychain, which made some sites unreachable.</li>
 <li><strong>HEALPix:</strong> Much faster loading (see <a
 href="#healpix">HEALPix</a>).</li>
 <li><strong>Overall:</strong> Compiler optimization is now on for the
-core display libraries (<code>tksao</code> and <code>fitsy</code>), for
+core display libraries (<code>tksao</code>, <code>fitsy</code>, and <code>tkimg</code>), for
 an overall speed-up of about 2–5×.</li>
 </ul>
 <hr />
@@ -487,6 +491,7 @@ output</h3>
 an extension past the end of an unpadded file.</li>
 <li>Fixed memory corruption caused by <code>HISTORY</code> or
 <code>COMMENT</code> cards longer than one card.</li>
+<li>Fixed AST warning when saving a file without a WCS.</li>
 <li>Fixed a crash when saving or listing a contour with no points.</li>
 <li>Contours on a HEALPix projection view are now restored to the right
 place from a backup (they are saved in sky coordinates).</li>
@@ -517,6 +522,8 @@ characters.</li>
 including reading data and WCS over the XPA sockets.</li>
 <li><code>frame move first|last|forward|back</code> now moves the frame.
 Before, it only selected it.</li>
+<li>Fixed bug where the <code>data</code> command would only return values
+for the first slice in a data cube.</li>
 <li>SAMP replies containing double quotes, and names, titles and paths
 containing spaces, are no longer broken or cut short.</li>
 </ul>

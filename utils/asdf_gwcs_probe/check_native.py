@@ -191,6 +191,44 @@ return ok
               for y in (1, 2) for x in (1, 2)]
     assert values == ["1.5", "2", "3", "nan"], values
 
+    # Views: offset and strides select elements of a shared block. The
+    # block is int16 0..15 as a 4x4 big endian image.
+    def view(shape, extra):
+        return (f"!core/ndarray-1.1.0 {{source: 0, datatype: int16, byteorder: big, "
+                f"shape: {shape}{extra}}}")
+    fixture(path, "\n".join([
+        "data: " + view("[4, 4]", ""),
+        "flip: " + view("[4, 4]", ", offset: 6, strides: [8, -2]"),
+        "sub: " + view("[2, 2]", ", offset: 10, strides: [8, 2]"),
+        "bcast: " + view("[2, 2]", ", strides: [0, 2]"),
+        "outside: " + view("[2, 2]", ", offset: 30, strides: [8, 2]"),
+        "subm: !core/ndarray-1.1.0",
+        "  {source: 0, datatype: int16, byteorder: big, shape: [2, 2], offset: 10, strides: [8, 2],",
+        "   mask: !core/ndarray-1.1.0 {source: 0, datatype: uint8, shape: [2, 2],",
+        "     byteorder: big, offset: 1, strides: [8, 2]}}",
+    ]), struct.pack(">16h", *range(16)))
+    for name, want in (("flip", [3, 2, 7, 6]), ("sub", [5, 6, 9, 10]),
+                       ("bcast", [0, 1, 0, 1])):
+        xpa("xpaset", "-p", title, "asdf", f"{path}:{name}")
+        assert pixels() == want, (name, pixels())
+    xpa("xpaset", "-p", title, "asdf", f"{path}:subm")
+    values = [xpa("xpaget", title, "data", "image", str(x), str(y), "1", "1", "yes")
+              for y in (1, 2) for x in (1, 2)]
+    assert values == ["5", "blank", "blank", "blank"], values
+    try:
+        xpa("xpaset", "-p", title, "asdf", f"{path}:outside")
+    except RuntimeError as exc:
+        assert "outside its block" in str(exc), exc
+    else:
+        raise AssertionError("out of range view accepted")
+    tcl(r'''
+set text "c: !core/ndarray-1.1.0 {source: 0, datatype: int16, byteorder: big, shape: \[2\], strides: \[4\]}"
+if {![catch {fitsy asdf coefficients $text} msg] || ![string match *view* $msg]} {
+    error "expected GWCS view refusal, got $msg"
+}
+return ok
+''')
+
 
 if __name__ == "__main__":
     name = f"ASDFCheck{os.getpid()}"
@@ -207,4 +245,4 @@ if __name__ == "__main__":
         finally:
             subprocess.run(["xpaset", "-p", name, "exit"], timeout=10)
             app.wait(timeout=10)
-    print("ASDF reader, coefficient, header, picker and inline array checks passed")
+    print("ASDF reader, coefficient, header, picker, inline and view checks passed")

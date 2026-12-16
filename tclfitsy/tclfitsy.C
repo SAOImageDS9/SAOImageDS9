@@ -175,11 +175,14 @@ int TclFITSY::asdf(int argc, const char* argv[])
           continue;
         FitsAsdfNode array;
         int source;
+        // A view is refused too: the caller inlines the whole block
+        // as it stands, which for a view would be the wrong values.
         if (!asdfArray(nodes, i, array, source) || array.unsupported_ ||
-            array.ndim_ > ASDF_MAXDIM) {
+            array.view_ || array.ndim_ > ASDF_MAXDIM) {
           Tcl_SetObjResult(interp_, Tcl_NewStringObj(
             (array.unsupported_ & ASDF_BYTEORDER) ?
             "missing or invalid byteorder for GWCS ndarray" :
+            array.view_ ? "unsupported GWCS ndarray view (offset or strides)" :
             "unsupported GWCS ndarray", -1));
           return TCL_ERROR;
         }

@@ -162,6 +162,11 @@ FitsAsdfNode::FitsAsdfNode()
   for (int ii=0; ii<ASDF_MAXDIM; ii++)
     dim_[ii] = 0;
   unsupported_ = ASDF_OK;
+  view_ = false;
+  offset_ = 0;
+  nstrides_ = -1;
+  for (int ii=0; ii<ASDF_MAXDIM; ii++)
+    strides_[ii] = 0;
   hasMaskScalar_ = 0;
   maskScalar_ = 0;
 }
@@ -567,6 +572,8 @@ static bool asdfIndex(const FitsAsdfYamlNode& field, long long& value)
   return errno != ERANGE;
 }
 
+static bool asdfInt(const string&, long long*);
+
 // Visit direct children only. A nested mask is a separate ndarray and
 // must never contribute its own source, shape or byte order to its parent.
 // A negative source index distinguishes inline arrays from block arrays.
@@ -574,7 +581,7 @@ bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
                FitsAsdfNode& nn, int& source)
 {
   source = -1;
-  int shape = -1, order = -1, type = -1;
+  int shape = -1, order = -1, type = -1, offset = -1, strides = -1;
   for (int i=id+1; i<nodes[id].next_; i=nodes[i].next_) {
     const FitsAsdfYamlNode& field = nodes[i];
     const string& key = field.label_;
@@ -598,10 +605,16 @@ bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
         return false;
       shape = i;
     }
-    else if (key == "offset" && (field.kind_ != 'v' || field.value_ != "0"))
-      nn.unsupported_ |= ASDF_OFFSET;
-    else if (key == "strides")
-      nn.unsupported_ |= ASDF_STRIDES;
+    else if (key == "offset") {
+      if (offset >= 0)
+        return false;
+      offset = i;
+    }
+    else if (key == "strides") {
+      if (strides >= 0)
+        return false;
+      strides = i;
+    }
     else if (key == "mask" && !field.ndarray_) {
       if (field.kind_ == 'v' && asdfDouble(field.value_, &nn.maskScalar_))
         nn.hasMaskScalar_ = 1;
@@ -609,8 +622,16 @@ bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
         nn.unsupported_ |= ASDF_MASK;
     }
   }
-  if (source < 0)
+  // An inline array's values are already in order; a view on one
+  // describes nothing this reader can follow.
+  if (source < 0) {
+    if (offset >= 0 &&
+        (nodes[offset].kind_ != 'v' || nodes[offset].value_ != "0"))
+      nn.unsupported_ |= ASDF_OFFSET;
+    if (strides >= 0)
+      nn.unsupported_ |= ASDF_STRIDES;
     return true;
+  }
 
   long long block;
   if (!asdfIndex(nodes[source], block) || block > INT_MAX ||
@@ -634,7 +655,35 @@ bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
       nn.dim_[nn.ndim_] = dim;
     nn.ndim_++;
   }
-  return nn.ndim_ > 0;
+  if (nn.ndim_ <= 0)
+    return false;
+
+  // offset: bytes into the block; strides: signed bytes per axis, one per
+  // dimension. Range against the block is checked when it is read.
+  if (offset >= 0) {
+    if (!asdfIndex(nodes[offset], nn.offset_))
+      nn.unsupported_ |= ASDF_OFFSET;
+    else if (nn.offset_)
+      nn.view_ = true;
+  }
+  if (strides >= 0) {
+    int ns = 0;
+    bool ok = nodes[strides].kind_ == 's' && nn.ndim_ <= ASDF_MAXDIM;
+    for (int i=strides+1; ok && i<nodes[strides].next_; i=nodes[i].next_) {
+      long long ss;
+      ok = ns < nn.ndim_ && nodes[i].kind_ == 'v' &&
+        asdfInt(nodes[i].value_, &ss);
+      if (ok)
+        nn.strides_[ns++] = ss;
+    }
+    if (ok && ns == nn.ndim_) {
+      nn.nstrides_ = ns;
+      nn.view_ = true;
+    }
+    else
+      nn.unsupported_ |= ASDF_STRIDES;
+  }
+  return true;
 }
 
 // ------------------------------------------------------------ inline data
@@ -1192,10 +1241,156 @@ char* FitsAsdfFile::block(int source, size_t* size)
   return dst;
 }
 
+// Bytes per element of an asdf/numpy datatype, or 0 if unknown.
+static int asdfElemSize(const string& dt)
+{
+  if (dt == "int8" || dt == "uint8" || dt == "bool8")
+    return 1;
+  if (dt == "int16" || dt == "uint16" || dt == "float16")
+    return 2;
+  if (dt == "int32" || dt == "uint32" || dt == "float32")
+    return 4;
+  if (dt == "int64" || dt == "uint64" || dt == "float64" ||
+      dt == "complex64")
+    return 8;
+  if (dt == "complex128")
+    return 16;
+  return 0;
+}
+
+// Copies a numpy view out of its block into a packed row major buffer.
+//
+// Every quantity here comes off disk, so the reachable byte range is
+// established before anything is copied: the lowest and highest element
+// addresses the view can touch must both lie inside the block. Each
+// axis's extent (dim-1)*|stride| is bounded by the block length before
+// it is formed, so no product or sum below can overflow. A zero stride
+// (a broadcast axis) is legal and simply repeats elements.
+char* FitsAsdfFile::view(const FitsAsdfNode* nn, const char* buf,
+			 size_t len, size_t* size)
+{
+  *size = 0;
+  const char* path = nn->path_.c_str();
+
+  int es = asdfElemSize(nn->datatype_);
+  if (!es) {
+    setError("unsupported ndarray datatype %s", nn->datatype_.c_str());
+    return NULL;
+  }
+  int nd = nn->ndim_;
+  if (nd <= 0 || nd > ASDF_MAXDIM) {
+    setError("unsupported ndarray rank %s", path);
+    return NULL;
+  }
+  for (int ii=0; ii<nd; ii++)
+    if (nn->dim_[ii] <= 0) {
+      setError("unsupported ndarray shape %s", path);
+      return NULL;
+    }
+
+  long long blen = (long long)len;
+  if (nn->offset_ < 0 || nn->offset_ > blen) {
+    setError("ndarray offset is past the end of its block %s", path);
+    return NULL;
+  }
+
+  // strides as written, or packed row major ones from the shape
+  long long st[ASDF_MAXDIM];
+  if (nn->nstrides_ == nd) {
+    for (int ii=0; ii<nd; ii++)
+      st[ii] = nn->strides_[ii];
+  }
+  else {
+    st[nd-1] = es;
+    for (int ii=nd-2; ii>=0; ii--)
+      st[ii] = st[ii+1] > blen/nn->dim_[ii+1] ? blen+1 :
+	st[ii+1]*nn->dim_[ii+1];
+  }
+
+  long long lo = nn->offset_, hi = nn->offset_;
+  for (int ii=0; ii<nd; ii++) {
+    long long dd = nn->dim_[ii]-1;
+    long long ss = st[ii];
+    if (!dd || !ss)
+      continue;
+    long long as = ss < 0 ? -ss : ss;
+    if (ss == LLONG_MIN || as > blen || dd > blen/as) {
+      setError("ndarray view runs outside its block %s", path);
+      return NULL;
+    }
+    if (ss < 0)
+      lo -= dd*as;
+    else
+      hi += dd*as;
+  }
+  if (lo < 0 || hi > blen-es) {
+    setError("ndarray view runs outside its block %s", path);
+    return NULL;
+  }
+
+  size_t count = 1;
+  for (int ii=0; ii<nd; ii++) {
+    if ((unsigned long long)nn->dim_[ii] > SIZE_MAX/count/es) {
+      setError("ndarray is too large to address %s", path);
+      return NULL;
+    }
+    count *= (size_t)nn->dim_[ii];
+  }
+
+  char* out = new (std::nothrow) char[count*es];
+  if (!out) {
+    setError("unable to allocate ndarray %s", path);
+    return NULL;
+  }
+
+  // Rows whose elements are adjacent are copied whole; otherwise one
+  // element at a time. The innermost loop is the only one that varies.
+  int inner = nd-1;
+  size_t run = (size_t)es;
+  long long nrun = nn->dim_[inner];
+  long long step = st[inner];
+  if (step == es) {
+    run = (size_t)(nrun*es);
+    nrun = 1;
+  }
+
+  long long idx[ASDF_MAXDIM] = {0};
+  long long addr = nn->offset_;
+  char* dst = out;
+  size_t total = count*es;
+  while (dst < out+total) {
+    long long aa = addr;
+    for (long long jj=0; jj<nrun; jj++, aa+=step, dst+=run)
+      memcpy(dst, buf+aa, run);
+
+    // advance the outer axes, odometer style
+    int kk = inner-1;
+    for (; kk>=0; kk--) {
+      if (++idx[kk] < nn->dim_[kk]) {
+	addr += st[kk];
+	break;
+      }
+      addr -= (nn->dim_[kk]-1)*st[kk];
+      idx[kk] = 0;
+    }
+    if (kk < 0)
+      break;
+  }
+
+  *size = total;
+  return out;
+}
+
 char* FitsAsdfFile::data(const FitsAsdfNode* nn, size_t* size)
 {
-  if (nn->source_ >= 0)
-    return block(nn->source_, size);
+  if (nn->source_ >= 0) {
+    char* buf = block(nn->source_, size);
+    if (!buf || !nn->view_)
+      return buf;
+    char* out = view(nn, buf, *size, size);
+    delete [] buf;
+    return out;
+  }
 
   *size = 0;
   if (nn->inline_.empty()) {

@@ -222,7 +222,8 @@ void FitsAsdfFile::setError(const char* fmt, ...)
 // Everything before the first binary block: the YAML tree, verbatim, and
 // also exactly what the header viewer shows. ASDF never writes a large
 // array inline - only a `source: N' reference beside its datatype and
-// shape - so even a 197MB Roman file's tree is tens of kilobytes.
+// shape - so even a 197MB Roman file's tree is tens of kilobytes. Small
+// arrays may be inline; enumNdarrays decodes those from the tree.
 int FitsAsdfFile::readTree()
 {
   // The mandatory ASCII magic first, so that a FITS file - or any other
@@ -432,9 +433,12 @@ class AsdfYamlWalker {
       return 0;
     }
 
+    // An ndarray is usually a mapping, but the schema also allows a
+    // tagged sequence holding the inline data itself.
     int isMap = ev->type == YAML_MAPPING_START_EVENT;
-    if (isMap) {
-      string tag = str(ev->data.mapping_start.tag);
+    {
+      string tag = str(isMap ? ev->data.mapping_start.tag :
+		       ev->data.sequence_start.tag);
       nn.ndarray_ = tag.find("tag:stsci.edu:asdf/core/ndarray-") == 0 ||
                     tag.find("!core/ndarray-") == 0;
     }
@@ -633,6 +637,270 @@ bool asdfArray(const vector<FitsAsdfYamlNode>& nodes, int id,
   return nn.ndim_ > 0;
 }
 
+// ------------------------------------------------------------ inline data
+//
+// A small array may be written in the tree itself rather than in a block:
+//
+//   m: !core/ndarray-1.0.0          v: !core/ndarray-1.0.0 [1, 2, 3]
+//     data:
+//     - [1, 2, 3]
+//     - [4, 5, 6]
+//     datatype: int16
+//     shape: [2, 3]
+//
+// Its values are decoded once, at enumeration, into the same bytes a block
+// would decode to after widening, so the loader treats both alike. The
+// schema lets `datatype' and `shape' be omitted - they are then inferred
+// from the values and their nesting - and lets an element be null, which
+// numpy reads back as a masked value; nulls become a mask here.
+
+static void asdfStoreInt(unsigned char*, uint64_t, int, int);
+
+static bool asdfNull(const string& vv)
+{
+  return vv.empty() || vv == "~" || vv == "null" || vv == "Null" ||
+    vv == "NULL";
+}
+
+static int asdfBool(const string& vv)
+{
+  if (vv == "true" || vv == "True" || vv == "TRUE")
+    return 1;
+  if (vv == "false" || vv == "False" || vv == "FALSE")
+    return 0;
+  return -1;
+}
+
+static bool asdfInt(const string& vv, long long* out)
+{
+  const char* cc = vv.c_str();
+  if (!*cc || vv.find_first_not_of("+-0123456789") != string::npos)
+    return false;
+  char* end = NULL;
+  errno = 0;
+  long long ll = strtoll(cc, &end, 10);
+  if (end == cc || *end || errno == ERANGE)
+    return false;
+  *out = ll;
+  return true;
+}
+
+// Collects the scalar leaves below `id' in row major order, checking that
+// the nesting matches `dim' exactly - a ragged list is not an array.
+static bool asdfInlineLeaves(const vector<FitsAsdfYamlNode>& nodes, int id,
+			     const long long* dim, int ndim, int depth,
+			     vector<int>& leaves)
+{
+  const FitsAsdfYamlNode& nn = nodes[id];
+  if (depth == ndim) {
+    if (nn.kind_ != 'v')
+      return false;
+    leaves.push_back(id);
+    return true;
+  }
+  if (nn.kind_ != 's')
+    return false;
+
+  long long count = 0;
+  for (int i=id+1; i<nn.next_; i=nodes[i].next_) {
+    if (++count > dim[depth] ||
+	!asdfInlineLeaves(nodes, i, dim, ndim, depth+1, leaves))
+      return false;
+  }
+  return count == dim[depth];
+}
+
+// Packs the leaves as `target', the type the array loads as, with each
+// value range checked against `declared', the type the file names.
+static bool asdfInlineEncode(const vector<FitsAsdfYamlNode>& nodes,
+			     const vector<int>& leaves, const string& declared,
+			     const char* target, FitsAsdfNode& nn)
+{
+  int sz, isFloat = 0, isBool = 0;
+  long long lo = 0, hi = 0;
+  if (declared == "bool8") {
+    sz = 1; isBool = 1; lo = 0; hi = 1;
+  }
+  else if (declared == "uint8") {
+    sz = 1; lo = 0; hi = 255;
+  }
+  else if (declared == "int8") {
+    sz = 2; lo = -128; hi = 127;
+  }
+  else if (declared == "int16") {
+    sz = 2; lo = -32768; hi = 32767;
+  }
+  else if (declared == "uint16") {
+    sz = 2; lo = 0; hi = 65535;
+  }
+  else if (declared == "int32") {
+    sz = 4; lo = INT_MIN; hi = INT_MAX;
+  }
+  else if (declared == "uint32") {
+    sz = 8; lo = 0; hi = 4294967295LL;
+  }
+  else if (declared == "int64") {
+    sz = 8; lo = LLONG_MIN; hi = LLONG_MAX;
+  }
+  else if (declared == "float16" || declared == "float32") {
+    sz = 4; isFloat = 1;
+  }
+  else if (declared == "float64") {
+    sz = 8; isFloat = 1;
+  }
+  else
+    return false;
+  if (sz != abs(asdfBitpix(target))/8)
+    return false;
+
+  size_t count = leaves.size();
+  nn.inline_.assign(count*sz, '\0');
+  nn.nulls_.clear();
+
+  for (size_t ii=0; ii<count; ii++) {
+    const string& vv = nodes[leaves[ii]].value_;
+    unsigned char* dd = (unsigned char*)&nn.inline_[ii*sz];
+
+    if (asdfNull(vv)) {
+      if (nn.nulls_.empty())
+	nn.nulls_.assign(count, '\0');
+      nn.nulls_[ii] = 1;
+      if (isFloat)
+	asdfStoreInt(dd, sz == 4 ? 0x7fc00000ULL : 0x7ff8000000000000ULL,
+		     sz, 0);
+      continue;
+    }
+
+    if (isFloat) {
+      double ff;
+      if (!asdfDouble(vv, &ff))
+	return false;
+      if (sz == 4) {
+	float f4 = (float)ff;
+	uint32_t r32;
+	memcpy(&r32, &f4, 4);
+	asdfStoreInt(dd, r32, 4, 0);
+      }
+      else {
+	uint64_t r64;
+	memcpy(&r64, &ff, 8);
+	asdfStoreInt(dd, r64, 8, 0);
+      }
+      continue;
+    }
+
+    long long ll;
+    int bb = isBool ? asdfBool(vv) : -1;
+    if (bb >= 0)
+      ll = bb;
+    else if (!asdfInt(vv, &ll))
+      return false;
+    if (ll < lo || ll > hi)
+      return false;
+    asdfStoreInt(dd, (uint64_t)ll, sz, 0);
+  }
+
+  return true;
+}
+
+// Fills in an inline ndarray's shape, datatype and values. False when the
+// node is not a well formed inline array; an array of a datatype that
+// cannot load still succeeds, with its shape and datatype but no values,
+// so that it is listed but refused by name.
+bool asdfInline(const vector<FitsAsdfYamlNode>& nodes, int id,
+		FitsAsdfNode& nn)
+{
+  int data = -1, type = -1, shape = -1;
+  if (nodes[id].kind_ == 's')
+    data = id;
+  else {
+    for (int i=id+1; i<nodes[id].next_; i=nodes[i].next_) {
+      const string& key = nodes[i].label_;
+      if (key == "data") {
+	if (data >= 0)
+	  return false;
+	data = i;
+      }
+      else if (key == "datatype")
+	type = i;
+      else if (key == "shape")
+	shape = i;
+    }
+  }
+  if (data < 0 || nodes[data].kind_ != 's')
+    return false;
+
+  // shape: as written, or the nesting of the first element at each level
+  nn.ndim_ = 0;
+  if (shape >= 0) {
+    if (nodes[shape].kind_ != 's')
+      return false;
+    for (int i=shape+1; i<nodes[shape].next_; i=nodes[i].next_) {
+      long long dim;
+      if (!asdfIndex(nodes[i], dim) || nn.ndim_ >= ASDF_MAXDIM)
+	return false;
+      nn.dim_[nn.ndim_++] = dim;
+    }
+  }
+  else {
+    for (int i=data; nodes[i].kind_ == 's'; i++) {
+      long long dim = 0;
+      for (int j=i+1; j<nodes[i].next_; j=nodes[j].next_)
+	dim++;
+      if (!dim || nn.ndim_ >= ASDF_MAXDIM)
+	return false;
+      nn.dim_[nn.ndim_++] = dim;
+    }
+  }
+  if (nn.ndim_ == 0)
+    return false;
+  for (int i=0; i<nn.ndim_; i++)
+    if (nn.dim_[i] <= 0)
+      return false;
+
+  vector<int> leaves;
+  if (!asdfInlineLeaves(nodes, data, nn.dim_, nn.ndim_, 0, leaves))
+    return false;
+
+  // datatype: as written, or the narrowest of bool8/int64/float64 that
+  // holds every value, as numpy itself would infer
+  if (type >= 0) {
+    if (nodes[type].kind_ != 'v' ||
+	nodes[type].value_.find('\0') != string::npos)
+      return false;
+    nn.datatype_ = nodes[type].value_;
+  }
+  else {
+    bool isBool = true, isInt = true;
+    for (size_t ii=0; ii<leaves.size(); ii++) {
+      const string& vv = nodes[leaves[ii]].value_;
+      long long ll;
+      double ff;
+      if (asdfNull(vv))
+	continue;
+      if (asdfBool(vv) < 0)
+	isBool = false;
+      if (!asdfInt(vv, &ll)) {
+	isInt = false;
+	if (!asdfDouble(vv, &ff))
+	  return false;
+      }
+    }
+    nn.datatype_ = isBool ? "bool8" : isInt ? "int64" : "float64";
+  }
+
+  // the values are text, so a stated byteorder describes nothing here
+  nn.source_ = -1;
+  nn.big_ = 0;
+  nn.unsupported_ &= ~ASDF_BYTEORDER;
+
+  const char* target = asdfBitpix(nn.datatype_.c_str()) ?
+    nn.datatype_.c_str() : asdfWiden(nn.datatype_.c_str());
+  if (!target)
+    return true;
+  return asdfInlineEncode(nodes, leaves, nn.datatype_, target, nn);
+}
+
 bool FitsAsdfFile::enumNdarrays()
 {
   vector<FitsAsdfYamlNode> nodes;
@@ -644,7 +912,9 @@ bool FitsAsdfFile::enumNdarrays()
       continue;
     FitsAsdfNode nn;
     int source;
-    if (!asdfArray(nodes, i, nn, source) || source < 0)
+    if (!asdfArray(nodes, i, nn, source))
+      continue;
+    if (source < 0 && !asdfInline(nodes, i, nn))
       continue;
 
     // Slash separates components. The frame command uses brace-quoted
@@ -919,6 +1189,26 @@ char* FitsAsdfFile::block(int source, size_t* size)
   }
 
   *size = (size_t)decoded;
+  return dst;
+}
+
+char* FitsAsdfFile::data(const FitsAsdfNode* nn, size_t* size)
+{
+  if (nn->source_ >= 0)
+    return block(nn->source_, size);
+
+  *size = 0;
+  if (nn->inline_.empty()) {
+    setError("no inline data for ndarray %s", nn->path_.c_str());
+    return NULL;
+  }
+  char* dst = new (std::nothrow) char[nn->inline_.size()];
+  if (!dst) {
+    setError("unable to allocate inline ndarray %s", nn->path_.c_str());
+    return NULL;
+  }
+  memcpy(dst, nn->inline_.data(), nn->inline_.size());
+  *size = nn->inline_.size();
   return dst;
 }
 
@@ -1411,7 +1701,7 @@ int FitsAsdf::build(const char* path)
   }
 
   size_t len = 0;
-  char* buf = asdf_->block(nn->source_, &len);
+  char* buf = asdf_->data(nn, &len);
   if (!buf) {
     asdfError_ = asdf_->error() ? asdf_->error() : "unable to read block";
     return 0;
@@ -1419,7 +1709,8 @@ int FitsAsdf::build(const char* path)
 
   int big = nn->big_;
 
-  if (widen) {
+  // inline values were decoded straight into the widened type
+  if (widen && nn->source_ >= 0) {
     string err;
     size_t wlen = 0;
     char* wide = asdfWidenBuffer(buf, len, datatype, widen, big, &wlen, err);
@@ -1486,7 +1777,7 @@ int FitsAsdf::build(const char* path)
           (mn->datatype_ != "bool8" && mn->datatype_ != "uint8")) {
         internalError("Warning: ASDF: incompatible mask shape or type, loading without null values");
       }
-      else if (!(mask = asdf_->block(mn->source_, &maskLen))) {
+      else if (!(mask = asdf_->data(mn, &maskLen))) {
 	// Not fatal - the pixels are fine and the array loads without
 	// nulls - but not silent either, or a corrupt mask block looks
 	// exactly like a file that simply has no mask. The Tcl side warns
@@ -1503,6 +1794,13 @@ int FitsAsdf::build(const char* path)
         mask = NULL;
         internalError("Warning: ASDF: wrong mask length, loading without null values");
       }
+    }
+    // null elements of an inline array, when nothing else names a mask
+    else if (!mn && !nn->hasMaskScalar_ && !nn->nulls_.empty()) {
+      maskLen = nn->nulls_.size();
+      mask = new (std::nothrow) char[maskLen];
+      if (mask)
+	memcpy(mask, nn->nulls_.data(), maskLen);
     }
 
     if (mask || nn->hasMaskScalar_) {

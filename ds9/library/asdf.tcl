@@ -28,8 +28,9 @@ package provide DS9 1.0
 #   tclfitsy. Same C++ reader, so there is one implementation of the
 #   format rather than one for pixels and another for everything else.
 
-# Every block backed core/ndarray in `fn', as a list of
+# Every core/ndarray in `fn', block backed or inline, as a list of
 #   {path source datatype byteorder shapelist unsupported maskscalar bitpix}
+# (`source' is -1 for an inline array)
 # `path' is root relative (roman/data,
 # roman/meta/wcs/steps/0/transform/forward/1/coefficients); `unsupported'
 # names the reasons the array cannot be read as pixels, empty when there

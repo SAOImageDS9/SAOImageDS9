@@ -143,6 +143,54 @@ if {$choice ne "roman/data"} {error "unexpected choice $choice"}
 return ok
 ''')
 
+    # Inline arrays: listed, picked and loaded like block arrays.
+    fixture(path, '''data: !core/ndarray-1.1.0 {source: 0, shape: [2, 2], datatype: int16, byteorder: big}
+small: !core/ndarray-1.0.0
+  data:
+  - [1, -2]
+  - [-128, 127]
+  datatype: int8
+  shape: [2, 2]
+bare: !core/ndarray-1.0.0 [[1.5, 2], [3, .nan]]
+holes: !core/ndarray-1.0.0
+  data:
+  - [7, null]
+  - [~, 9]
+  datatype: int32
+  shape: [2, 2]
+ragged: !core/ndarray-1.0.0 [[1, 2], [3]]
+vec: !core/ndarray-1.0.0 [1, 2, 3]''', struct.pack(">4h", 10, 20, 30, 40))
+    tcl(f"set inlineFile {{{path}}}\n" + r'''
+set entries [AsdfArrays $inlineFile]
+set got {}
+foreach e $entries {lappend got [lrange $e 0 4] [lindex $e end]}
+set want {{data 0 int16 big {2 2}} 16 {small -1 int8 little {2 2}} 16
+          {bare -1 float64 little {2 2}} -64 {holes -1 int32 little {2 2}} 32
+          {vec -1 int64 little 3} 64}
+if {$got ne [list {*}$want]} {error "inline enumeration: $got"}
+set rows [AsdfLoadableArrays $entries]
+after 250 {
+    .asdftree.ed.tree selection set small
+    .asdftree.buttons.ok invoke
+}
+after 3000 {if {[winfo exists .asdftree]} {.asdftree.buttons.cancel invoke}}
+set choice [AsdfArrayTreeDialog $entries $rows Test]
+if {$choice ne "small"} {error "unexpected inline choice $choice"}
+return ok
+''')
+    xpa("xpaset", "-p", title, "frame", "new")
+    xpa("xpaset", "-p", title, "asdf", f"{path}:small")
+    assert xpa("xpaget", title, "fits", "bitpix") == "16"
+    assert pixels() == [1, -2, -128, 127]
+    xpa("xpaset", "-p", title, "asdf", f"{path}:holes")
+    values = [xpa("xpaget", title, "data", "image", str(x), str(y), "1", "1", "yes")
+              for y in (1, 2) for x in (1, 2)]
+    assert values == ["7", "blank", "blank", "9"], values
+    xpa("xpaset", "-p", title, "asdf", f"{path}:bare")
+    values = [xpa("xpaget", title, "data", "image", str(x), str(y), "1", "1", "yes")
+              for y in (1, 2) for x in (1, 2)]
+    assert values == ["1.5", "2", "3", "nan"], values
+
 
 if __name__ == "__main__":
     name = f"ASDFCheck{os.getpid()}"
@@ -159,4 +207,4 @@ if __name__ == "__main__":
         finally:
             subprocess.run(["xpaset", "-p", name, "exit"], timeout=10)
             app.wait(timeout=10)
-    print("ASDF reader, coefficient, header and picker checks passed")
+    print("ASDF reader, coefficient, header, picker and inline array checks passed")

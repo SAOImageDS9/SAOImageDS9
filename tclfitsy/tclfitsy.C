@@ -235,7 +235,7 @@ int TclFITSY::asdf(int argc, const char* argv[])
   }
 
   if (!strcmp(which,"arrays")) {
-    // One element per block backed ndarray:
+    // One element per ndarray, block backed or inline (source -1):
     //   {path source datatype byteorder shape unsupported mask bitpix}
     // `bitpix' is what the loader would use, after any lossless widening,
     // or empty for a datatype it cannot represent - so a caller can tell

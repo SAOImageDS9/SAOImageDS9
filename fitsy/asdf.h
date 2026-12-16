@@ -18,8 +18,9 @@
 // Two layers, deliberately separate:
 //
 //   FitsAsdfFile  the container itself. Opens the file, reads the YAML
-//                 tree text, enumerates every core/ndarray node in it,
-//                 and reads/decompresses one binary block on demand.
+//                 tree text, enumerates every core/ndarray node in it
+//                 (decoding the values of inline ones), and
+//                 reads/decompresses one binary block on demand.
 //                 Knows nothing about FITS.
 //
 //   FitsAsdf      a FitsFile over one named ndarray: decodes its block,
@@ -54,7 +55,7 @@
 class FitsAsdfNode {
  public:
   std::string path_;         // root relative, e.g. roman/data
-  int source_;               // binary block index
+  int source_;               // binary block index, -1 for an inline array
   std::string datatype_;     // asdf/numpy name, e.g. float32
   int big_;                  // 1 big endian, 0 little, -1 unknown
   int ndim_;
@@ -62,6 +63,12 @@ class FitsAsdfNode {
   unsigned unsupported_;
   int hasMaskScalar_;
   double maskScalar_;
+  // An inline array's values, packed little endian in the type it loads
+  // as (after any widening), and one byte per element that is nonzero
+  // where the YAML held null. Both empty for a block array; nulls_ is
+  // also empty when no element was null.
+  std::string inline_;
+  std::string nulls_;
 
  public:
   FitsAsdfNode();
@@ -85,6 +92,7 @@ class FitsAsdfYamlNode {
 // Both the frame reader and Tcl's GWCS inliner decode the same YAML fields.
 bool asdfYaml(const char*, size_t, std::vector<FitsAsdfYamlNode>&, std::string&);
 bool asdfArray(const std::vector<FitsAsdfYamlNode>&, int, FitsAsdfNode&, int&);
+bool asdfInline(const std::vector<FitsAsdfYamlNode>&, int, FitsAsdfNode&);
 
 class FitsAsdfFile {
  protected:
@@ -123,6 +131,8 @@ class FitsAsdfFile {
   // Decompressed bytes of one block. The caller owns the result and
   // releases it with delete[]. NULL on failure, with error() set.
   char* block(int, size_t*);
+  // An ndarray's bytes, from its block or its inline data; same contract.
+  char* data(const FitsAsdfNode*, size_t*);
 };
 
 class FitsAsdf : public FitsFile {

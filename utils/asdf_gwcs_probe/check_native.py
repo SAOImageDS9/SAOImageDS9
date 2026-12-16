@@ -221,6 +221,32 @@ return ok
         assert "outside its block" in str(exc), exc
     else:
         raise AssertionError("out of range view accepted")
+    # A command line load of a file with no default array and several
+    # loadable ones asks with the picker; XPA (above, via load()) does not.
+    fixture(path, "\n".join([
+        "left: " + view("[2, 2]", ""),
+        "right: " + view("[2, 2]", ", offset: 8"),
+    ]), struct.pack(">16h", *range(16)))
+    tcl(f"set twoFile {{{path}}}\n" + r'''
+after 250 {
+    .asdftree.ed.tree selection set right
+    .asdftree.buttons.ok invoke
+}
+after 3000 {if {[winfo exists .asdftree]} {.asdftree.buttons.cancel invoke}}
+set got [AsdfCommandLineName $twoFile]
+if {$got ne "$twoFile:right"} {error "command line pick: $got"}
+after 250 {.asdftree.buttons.cancel invoke}
+if {[AsdfCommandLineName $twoFile] ne {}} {error "cancel did not skip the load"}
+if {[AsdfCommandLineName $twoFile:left] ne "$twoFile:left"} {error "named path prompted"}
+return ok
+''')
+    try:
+        xpa("xpaset", "-p", title, "asdf", str(path))
+    except RuntimeError as exc:
+        assert "no default array" in str(exc), exc
+    else:
+        raise AssertionError("XPA load without a default array did not fail")
+
     tcl(r'''
 set text "c: !core/ndarray-1.1.0 {source: 0, datatype: int16, byteorder: big, shape: \[2\], strides: \[4\]}"
 if {![catch {fitsy asdf coefficients $text} msg] || ![string match *view* $msg]} {

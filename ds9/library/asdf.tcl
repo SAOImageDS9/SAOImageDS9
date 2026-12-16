@@ -1260,6 +1260,35 @@ proc AsdfArrayTreeOK {tv} {
     }
 }
 
+# The command line names a file with a person there to ask, so a file
+# with no default array but several loadable ones opens the same picker
+# File -> Open As -> ASDF uses, rather than failing with "no default
+# array". XPA, SAMP and backups do not come through here: a script must
+# never block on a modal dialog, so they still get that error. Returns the
+# name to load - with a ":path" suffix when one was picked - or {} when
+# the picker was cancelled. Anything else (a path already given, an
+# unreadable file, one obvious array) passes through unchanged for
+# LoadAsdfFile to handle and report as usual.
+proc AsdfCommandLineName {fn} {
+    lassign [AsdfSplitPath $fn] base path
+    if {$path ne {} || [catch {AsdfArrays $base} entries]} {
+	return $fn
+    }
+    if {[AsdfDefaultPath $entries] ne {}} {
+	return $fn
+    }
+    set rows [AsdfLoadableArrays $entries]
+    if {[llength $rows] < 2} {
+	return $fn
+    }
+
+    set pp [AsdfArrayTreeDialog $entries $rows [msgcat::mc {Select Array}]]
+    if {$pp eq {}} {
+	return {}
+    }
+    return "$base:$pp"
+}
+
 # Splits pds9's "<filename>:<path inside the file>" convention into the
 # two parts, returning {filename path} with an empty path when there is no
 # suffix. Matching pds9 (github.com/asdf-format/pds9) matters here: it is

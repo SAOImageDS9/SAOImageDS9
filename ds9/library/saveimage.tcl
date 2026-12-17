@@ -64,6 +64,10 @@ proc SaveImage {fn format} {
 
     # and no highlite
     $current(frame) highlite off
+
+    # render 3d frames synchronously, so we don't grab a partial render
+    set synced [SaveImage3dSync]
+
     # and refresh screen
     RealizeDS9
 
@@ -86,11 +90,52 @@ proc SaveImage {fn format} {
 	tile {$current(frame) highlite on}
     }
 
+    SaveImage3dSyncReset $synced
+
     # and refresh screen
     RealizeDS9
 }
 
 # Support
+
+# Like MovieScript3dSync: put the visible 3d frames in sync mode so
+# they finish rendering before the screen grab. Returns the frames
+# changed, leaving alone any a running movie script already synced.
+proc SaveImage3dSync {} {
+    global ds9
+    global current
+    global movie
+
+    switch -- $ds9(display) {
+	single -
+	blink {set frames [list $current(frame)]}
+	fade -
+	reveal -
+	tile {set frames $ds9(active)}
+    }
+
+    set owned {}
+    if {[info exists movie(3d,sync)]} {
+	set owned $movie(3d,sync)
+    }
+
+    set synced {}
+    foreach ff $frames {
+	if {[$ff get type] == {3d} && [lsearch -exact $owned $ff] < 0} {
+	    $ff 3d sync 1
+	    lappend synced $ff
+	}
+    }
+    return $synced
+}
+
+proc SaveImage3dSyncReset {frames} {
+    foreach ff $frames {
+	if {[llength [info commands $ff]]} {
+	    $ff 3d sync 0
+	}
+    }
+}
 
 proc SaveImagePhoto {fn format} {
     global ds9

@@ -55,7 +55,8 @@ PREFIX = --prefix $(prefix) --exec-prefix $(exec_prefix) --libdir $(libdir)
 STD    = --disable-shared --disable-stubs --enable-symbols
 STDSTUBS = --disable-shared --enable-stubs --enable-symbols
 # --enable-symbols makes TEA compile with plain -g (no optimization);
-# keep the symbols but optimize the compute-heavy C++ packages
+# keep the symbols but optimize the compute-heavy packages (tkimg holds
+# the libtiff, libjpeg and zlib decoders the image readers use)
 OPTIMIZE = CFLAGS_DEFAULT='-O2 -g'
 
 #-------------------------- funtools tmp files
@@ -433,14 +434,14 @@ tkhtml1/Makefile :
 tkimg	: tkimg/Makefile
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C tkimg -j $(JOBS) all
-	$(MAKE) -C tkimg/base -j $(JOBS) install
-	$(MAKE) -C tkimg/tiff -j $(JOBS) install
-	$(MAKE) -C tkimg/libtiff -j $(JOBS) install
-	$(MAKE) -C tkimg/jpeg -j $(JOBS) install
-	$(MAKE) -C tkimg/libjpeg -j $(JOBS) install
-	$(MAKE) -C tkimg/window -j $(JOBS) install
-	$(MAKE) -C tkimg/zlib -j $(JOBS) install
+	$(MAKE) -C tkimg -j $(JOBS) all $(OPTIMIZE)
+	$(MAKE) -C tkimg/base -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/tiff -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/libtiff -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/jpeg -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/libjpeg -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/window -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/zlib -j $(JOBS) install $(OPTIMIZE)
 
 # no config.cache
 tkimg/Makefile :

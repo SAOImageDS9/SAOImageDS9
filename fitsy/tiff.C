@@ -28,6 +28,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <pthread.h>
 
 // tiffiop.h includes libtiff's generated tif_config.h, which defines
 // PACKAGE_* again over fitsy's own -D flags. Nothing here uses them.
@@ -81,8 +82,10 @@ FitsTiffDir::FitsTiffDir()
 
 // libtiff reports errors through a process-wide handler, which tkimg's
 // photo reader shares, so install ours only for the length of one call
-// and put the previous one back (TiffHandlers).
-static string tiffErrorBuf;
+// and put the previous one back (TiffHandlers). The handler runs in the
+// thread that hit the error, and tiffRead decodes on several, so each
+// thread collects its own.
+static thread_local string tiffErrorBuf;
 
 static void tiffErrorHandler(const char* module, const char* fmt, va_list ap)
 {
@@ -644,13 +647,145 @@ static void tiffScatter(const unsigned char* src, long long nn, int stride,
   }
 }
 
-// Decode the current directory: sample samples[k] of every pixel to the
-// FITS plane planes[k], k < nn. Each strip or tile is decoded once and
-// every wanted sample scattered from it, whether the data are chunky
-// (samples interleaved) or planar (one strip/tile set per sample).
-static int tiffRead(TIFF* tif, const FitsTiffDir& dd, const TiffType& tt,
+// One strip or tile of the current directory: its number in the file,
+// where its first pixel sits in the stored raster, and the FITS planes
+// [k0,k1) of samples[]/planes[] it feeds.
+struct TiffUnit {
+  uint32_t index;
+  long long row;
+  long long col;
+  int k0;
+  int k1;
+};
+
+// Shared by the threads decoding one directory. Units are handed out in
+// order under lock; each writes FITS pixels no other unit writes, so the
+// planes themselves need no lock. The first error stops every thread.
+struct TiffJob {
+  const char* fn;
+  tdir_t dir;
+  const FitsTiffDir* dd;
+  const TiffType* tt;
+  int orient;
+  long long dw;
+  const int* samples;
+  unsigned char** planes;
+  const vector<TiffUnit>* units;
+  tmsize_t bufSize;
+
+  pthread_mutex_t lock;
+  size_t next;
+  int failed;
+  string err;
+};
+
+static void tiffJobFail(TiffJob* job, const char* what)
+{
+  pthread_mutex_lock(&job->lock);
+  if (!job->failed) {
+    job->failed = 1;
+    job->err = tiffErrorBuf.empty() ? what : tiffErrorBuf;
+  }
+  pthread_mutex_unlock(&job->lock);
+}
+
+// Decode units from the job until none are left or one fails, with tif,
+// a handle of this thread's own set to the job's directory.
+static void tiffDecodeUnits(TIFF* tif, TiffJob* job)
+{
+  const FitsTiffDir& dd = *job->dd;
+  const TiffType& tt = *job->tt;
+  long long hh = dd.height;
+  long long ww = dd.width;
+  int sb = tt.srcBytes;
+  int separate = dd.planar == PLANARCONFIG_SEPARATE;
+  int spp = separate ? 1 : dd.samplesPerPixel;   // per strip/tile row
+  long long uw = dd.tiled ? dd.tileWidth : ww;   // stored row width
+  long long uh = dd.tiled ? dd.tileHeight : dd.rowsPerStrip;
+  if (!dd.tiled && (uh <= 0 || uh > hh))
+    uh = hh;
+  long long rb = tt.packed ? tiffRowBytes(uw*spp, tt.bps) : uw*spp*sb;
+
+  // packed samples: each row is unpacked into urow, then scattered as
+  // whole samples of sb bytes
+  vector<unsigned char> urow;
+  vector<unsigned char> buf;
+  try {
+    buf.resize((size_t)job->bufSize);
+  }
+  catch (...) {
+    tiffJobFail(job, "out of memory");
+    return;
+  }
+
+  for (;;) {
+    pthread_mutex_lock(&job->lock);
+    size_t kk = job->next++;
+    int stop = job->failed || kk >= job->units->size();
+    pthread_mutex_unlock(&job->lock);
+    if (stop)
+      return;
+
+    const TiffUnit& uu = (*job->units)[kk];
+    if (dd.tiled) {
+      if (TIFFReadEncodedTile(tif, uu.index, buf.data(), job->bufSize) < 0) {
+	tiffJobFail(job, "tile decode failed");
+	return;
+      }
+    }
+    else {
+      if (TIFFReadEncodedStrip(tif, uu.index, buf.data(), job->bufSize) < 0) {
+	tiffJobFail(job, "strip decode failed");
+	return;
+      }
+    }
+
+    long long nrows = hh-uu.row < uh ? hh-uu.row : uh;
+    long long ncols = ww-uu.col < uw ? ww-uu.col : uw;
+    if (!dd.tiled && (long long)job->bufSize < nrows*rb) {
+      tiffJobFail(job, "strip smaller than its rows");
+      return;
+    }
+    for (long long rr=0; rr<nrows; rr++) {
+      const unsigned char* src = buf.data() + rr*rb;
+      if (tt.packed) {
+	urow.resize((size_t)(uw*spp*sb));
+	tiffUnpack(src, uw*spp, tt.bps, urow.data(), sb);
+	src = urow.data();
+      }
+      for (int pk=uu.k0; pk<uu.k1; pk++) {
+	int off = separate ? 0 : job->samples[pk];
+	tiffScatter(src + off*sb, ncols, spp, uu.row+rr, uu.col, dd, tt,
+		    job->orient, job->dw, job->planes[pk]);
+      }
+    }
+  }
+}
+
+// A helper thread: libtiff handles are not shared between threads, so it
+// opens its own. One that cannot just leaves the work to the others.
+static void* tiffWorker(void* arg)
+{
+  TiffJob* job = (TiffJob*)arg;
+  TIFF* tif = TIFFOpen(job->fn, "r");
+  if (!tif)
+    return NULL;
+  if (TIFFSetDirectory(tif, job->dir))
+    tiffDecodeUnits(tif, job);
+  TIFFClose(tif);
+  return NULL;
+}
+
+// Decode directory dir of fn, current in tif: sample samples[k] of every
+// pixel to the FITS plane planes[k], k < nn. Each strip or tile is decoded
+// once and every wanted sample scattered from it, whether the data are
+// chunky (samples interleaved) or planar (one strip/tile set per sample).
+// Strips and tiles are independent, so up to nthreads threads decode them:
+// this one, with tif, and helpers with handles of their own.
+static int tiffRead(TIFF* tif, const char* fn, tdir_t dir,
+		    const FitsTiffDir& dd, const TiffType& tt,
 		    int orient, long long dw, int nn, const int* samples,
-		    unsigned char** planes, string& err)
+		    unsigned char** planes, int nthreads, string& err)
 {
   long long hh = dd.height;
   long long ww = dd.width;
@@ -658,88 +793,82 @@ static int tiffRead(TIFF* tif, const FitsTiffDir& dd, const TiffType& tt,
   int separate = dd.planar == PLANARCONFIG_SEPARATE;
   int spp = separate ? 1 : dd.samplesPerPixel;   // per strip/tile row
   int npass = separate ? nn : 1;
-  // packed samples: each row is unpacked into urow, then scattered as
-  // whole samples of sb bytes
-  vector<unsigned char> urow;
 
   tmsize_t bufSize = dd.tiled ? TIFFTileSize(tif) : TIFFStripSize(tif);
   if (bufSize <= 0) {
     err = tiffErrorBuf.empty() ? "bad strip/tile size" : tiffErrorBuf;
     return 0;
   }
-  vector<unsigned char> buf((size_t)bufSize);
+  if (dd.tiled) {
+    long long tw = dd.tileWidth;
+    long long th = dd.tileHeight;
+    long long rb = tt.packed ? tiffRowBytes(tw*spp, tt.bps) : tw*spp*sb;
+    if (tw <= 0 || th <= 0 || (long long)bufSize < th*rb) {
+      err = "bad tile size";
+      return 0;
+    }
+  }
 
+  // chunky: one pass scatters every wanted sample; planar: a pass per
+  // wanted sample, over that sample's own strips/tiles
+  vector<TiffUnit> units;
   for (int pass=0; pass<npass; pass++) {
-    // chunky: one pass scatters every wanted sample; planar: a pass
-    // per wanted sample, over that sample's own strips/tiles
     uint16_t plane = separate ? (uint16_t)samples[pass] : 0;
     int k0 = separate ? pass : 0;
     int k1 = separate ? pass+1 : nn;
-
     if (!dd.tiled) {
       long long rps = dd.rowsPerStrip;
       if (rps <= 0 || rps > hh)
 	rps = hh;
       for (long long row=0; row<hh; row+=rps) {
-	uint32_t strip = TIFFComputeStrip(tif, (uint32_t)row, plane);
-	if (TIFFReadEncodedStrip(tif, strip, buf.data(), bufSize) < 0) {
-	  err = tiffErrorBuf.empty() ? "strip decode failed" : tiffErrorBuf;
-	  return 0;
-	}
-	long long nrows = hh-row < rps ? hh-row : rps;
-	long long rb = tt.packed ? tiffRowBytes(ww*spp, tt.bps) : ww*spp*sb;
-	if ((long long)bufSize < nrows*rb) {
-	  err = "strip smaller than its rows";
-	  return 0;
-	}
-	for (long long rr=0; rr<nrows; rr++) {
-	  const unsigned char* src = buf.data() + rr*rb;
-	  if (tt.packed) {
-	    urow.resize((size_t)(ww*spp*sb));
-	    tiffUnpack(src, ww*spp, tt.bps, urow.data(), sb);
-	    src = urow.data();
-	  }
-	  for (int kk=k0; kk<k1; kk++) {
-	    int off = separate ? 0 : samples[kk];
-	    tiffScatter(src + off*sb, ww, spp,
-			row+rr, 0, dd, tt, orient, dw, planes[kk]);
-	  }
-	}
+	TiffUnit uu = {TIFFComputeStrip(tif, (uint32_t)row, plane),
+		       row, 0, k0, k1};
+	units.push_back(uu);
       }
     }
     else {
-      long long tw = dd.tileWidth;
-      long long th = dd.tileHeight;
-      long long rb = tt.packed ? tiffRowBytes(tw*spp, tt.bps) : tw*spp*sb;
-      if (tw <= 0 || th <= 0 || (long long)bufSize < th*rb) {
-	err = "bad tile size";
-	return 0;
-      }
-      for (long long yy=0; yy<hh; yy+=th)
-	for (long long xx=0; xx<ww; xx+=tw) {
-	  uint32_t tile = TIFFComputeTile(tif, (uint32_t)xx, (uint32_t)yy, 0,
-					  plane);
-	  if (TIFFReadEncodedTile(tif, tile, buf.data(), bufSize) < 0) {
-	    err = tiffErrorBuf.empty() ? "tile decode failed" : tiffErrorBuf;
-	    return 0;
-	  }
-	  long long nrows = hh-yy < th ? hh-yy : th;
-	  long long ncols = ww-xx < tw ? ww-xx : tw;
-	  for (long long rr=0; rr<nrows; rr++) {
-	    const unsigned char* src = buf.data() + rr*rb;
-	    if (tt.packed) {
-	      urow.resize((size_t)(tw*spp*sb));
-	      tiffUnpack(src, tw*spp, tt.bps, urow.data(), sb);
-	      src = urow.data();
-	    }
-	    for (int kk=k0; kk<k1; kk++) {
-	      int off = separate ? 0 : samples[kk];
-	      tiffScatter(src + off*sb, ncols, spp,
-			  yy+rr, xx, dd, tt, orient, dw, planes[kk]);
-	    }
-	  }
+      for (long long yy=0; yy<hh; yy+=dd.tileHeight)
+	for (long long xx=0; xx<ww; xx+=dd.tileWidth) {
+	  TiffUnit uu = {TIFFComputeTile(tif, (uint32_t)xx, (uint32_t)yy, 0,
+					 plane), yy, xx, k0, k1};
+	  units.push_back(uu);
 	}
     }
+  }
+
+  TiffJob job;
+  job.fn = fn;
+  job.dir = dir;
+  job.dd = &dd;
+  job.tt = &tt;
+  job.orient = orient;
+  job.dw = dw;
+  job.samples = samples;
+  job.planes = planes;
+  job.units = &units;
+  job.bufSize = bufSize;
+  pthread_mutex_init(&job.lock, NULL);
+  job.next = 0;
+  job.failed = 0;
+
+  int nhelp = nthreads-1;
+  if (nhelp > (int)units.size()-1)
+    nhelp = (int)units.size()-1;
+  vector<pthread_t> threads;
+  for (int ii=0; ii<nhelp; ii++) {
+    pthread_t th;
+    if (pthread_create(&th, NULL, tiffWorker, &job))
+      break;
+    threads.push_back(th);
+  }
+  tiffDecodeUnits(tif, &job);
+  for (size_t ii=0; ii<threads.size(); ii++)
+    pthread_join(threads[ii], NULL);
+  pthread_mutex_destroy(&job.lock);
+
+  if (job.failed) {
+    err = job.err;
+    return 0;
   }
   return 1;
 }
@@ -1092,7 +1221,8 @@ static int tiffSamePlane(const FitsTiffDir& dd, const FitsTiffDir& oo)
     oo.orientation == dd.orientation;
 }
 
-FitsTiff::FitsTiff(Tcl_Interp* interp, const char* fn, Mode mode)
+FitsTiff::FitsTiff(Tcl_Interp* interp, const char* fn, Mode mode,
+		   int nthreads)
 {
   valid_ = 0;
 
@@ -1199,15 +1329,18 @@ FitsTiff::FitsTiff(Tcl_Interp* interp, const char* fn, Mode mode)
 
     if (!rgb) {
       unsigned char* pp[1] = {dest + ii*planeBytes};
-      ok = tiffRead(tif, pd, tt, orient, dw, 1, gray, pp, err);
+      ok = tiffRead(tif, fn, (tdir_t)dirs[ii], pd, tt, orient, dw, 1, gray,
+		    pp, nthreads, err);
     }
     else if (mode == TIFF_RGB) {
       unsigned char* pp[3] = {dest, dest+planeBytes, dest+2*planeBytes};
-      ok = tiffRead(tif, pd, tt, orient, dw, 3, rgbs, pp, err);
+      ok = tiffRead(tif, fn, (tdir_t)dirs[ii], pd, tt, orient, dw, 3, rgbs,
+		    pp, nthreads, err);
     }
     else {
       unsigned char* pp[3] = {tmp, tmp+planeBytes, tmp+2*planeBytes};
-      ok = tiffRead(tif, pd, tt, orient, dw, 3, rgbs, pp, err);
+      ok = tiffRead(tif, fn, (tdir_t)dirs[ii], pd, tt, orient, dw, 3, rgbs,
+		    pp, nthreads, err);
       if (ok)
 	tiffLuminance(tt.bitpix, npix, pp, dest + ii*planeBytes);
     }

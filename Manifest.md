@@ -4,13 +4,16 @@ Last updated 2026-11-29
 
 | name         | version    | SAO   | dirty | upstream                                                             | latest                           | license                 |
 | ------------ | ---------- | ----- | ----- | -------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| ast          | 9.2.14     |       |       | https://github.com/Starlink/ast                                      | 9.5.0                            | LGPL-3.0-or-later       |
+| ast          | 9.5.0      |       | y     | https://github.com/Starlink/ast                                      | 9.5.0 (16)                       | LGPL-3.0-or-later       |
 | awthemes     | 10.4.0     |       | y     | https://sourceforge.net/projects/tcl-awthemes/                       | 10.4.0 (7)                       | Zlib                    |
+| bzip2        | 1.0.8      |       |       | https://sourceware.org/pub/bzip2/                                    | 1.0.8                            | bzip2-1.0.6             |
 | certifi      | 2026.10.23 |       |       | https://github.com/certifi/python-certifi                            | 2026.10.23                       | MPL-2.0                 |
 | ds9          | 8.8        | y     |       |                                                                      |                                  | GPL-3.0                 |
 | fickle       | 2.2        | y     |       | https://github.com/SAOImageDS9/fickle-maintenance                    | previous upstream abandoned      | GPL-2.0                 |
 | fitsy        |            | y     |       |                                                                      | (10)                             | GPL-3.0                 |
 | funtools     | 1.5.0      | y     | y     | https://github.com/SAOImageDS9/funtools-maintenance                  | abandoned                        | GPL-2.0-or-later (12)   |
+| libyaml      | 0.2.5      |       |       | https://github.com/yaml/libyaml                                      | 0.2.5                            | MIT                     |
+| lz4          | 1.10.0     |       |       | https://github.com/lz4/lz4                                           | 1.10.0                           | BSD-2-Clause            |
 | openssl      | 3.5.9      |       |       | https://github.com/openssl/openssl                                   | 4.1.0 (3.5.9 on 3.5 LTS)         | Apache-2.0              |
 | pdf4tcl      | 0.9.4      |       |       | https://sourceforge.net/projects/pdf4tcl/                            | 0.9.4                            | TCL                     |
 | scidthemes   | 1.0        |       |       | https://sourceforge.net/projects/scid/files/Scid/Additional%20Files/ | 1.0                              | TCL                     |
@@ -36,8 +39,10 @@ Last updated 2026-11-29
 | tktable      | 2.12.2     |       |       | https://github.com/bohagan1/TkTable                                  | 2.12.2 + master ba66aa6 (9)      | TCL                     |
 | tls          | 2.0.1      |       | y     | https://core.tcl-lang.org/tcltls/index                               | 2.0.1 (5)                        | TCL                     |
 | ttkthemes    | 3.3.0      |       |       | https://github.com/TkinterEP/ttkthemes/                              | 3.3.0                            | GPL-3.0                 |
+| utils        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | vector       |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                            | MIT (15)                |
+| zlib         | 1.3.2      |       |       | https://github.com/madler/zlib                                       | 1.3.2                            | Zlib                    |
 | -- -- --     |            |       |       |                                                                      |                                  |                         |
 | compilers    |            | y     |       |                                                                      |                                  | LGPL-2.1 (tcc)          |
 | macos        |            | y     |       |                                                                      |                                  | GPL-3.0                 |
@@ -78,5 +83,7 @@ Last updated 2026-11-29
 (14) tkimg: the package itself is under the Tcl license, but the bundled image libraries keep their own licenses (libjpeg: IJG, libpng: libpng, zlib: Zlib, libtiff: libtiff).
 
 (15) xpa: `LICENSE` and `README` say MIT, which replaced the GPL-2.0-or-later terms still in the older `copyright` file.
+
+(16) ast: locally patched for native ASDF/GWCS reading. It carries the YamlChan fixes (mostly `src/yamlchan.c`) that upstream 9.5.0 does not yet include; they are listed in `TODO_ASDF.md` under "The AST bugs" and prepared for upstream as the `fix/yamlchan-asdf-all` branch. The top-level `make.include` also passes `-DYAML_BACKEND="libyaml"` itself, because the checked-in `configure` predates upstream's `m4/ast_yaml.m4`. Without that define every YamlChan read returns NULL and GWCS reading silently stops working.
 
 License column: identifiers are SPDX where one fits. "TCL" is the Tcl/Tk BSD-style license (`license.terms`) and its close copies (pdf4tcl, scidthemes, tkcon, tktable, tkdnd, tls). SAO packages with no license file of their own (ds9, fitsy, tksao, vector, tclxmlrpc, and the platform directories) point their source headers at the top-level `copyright` file, which is GPL version 3 only. tclsignal is a historical permission notice (HPND-style) from Schwartz Computer Consulting Services; tclxml is a permissive "free for any purpose, keep this notice" license from Zveno, Explain and ACSys.

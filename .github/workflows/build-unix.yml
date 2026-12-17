@@ -29,7 +29,7 @@ jobs:
           - name: Ubuntu Latest
             os: ubuntu-latest
           - name: macOS Latest ARM
-            os: macos-latest
+            os: macos-15
           - name: macOS 15 Intel
             os: macos-15-intel
 
@@ -87,7 +87,7 @@ jobs:
 
     name: macOS Universal
     needs: check-builds
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
     - name: Checkout Code
@@ -96,7 +96,7 @@ jobs:
     - name: Download arm64 tarballs
       uses: actions/download-artifact@v8
       with:
-        name: binary-macos-latest
+        name: binary-macos-15
         path: inputs/arm64
 
     - name: Download x86_64 tarballs

@@ -56,7 +56,7 @@ class FitsAsdfNode {
   std::string path_;         // root relative, e.g. roman/data
   int source_;               // binary block index
   std::string datatype_;     // asdf/numpy name, e.g. float32
-  int big_;                  // 1 big endian, 0 little, -1 absent
+  int big_;                  // 1 big endian, 0 little, -1 unknown
   int ndim_;
   long long dim_[ASDF_MAXDIM];  // row major, as written: slowest axis first
   unsigned unsupported_;
@@ -66,6 +66,25 @@ class FitsAsdfNode {
  public:
   FitsAsdfNode();
 };
+
+class FitsAsdfYamlNode {
+ public:
+  int next_;                 // first node after this subtree
+  bool ndarray_;
+  int parent_;               // index of the parent node, -1 for the root
+  char kind_;                // m(apping) s(equence) v(scalar) a(lias)
+  std::string label_;        // mapping key or sequence index
+  std::string tag_;          // shortened via the document's %TAG handles
+  std::string anchor_;
+  std::string value_;        // scalar value, or alias name
+  long long keystart_;       // start of the mapping key, -1 if none
+  long long start_;
+  long long end_;
+};
+
+// Both the frame reader and Tcl's GWCS inliner decode the same YAML fields.
+bool asdfYaml(const char*, size_t, std::vector<FitsAsdfYamlNode>&, std::string&);
+bool asdfArray(const std::vector<FitsAsdfYamlNode>&, int, FitsAsdfNode&, int&);
 
 class FitsAsdfFile {
  protected:
@@ -82,13 +101,11 @@ class FitsAsdfFile {
  protected:
   int readTree();
   int readBlockOffsets();
-  void enumNdarrays();
-  void flushNode(const std::string&, int,
-		 const std::vector<std::pair<std::string,std::string> >&);
+  bool enumNdarrays();
   void setError(const char*, ...);
 
  public:
-  FitsAsdfFile(const char*);
+  FitsAsdfFile(const char*, bool enumerate = true);
   virtual ~FitsAsdfFile();
 
   int isValid() {return valid_;}

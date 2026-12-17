@@ -375,9 +375,17 @@ proc ContourTableDefaultEntry {m kk ii cmd} {
 proc ContourTableWheel {delta} {
     global dcontour
 
-    if {[info exists dcontour(canvas)]} {
-	$dcontour(canvas) yview scroll [expr {$delta > 0 ? -1 : 1}] units
+    if {![info exists dcontour(canvas)]} {
+	return
     }
+    # don't scroll when the whole table already fits: with the view
+    # taller than the scrollregion, the canvas's -confine doesn't stop
+    # the content from drifting
+    lassign [$dcontour(canvas) yview] y0 y1
+    if {$y0 <= 0 && $y1 >= 1} {
+	return
+    }
+    $dcontour(canvas) yview scroll [expr {$delta > 0 ? -1 : 1}] units
 }
 
 proc ContourTableSetRow {ii level style} {

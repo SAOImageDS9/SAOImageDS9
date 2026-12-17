@@ -290,6 +290,17 @@ proc LoadDrop { filenames } {
             .tif -
             .tiff {DropCmd ProcessTIFFCmd [list $infile] {{} {}}}
 
+            .asdf {
+                # as on the command line, ask which array if there is
+                # no default one. {} means the picker was cancelled.
+                set item [AsdfCommandLineName $infile]
+                if {$item ne {}} {
+                    DropCmd ProcessAsdfCmd [list $item] {{} {}}
+                }
+            }
+
+            .xisf {DropCmd ProcessXisfCmd [list $infile] {{} {}}}
+
             default {
                 switch [GuessFITSType $infile] {
                     "image" {

@@ -2,20 +2,26 @@
 <html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf8">
-<title>DS9 Version 8.8.2 Release Notes</title>
+<title>DS9 Version 8.9.0b1 Release Notes</title>
 </head>
 <body>
 <h1 id="sun.pngsaoimageds9-version-8.8-release-notes"><img alt="" src="../sun.png" align="middle">SAOImageDS9
-Version 8.8.2 Release Notes</h1>
+Version 8.9.0b1 Release Notes</h1>
 <h2 id="highlights">Highlights</h2>
 <ul>
+<li><strong>ASDF</strong>: <strong>EXPERIMENTAL</strong> DS9 reads ASDF
+(Advanced Scientific Data Format) files natively, with no Python
+required, including <em>Roman</em> level 1, 2 and 3 products. Any array
+in the file can be displayed, data-quality arrays can be laid over the
+science data as a mask, and the file’s GWCS is read directly, giving the
+instrument’s exact coordinate transform.</li>
 <li><strong>HiPS surveys:</strong> Open Hierarchical Progressive Surveys
 (HiPS) from a local directory, a URL or by survey ID (for example
 <code>CDS/P/DSS2/color</code>). Remote tiles download in the background,
 and zoomed-in views fetch deeper tiles as you go.</li>
 <li><strong>Flexible frame layouts:</strong> Frames can be individually
-resized and repositioned within a tile grid, for example one large frame
-beside two small ones.</li>
+resized and re-positioned within a tile grid, for example one large
+frame beside two small ones.</li>
 <li><strong>Glyph point regions:</strong> Use your own image (PNG, GIF,
 JPEG or SVG), or one of the built-in crosshair markers, as a point
 region or catalog symbol.</li>
@@ -31,8 +37,8 @@ parameters dialog.</li>
 circle, box, polygon or freehand shapes. Catalogs support several
 live-linked plots at once, including histograms.</li>
 <li><strong>Drag and drop:</strong> Drop images, regions, catalogs,
-color maps and other supported files onto the DS9 window to load
-them.</li>
+color maps and other supported files from the desktop or file manager
+onto the DS9 window to load them.</li>
 <li><strong>Favorite color maps:</strong> Save your favorite color maps.
 The <code>Color</code> menu now shows a swatch for each map.</li>
 <li><strong>Contour styles per level:</strong> Set the color, width and
@@ -47,6 +53,9 @@ in both Region and Illustrate modes.</li>
 catalog tool and the other DS9 tables.</li>
 <li><strong>Native TIFF:</strong> TIFF images load at their full data
 depth, including 16-bit integers.</li>
+<li><strong>XISF:</strong> (Experimental) Images in XISF, the native
+format of PixInsight, load directly, with their astrometric solution as
+the WCS.</li>
 <li><strong>AVM metadata:</strong> DS9 reads Astronomy Visualization
 Metadata from PNG, JPEG, TIFF and GIF images and rebuilds the WCS when
 it is present.</li>
@@ -60,6 +69,51 @@ surveys.</li>
 <hr />
 <h2 id="new-features-and-improvements">New features and
 improvements</h2>
+<h3 id="asdf-experimental">ASDF (<strong>EXPERIMENTAL</strong>)</h3>
+<p>Support for the ASDF format is still experimental. On a file by file
+basis, the coordinates and pixel values match established baselines
+however, the user interface is subject to change. There is also more
+work involved to provide support to create mosaics.</p>
+<ul>
+<li><strong>Native ASDF reading:</strong> ASDF files, the format of the
+<em>Roman</em> Space Telescope’s data products, load directly. Open one
+with <code>File</code> → <code>Open as</code> → <code>ASDF</code>, the
+<code>-asdf</code> command-line option, or the <code>asdf</code>
+XPA/SAMP command.</li>
+<li><strong>Choose an array:</strong> An ASDF file can hold many arrays.
+The open dialog lists them all, largest first. On the command line, name
+one after a colon, for example <code>-asdf foo.asdf:roman/dq</code>. The
+default is <code>roman/data</code>, and a bare name such as
+<code>err</code> means <code>roman/err</code>.
+The array selector GUI is adapted from @embray 's implementation.
+</li>
+<li><strong>GWCS coordinates:</strong> The file’s GWCS is read directly
+and attached as the frame’s WCS, so coordinates come from the
+instrument’s own transform, distortion included, rather than an
+approximation of it. Level 3 coadds, which carry FITS WCS keywords
+instead, are read through those keywords. The supported transforms,
+frames and current limits are listed under <a
+href="../ref/file.html#asdf">ASDF</a> in the reference manual. A WCS
+that cannot be read is reported, and the image loads without one.</li>
+<li><strong>Data-quality masks:</strong> Load an array such as
+<code>roman/dq</code> into the mask layer with <code>-mask</code>, or
+from the Mask Parameters dialog (<code>File</code> →
+<code>Open as</code> → <code>ASDF</code>), to overlay it on the science
+data.</li>
+<li><strong>Cubes, RGB and null pixels:</strong> 3D arrays load as data
+cubes, and arrays load into RGB, HSV and HLS frames like FITS images.
+Null pixels marked by an ASDF mask become <code>BLANK</code> (integer
+data) or NaN (floating point), as in FITS.</li>
+<li><strong>Compressed blocks:</strong> Blocks compressed with
+<code>zlib</code>, <code>lz4</code> or <code>bzp2</code> are
+decompressed automatically. Large files are read in place, not loaded
+whole into memory.</li>
+<li><strong>Header and backups:</strong> <code>File</code> →
+<code>Header</code> shows the file’s YAML tree; this is adapted from
+@embray 's implementation. Backups copy the ASDF
+file, so the WCS is preserved and the save set stays portable.</li>
+<li></li>
+</ul>
 <h3 id="frames-and-layout">Frames and layout</h3>
 <ul>
 <li><strong>Custom frame layouts:</strong> Frames can now be resized and
@@ -310,6 +364,17 @@ supports, including regions (<code>*.reg</code>), contours
 on Linux now requires <code>libXcursor</code>.</li>
 <li><strong>Native TIFF:</strong> TIFF images are read at their full
 native data depth, including 16-bit integers.</li>
+<li><strong>XISF:</strong> (Experimental) Images in XISF, the native
+format of PixInsight, load with <code>File</code> → <code>Open as</code>
+→ <code>XISF</code>, <code>-xisf</code>, or the <code>xisf</code>
+XPA/SAMP command. A file can hold several images; name one by its
+<code>id</code> or index (<code>-xisf foo.xisf:light</code>). The
+astrometric solution written by PixInsight’s ImageSolver becomes the
+WCS, an RGB image fills an RGB frame’s three channels in one load, and
+<code>zlib</code>, <code>lz4</code> and <code>zstd</code> compressed
+data is decompressed after its checksum is verified. <code>File</code> →
+<code>Header</code> shows a FITS header built from the XISF metadata,
+followed by the original XML header.</li>
 <li><strong>Compressed files everywhere:</strong> Compressed region,
 catalog, plot and contour files are read without calling external
 programs. gzip files are decompressed inside DS9, so they now work on
@@ -369,7 +434,7 @@ file falls behind the keychain, which made some sites unreachable.</li>
 <li><strong>HEALPix:</strong> Much faster loading (see <a
 href="#healpix">HEALPix</a>).</li>
 <li><strong>Overall:</strong> Compiler optimization is now on for the
-core display libraries (<code>tksao</code> and <code>fitsy</code>), for
+core display libraries (<code>tksao</code>, <code>fitsy</code>, and <code>tkimg</code>), for
 an overall speed-up of about 2–5×.</li>
 </ul>
 <hr />
@@ -426,6 +491,7 @@ output</h3>
 an extension past the end of an unpadded file.</li>
 <li>Fixed memory corruption caused by <code>HISTORY</code> or
 <code>COMMENT</code> cards longer than one card.</li>
+<li>Fixed AST warning when saving a file without a WCS.</li>
 <li>Fixed a crash when saving or listing a contour with no points.</li>
 <li>Contours on a HEALPix projection view are now restored to the right
 place from a backup (they are saved in sky coordinates).</li>
@@ -456,6 +522,8 @@ characters.</li>
 including reading data and WCS over the XPA sockets.</li>
 <li><code>frame move first|last|forward|back</code> now moves the frame.
 Before, it only selected it.</li>
+<li>Fixed bug where the <code>data</code> command would only return values
+for the first slice in a data cube.</li>
 <li>SAMP replies containing double quotes, and names, titles and paths
 containing spaces, are no longer broken or cut short.</li>
 </ul>
@@ -475,11 +543,11 @@ UTF-8.</li>
 </ul>
 <hr />
 <h2 id="internal-changes">Internal changes</h2>
-<h3 id="bundled-dependencies">Bundled dependencies</h3>
+<h3 id="updated-bundled-dependencies">Updated bundled dependencies</h3>
 <table>
 <colgroup>
-<col style="width: 11%" />
-<col style="width: 88%" />
+<col style="width: 16%" />
+<col style="width: 84%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -540,6 +608,24 @@ fixes</a>)</td>
 <td>libXcursor</td>
 <td>New Linux build dependency, needed for drag and drop</td>
 </tr>
+<tr class="odd">
+<td>AST</td>
+<td>Updated to 9.5.0, with local fixes to its ASDF/GWCS reader that are
+not yet upstream</td>
+</tr>
+<tr class="even">
+<td>libyaml</td>
+<td>New, 0.2.5; reads the ASDF YAML tree</td>
+</tr>
+<tr class="odd">
+<td>zlib, lz4, bzip2</td>
+<td>New: zlib 1.3.2, lz4 1.10.0 and bzip2 1.0.8, for compressed ASDF and
+XISF data</td>
+</tr>
+<tr class="even">
+<td>zstd</td>
+<td>New, 1.5.7; for compressed XISF data</td>
+</tr>
 </tbody>
 </table>
 <h3 id="build">Build</h3>
@@ -566,15 +652,6 @@ micro versions (<code>x.y.z</code>) and compare versions semantically
 <li><strong>Windows I/O:</strong> XPA reads its data socket with
 <code>recv()</code>, reads the WCS socket once and gives each slice its
 own stream; HiPS tiles are read without <code>mmap</code>.</li>
-</ul>
-<hr />
-<h2 id="work-in-progress">Work in progress</h2>
-<p>These features are under development and not included in this
-release.</p>
-<ul>
-<li><strong>ASDF:</strong> Support for Advanced Science Data Format
-files produced by the <em>Roman</em> Space Telescope.</li>
-<li><strong>XISF:</strong> Support for XISF format data.</li>
 </ul>
 
 </body>

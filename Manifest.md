@@ -43,6 +43,7 @@ Last updated 2026-11-29
 | vector       |            | y     |       |                                                                      |                                  | GPL-3.0                 |
 | xpa          | 2.2.2      | y     |       | https://github.com/SAOImageDS9/xpa-maintenance                       | 2.2.2                            | MIT (15)                |
 | zlib         | 1.3.2      |       |       | https://github.com/madler/zlib                                       | 1.3.2                            | Zlib                    |
+| zstd         | 1.5.7      |       |       | https://github.com/facebook/zstd                                     | 1.5.7                            | BSD-3-Clause OR GPL-2.0-only |
 | -- -- --     |            |       |       |                                                                      |                                  |                         |
 | compilers    |            | y     |       |                                                                      |                                  | LGPL-2.1 (tcc)          |
 | macos        |            | y     |       |                                                                      |                                  | GPL-3.0                 |

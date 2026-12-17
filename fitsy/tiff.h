@@ -87,7 +87,8 @@ class FitsTiff : public FitsFile {
  public:
   enum Mode {TIFF_IMAGE, TIFF_PLANE, TIFF_RGB};
 
-  FitsTiff(Tcl_Interp*, const char* fn, Mode =TIFF_IMAGE);
+  // nthreads: how many threads may decode strips and tiles
+  FitsTiff(Tcl_Interp*, const char* fn, Mode =TIFF_IMAGE, int nthreads =1);
   ~FitsTiff();
 };
 

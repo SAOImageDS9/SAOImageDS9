@@ -31,7 +31,7 @@
 # openssl 3.5.9 (LTS)
 # certifi 2026.10.23
 
-DS9_VERSION	= 8.8.2
+DS9_VERSION	= 8.9.0b1
 XPA_VERSION	= 2.2.2
 TCL_VERSION	= 9.0
 TCL_MAJOR_VERSION = $(firstword $(subst ., ,$(TCL_VERSION)))
@@ -55,7 +55,8 @@ PREFIX = --prefix $(prefix) --exec-prefix $(exec_prefix) --libdir $(libdir)
 STD    = --disable-shared --disable-stubs --enable-symbols
 STDSTUBS = --disable-shared --enable-stubs --enable-symbols
 # --enable-symbols makes TEA compile with plain -g (no optimization);
-# keep the symbols but optimize the compute-heavy C++ packages
+# keep the symbols but optimize the compute-heavy packages (tkimg holds
+# the libtiff, libjpeg and zlib decoders the image readers use)
 OPTIMIZE = CFLAGS_DEFAULT='-O2 -g'
 
 #-------------------------- funtools tmp files
@@ -102,7 +103,7 @@ TKIMGTMPFILES = \
 #-------------------------- main
 
 .NOTPARALLEL :
-.PHONY	: all dirs ds9 tclxml tclxmlrpc tls xpa zlib lz4 bzip2
+.PHONY	: all dirs ds9 tclxml tclxmlrpc tls xpa zlib lz4 bzip2 zstd
 .PHONY	: tkblt tclfitsy tkcon tkhtml1 tkimg tkmpeg tkagif tksao tktable
 .PHONY	: tkdnd
 .PHONY	: vector fitsy libyaml ast funtools openssl
@@ -329,6 +330,32 @@ bzip2	:
 	cp -p bzip2/libbz2.a $(libdir)/.
 	cp -p bzip2/bzlib.h $(includedir)/.
 
+#-------------------------- zstd
+
+# zstd, like lz4 and bzip2, has no ./configure - lib/Makefile is
+# hand-written, so $(CONFIGFLAGS) works as ordinary make overrides.
+#
+# Its consumer is fitsy's XISF reader (fitsy/xisf.C, TODO_XISF.md Phase
+# 2), which only ever decompresses, so this builds the static library
+# with the compressor, the dictionary builder, the deprecated API and the
+# pre-1.0 legacy frame formats all compiled out (ZSTD_LIB_COMPRESSION=0
+# implies the first three). `libzstd.a' is built by name rather than via
+# `install', which would also build the shared library and pkg-config
+# file; only the archive and the two public headers are placed. The
+# archive is made with `ar rcs', which writes its own symbol index, so
+# unlike bzip2 there is no RANLIB to get right for a cross build.
+#
+# `zstd' collides with the directory name, so it must stay .PHONY.
+
+zstd	:
+	@echo ""
+	@echo "*** $@ ***"
+	$(MAKE) -C zstd/lib -j $(JOBS) libzstd.a \
+	$(CONFIGFLAGS) \
+	ZSTD_LIB_COMPRESSION=0 ZSTD_LEGACY_SUPPORT=0
+	cp -p zstd/lib/libzstd.a $(libdir)/.
+	cp -p zstd/lib/zstd.h zstd/lib/zstd_errors.h $(includedir)/.
+
 #-------------------------- xpa
 
 # no config.cache
@@ -407,14 +434,14 @@ tkhtml1/Makefile :
 tkimg	: tkimg/Makefile
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C tkimg -j $(JOBS) all
-	$(MAKE) -C tkimg/base -j $(JOBS) install
-	$(MAKE) -C tkimg/tiff -j $(JOBS) install
-	$(MAKE) -C tkimg/libtiff -j $(JOBS) install
-	$(MAKE) -C tkimg/jpeg -j $(JOBS) install
-	$(MAKE) -C tkimg/libjpeg -j $(JOBS) install
-	$(MAKE) -C tkimg/window -j $(JOBS) install
-	$(MAKE) -C tkimg/zlib -j $(JOBS) install
+	$(MAKE) -C tkimg -j $(JOBS) all $(OPTIMIZE)
+	$(MAKE) -C tkimg/base -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/tiff -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/libtiff -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/jpeg -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/libjpeg -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/window -j $(JOBS) install $(OPTIMIZE)
+	$(MAKE) -C tkimg/zlib -j $(JOBS) install $(OPTIMIZE)
 
 # no config.cache
 tkimg/Makefile :
@@ -528,6 +555,8 @@ fitsy/Makefile :
 	cd fitsy; \
 	./configure \
 	$(WITHTK) \
+  	--with-xml2-config=$(XML2CONFIG) \
+	$(PKGCONFIG) \
 	$(PREFIX) \
 	$(STD) \
 	$(CACHE)
@@ -780,7 +809,7 @@ scrub :
 .PHONY	: tclxmlclean tclxmlrpcclean tlsclean
 .PHONY	: tkbltclean tclfitsy tkconclean tkhtml1clean tkimgclean
 .PHONY	: tkmpegclean tkagifclean tkdndclean
-.PHONY	: tktableclean xpaclean zlibclean lz4clean bzip2clean
+.PHONY	: tktableclean xpaclean zlibclean lz4clean bzip2clean zstdclean
 .PHONY	: vectorclean fitsyclean libyamlclean astclean funtoolsclean
 .PHONY	: tksaoclean
 
@@ -928,6 +957,11 @@ bzip2clean :
 	@echo "*** $@ ***"
 	$(MAKE) -C bzip2 clean
 
+zstdclean :
+	@echo ""
+	@echo "*** $@ ***"
+	$(MAKE) -C zstd/lib clean
+
 #-------------------------- distclean
 
 .PHONY	: dirsdistclean ds9distclean localdistclean
@@ -936,6 +970,7 @@ bzip2clean :
 .PHONY	: tkbltdistclean tclfitsydistclean tkcondistclean tkhtml1distclean
 .PHONY	: tkimgdistclean tkmpegdistclean tkagifdistclean tkdnddistclean
 .PHONY	: tktabledistclean xpadistclean zlibdistclean lz4distclean bzip2distclean
+.PHONY	: zstddistclean
 .PHONY	: vectordistclean fitsydistclean libyamldistclean
 .PHONY	: astdistclean funtoolsdistclean
 .PHONY	: tksaodistclean
@@ -1110,3 +1145,10 @@ bzip2distclean :
 	@echo ""
 	@echo "*** $@ ***"
 	$(MAKE) -C bzip2 clean
+
+# zstd/lib has no distclean of its own; `clean' removes everything the
+# zstd rule above builds.
+zstddistclean :
+	@echo ""
+	@echo "*** $@ ***"
+	$(MAKE) -C zstd/lib clean

@@ -431,7 +431,11 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
     }
   }
 
-  // WCS
+  // A FITS image can have no WCS. Keep the metadata written above
+  // and skip the AST remapping when there is no FrameSet to copy.
+  if (!currentContext->fits->ast_)
+    return;
+
   astClearStatus; // just to make sure
   astBegin; // start memory management
 

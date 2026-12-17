@@ -18,8 +18,9 @@
 // Two layers, deliberately separate:
 //
 //   FitsAsdfFile  the container itself. Opens the file, reads the YAML
-//                 tree text, enumerates every core/ndarray node in it,
-//                 and reads/decompresses one binary block on demand.
+//                 tree text, enumerates every core/ndarray node in it
+//                 (decoding the values of inline ones), and
+//                 reads/decompresses one binary block on demand.
 //                 Knows nothing about FITS.
 //
 //   FitsAsdf      a FitsFile over one named ndarray: decodes its block,
@@ -43,7 +44,9 @@
 
 // Why an enumerated ndarray cannot be read as pixels. Recorded per node
 // rather than raised, because the array browser lists nodes it will not
-// load and the load path wants to name the specific reason.
+// load and the load path wants to name the specific reason. STRIDES and
+// OFFSET mean a view the reader cannot follow: one it cannot parse, or
+// one on an inline array; a well formed view on a block is read.
 #define ASDF_OK         0x00
 #define ASDF_BYTEORDER  0x01
 #define ASDF_STRIDES    0x02
@@ -54,14 +57,28 @@
 class FitsAsdfNode {
  public:
   std::string path_;         // root relative, e.g. roman/data
-  int source_;               // binary block index
+  int source_;               // binary block index, -1 for an inline array
   std::string datatype_;     // asdf/numpy name, e.g. float32
   int big_;                  // 1 big endian, 0 little, -1 unknown
   int ndim_;
   long long dim_[ASDF_MAXDIM];  // row major, as written: slowest axis first
   unsigned unsupported_;
+  // A numpy view onto its block: the first element's byte offset and the
+  // signed byte step along each axis. view_ is false for a packed array
+  // starting at byte 0; nstrides_ is -1 when the strides were omitted,
+  // meaning packed row major ones.
+  bool view_;
+  long long offset_;
+  int nstrides_;
+  long long strides_[ASDF_MAXDIM];
   int hasMaskScalar_;
   double maskScalar_;
+  // An inline array's values, packed little endian in the type it loads
+  // as (after any widening), and one byte per element that is nonzero
+  // where the YAML held null. Both empty for a block array; nulls_ is
+  // also empty when no element was null.
+  std::string inline_;
+  std::string nulls_;
 
  public:
   FitsAsdfNode();
@@ -85,6 +102,7 @@ class FitsAsdfYamlNode {
 // Both the frame reader and Tcl's GWCS inliner decode the same YAML fields.
 bool asdfYaml(const char*, size_t, std::vector<FitsAsdfYamlNode>&, std::string&);
 bool asdfArray(const std::vector<FitsAsdfYamlNode>&, int, FitsAsdfNode&, int&);
+bool asdfInline(const std::vector<FitsAsdfYamlNode>&, int, FitsAsdfNode&);
 
 class FitsAsdfFile {
  protected:
@@ -102,6 +120,7 @@ class FitsAsdfFile {
   int readTree();
   int readBlockOffsets();
   bool enumNdarrays();
+  char* view(const FitsAsdfNode*, const char*, size_t, size_t*);
   void setError(const char*, ...);
 
  public:
@@ -123,6 +142,9 @@ class FitsAsdfFile {
   // Decompressed bytes of one block. The caller owns the result and
   // releases it with delete[]. NULL on failure, with error() set.
   char* block(int, size_t*);
+  // An ndarray's bytes, packed row major, from its block (following any
+  // offset and strides) or its inline data; same contract as block().
+  char* data(const FitsAsdfNode*, size_t*);
 };
 
 class FitsAsdf : public FitsFile {

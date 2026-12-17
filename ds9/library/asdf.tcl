@@ -28,8 +28,9 @@ package provide DS9 1.0
 #   tclfitsy. Same C++ reader, so there is one implementation of the
 #   format rather than one for pixels and another for everything else.
 
-# Every block backed core/ndarray in `fn', as a list of
+# Every core/ndarray in `fn', block backed or inline, as a list of
 #   {path source datatype byteorder shapelist unsupported maskscalar bitpix}
+# (`source' is -1 for an inline array)
 # `path' is root relative (roman/data,
 # roman/meta/wcs/steps/0/transform/forward/1/coefficients); `unsupported'
 # names the reasons the array cannot be read as pixels, empty when there
@@ -1257,6 +1258,35 @@ proc AsdfArrayTreeOK {tv} {
     if {$sel ne {} && [lsearch [$tv item $sel -tags] array] >= 0} {
 	set ed(ok) 1
     }
+}
+
+# The command line names a file with a person there to ask, so a file
+# with no default array but several loadable ones opens the same picker
+# File -> Open As -> ASDF uses, rather than failing with "no default
+# array". XPA, SAMP and backups do not come through here: a script must
+# never block on a modal dialog, so they still get that error. Returns the
+# name to load - with a ":path" suffix when one was picked - or {} when
+# the picker was cancelled. Anything else (a path already given, an
+# unreadable file, one obvious array) passes through unchanged for
+# LoadAsdfFile to handle and report as usual.
+proc AsdfCommandLineName {fn} {
+    lassign [AsdfSplitPath $fn] base path
+    if {$path ne {} || [catch {AsdfArrays $base} entries]} {
+	return $fn
+    }
+    if {[AsdfDefaultPath $entries] ne {}} {
+	return $fn
+    }
+    set rows [AsdfLoadableArrays $entries]
+    if {[llength $rows] < 2} {
+	return $fn
+    }
+
+    set pp [AsdfArrayTreeDialog $entries $rows [msgcat::mc {Select Array}]]
+    if {$pp eq {}} {
+	return {}
+    }
+    return "$base:$pp"
 }
 
 # Splits pds9's "<filename>:<path inside the file>" convention into the

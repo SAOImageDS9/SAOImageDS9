@@ -23,6 +23,10 @@ Detail lives in the phase sections below; this is the map.
 - **L3 coadds work**, via a `fitswcs_imaging` → FITS-card translation in `asdf.tcl`
   (`f59e6a180`) plus `FitsImage::wcsCards_` in tksao so the cards survive `resetWCS()`.
 - **The container reader is C++**, in `fitsy/asdf.{h,C}` — see "The C++ port" below.
+- **Inline and view ndarrays load (2026-12-16).** Arrays written inline in the YAML are
+  enumerated and loaded like block arrays (nulls become a mask), and `offset`/`strides`
+  views are gathered from their block. Both are covered by
+  `utils/asdf_gwcs_probe/check_native.py`.
 - **All three platforms are validated**, not just built: the fixture suite passes on
   macOS, Linux and Windows/mingw. Windows needed four build fixes (`7d722dbef`); see
   Phase 0, and one more for the C++ port (`601ff9737`) — see below.
@@ -1908,6 +1912,11 @@ eventual Phase 2 C++ container reader — see `utils/asdf_gwcs_probe/README.md`.
     clawed the same number of characters back from a harmless URL value so the tree length
     stayed byte-identical and the trailing block index remained valid. Result: `ASDF:
     unsupported ndarray view roman/data (offset)`, while the unmodified file still loads.
+    **Superseded 2026-12-16:** views are now read. `FitsAsdfFile::view` gathers the
+    elements out of the block after bounds-checking every address the view can reach
+    (negative and zero strides included), so the `Tests/asdf/arrays/` view fixtures load
+    and their baselines were regenerated and checked against numpy slicing. A view is
+    still refused as a GWCS coefficient array, whose Tcl inliner copies raw block bytes.
   - A file with no trailing `#ASDF BLOCK INDEX` (optional in asdf-standard) reported
     "block index out of range", which describes a different problem. Now says the file has
     no block index — this reader does not walk blocks from the first magic instead.

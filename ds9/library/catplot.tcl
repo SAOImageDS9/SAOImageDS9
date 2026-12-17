@@ -12,12 +12,6 @@ package provide DS9 1.0
 
 proc CATPlot {varname} {
     if {[CATPlotDialogInit $varname]} {
-	CATPlotGenerate $varname
-    }
-}
-
-proc CATPlotNew {varname} {
-    if {[CATPlotDialogInit $varname]} {
 	CATPlotCreate $varname
     }
 }
@@ -379,12 +373,6 @@ proc CATPlotDialogColsMenu {varname f ww} {
 }
 
 proc CATHistogram {varname} {
-    if {[CATHistogramDialogInit $varname]} {
-	CATHistogramGenerate $varname
-    }
-}
-
-proc CATHistogramNew {varname} {
     if {[CATHistogramDialogInit $varname]} {
 	CATHistogramCreate $varname
     }

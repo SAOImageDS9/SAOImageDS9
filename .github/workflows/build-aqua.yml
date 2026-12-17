@@ -30,8 +30,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - name: macOS Latest ARM
-            os: macos-latest
+          - name: macOS 15 ARM
+            os: macos-15
             arch: arm64
           - name: macOS 15 Intel
             os: macos-15-intel
@@ -94,7 +94,7 @@ jobs:
 
     name: macOS Universal
     needs: check-builds
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
     - name: Checkout Code

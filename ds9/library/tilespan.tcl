@@ -350,6 +350,12 @@ proc TileSpanCanvasRect {ss {ncol {}} {nrow {}}} {
 #    apply     -  validate the copy, copy it into tile and relayout
 #  Surface items for a frame carry the frame name (FrameN) as a tag, plus
 #  "block" for the body or "handle" for the resize corner.
+#  A drag can grow the grid (flowing frames pushed out of the way need
+#  room), but only from its size at the press, itile(edit,$ed,size), so
+#  dragging back gives the room back. Growing or shrinking the grid
+#  re-divides the same area, which moves the cell under a still pointer;
+#  itile(edit,$ed,hold) is that cell, ignored until the pointer leaves it,
+#  else each motion event would feed the next and add many rows at once.
 
 proc TileSpanEditRegister {ed var cell layout draw apply} {
     global itile
@@ -361,6 +367,8 @@ proc TileSpanEditRegister {ed var cell layout draw apply} {
     set itile(edit,$ed,apply) $apply
     set itile(edit,$ed,drag) {}
     set itile(edit,$ed,moved) 0
+    set itile(edit,$ed,size) {}
+    set itile(edit,$ed,hold) {}
 }
 
 # the frame a surface item belongs to
@@ -386,6 +394,7 @@ proc TileSpanEditBlock {ed ff} {
 #  the current item of surface w, unless given as ff
 proc TileSpanEditPress {ed w x y op {ff {}}} {
     global itile
+    upvar #0 $itile(edit,$ed,var) var
 
     if {$ff == {}} {
 	set ff [TileSpanEditFrame $w]
@@ -397,6 +406,8 @@ proc TileSpanEditPress {ed w x y op {ff {}}} {
     lassign [$itile(edit,$ed,cell) $x $y] pc pr
     set itile(edit,$ed,drag) [list $ff $op [expr $pc-$col] [expr $pr-$row]]
     set itile(edit,$ed,moved) 0
+    set itile(edit,$ed,size) [list $var(span,col) $var(span,row)]
+    set itile(edit,$ed,hold) {}
 }
 
 # snap to the cell under the pointer, pinning the frame there. Only
@@ -414,6 +425,13 @@ proc TileSpanEditMotion {ed x y} {
     lassign $old col row colspan rowspan
     lassign [$itile(edit,$ed,cell) $x $y] pc pr
 
+    if {$itile(edit,$ed,hold) != {}} {
+	if {[list $pc $pr] == $itile(edit,$ed,hold)} {
+	    return
+	}
+	set itile(edit,$ed,hold) {}
+    }
+
     switch -- $op {
 	move {
 	    set col [expr max(1,min($pc-$dc,$var(span,col)-$colspan+1))]
@@ -430,14 +448,25 @@ proc TileSpanEditMotion {ed x y} {
 	return
     }
 
+    # the grid at the press, or more if the block reaches past it
+    lassign $itile(edit,$ed,size) ncol nrow
+    set ncol [expr max($ncol,$col+$colspan-1)]
+    set nrow [expr max($nrow,$row+$rowspan-1)]
+
     TileSpanPins $itile(edit,$ed,var) pins $ff
     set pins($ff) $ss
-    if {[TileSpanCheck pins $var(span,col) $var(span,row)] != {}} {
+    if {[TileSpanCheck pins $ncol $nrow] != {}} {
 	return
     }
 
+    set size [list $var(span,col) $var(span,row)]
     set var(span,$ff) $ss
+    set var(span,col) $ncol
+    set var(span,row) $nrow
     $itile(edit,$ed,layout)
+    if {[list $var(span,col) $var(span,row)] != $size} {
+	set itile(edit,$ed,hold) [$itile(edit,$ed,cell) $x $y]
+    }
     set itile(edit,$ed,moved) 1
     $itile(edit,$ed,draw)
 }

@@ -2016,7 +2016,9 @@ void Base::getDataValuesCmd(int which, const Vector& vv,
       base->listFromRef(str,rr,sys,sky,Coord::DEGREES);
 
       int found = 0;
-      FitsImage* ptr = currentContext->fits;
+      // walk the mosaic tiles of the displayed slice (cfits), not of
+      // slice 1 (fits), so cube data follow the current plane
+      FitsImage* ptr = currentContext->cfits;
       while (ptr) {
 	Vector ss = rr * ptr->refToData;
 	FitsBound* params =

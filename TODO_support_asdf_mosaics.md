@@ -22,7 +22,7 @@ contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
 committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
 is committed (`881abe37e`). **`Tests/mosaicwcs.sh` written: 23/23 pass (§4.2), uncommitted in the Tests repo.**
-The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). Next: check the panner, T-A.
+The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). The panner is checked and needs no change (§2.8). Next: T-A.
 
 ---
 
@@ -540,6 +540,24 @@ distorted; the tile-1-pixel alternative was worse in every check, up to
 negative controls recorded in §4.2 can no longer be rerun without a code
 edit (return 0 from `mosaicWarpTol()` for warp off).
 
+### 2.8 Panner in TAN mode (checked 2026-12-18, no change needed)
+
+The panner image comes from the same `Frame::fillImage` (`Coord::PANNER`,
+per-tile `pannerToData` plus the tile's warp, via `tilelocate.h`), and the
+view box and compass are plain affine maps in ref coords, so they follow the
+TAN grid with no special code. Checked on the 6-tile Roman L2 f213 mosaic and
+the synthetic `Tests/mosaicwcs` tiles, capturing the panner with
+`image create photo -format window -data $ds9(panner,canvas)`:
+- Image: identical layout to the main frame rendered at the panner's zoom
+  (~0.018) and centre. (A side-by-side with `zoom to fit` looks different
+  only because the square panner and the wide frame crop differently —
+  don't be misled by that comparison.) ch4+mips24 (no TAN) matches too.
+- View box: after `pan to` wfi09's centre at zoom 1, the box sits on wfi09.
+- Compass: display-up is PA 30.7° and display-left PA 119.4° from sky
+  samples 100 px apart, both at tile 1 and at a tile ~7000 px away; the
+  panner draws N 31° right of up and E 30° above left. Matches.
+Not automated in `Tests/`: it needs a screen capture of the panner.
+
 ### 2.4 Side bug found while reading
 
 - **FIXED 2026-12-18 (uncommitted, unbuilt).** `calcAlignWCS`, `base.C:813`:
@@ -814,5 +832,5 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2); not yet committed in `Tests/`.
 6e. ~~ASDF reader: GWCS transform arrays stored in blocks are misread.~~ Fixed (§4.2).
 6d. ~~Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance.~~ Done (§2.7).
-6f. Panner in TAN mode — not checked.
+6f. ~~Panner in TAN mode.~~ Checked, correct, no change (§2.8).
 7. T-A: move ASDF WCS extraction into C++.

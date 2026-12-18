@@ -21,7 +21,7 @@ coverage of the fill loops, region statistics, `data`, crop, centroid and
 contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
 committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
-is committed (`881abe37e`). **In progress: a `Tests/` mosaic suite (§4.1).**
+is committed (`881abe37e`). **`Tests/mosaicwcs.sh` written: 23/23 pass (§4.2), uncommitted in the Tests repo.**
 Then retire the `DS9_MOSAIC_*` env knobs, check the panner, T-A.
 
 ---
@@ -739,6 +739,39 @@ Sections, each reusing a scratch harness from this session
   `data wcs` w/h are degrees; `mask load` not `mask open`; canvas coords of a
   hidden frame need `tile yes`; guard against a second `DS9Test` instance.
 
+### 4.2 `Tests/mosaicwcs.sh` as written (2026-12-18)
+
+Fixtures in `Tests/mosaicwcs/` (generator, `expected.txt`, `README.md`): three
+400² ASDF tiles from one GWCS with a cubic polynomial distortion (best single
+affine off by up to 5.7 px), pixel value = `(tile-1)·N² + (y-1)·N + x` (kept
+under 10⁶: DS9 prints values with `%g`, precision prefs don't apply).
+
+Sections and checks (23, all pass; ~2 min):
+- `synth`: 3 trees; `has wcs mosaic`; **placement** — `data wcs` at 124 sky
+  points reads exactly the expected pixel; **TAN geometry** — canvas offsets
+  at zoom 1 match a pure TAN grid about tile 1's centre within 0.15 px (42
+  probes); 4 `pan to … image` round trips (on and off tile 1); per-tile
+  `header save`; `$asdf(file,…,3)`; plain load clears trees.
+- `backup`: backup/restore keeps 3 aligned tiles, every 4th probe exact.
+- `fits`: ch4+mips24 aligned; ch4 centre value matches single load.
+- `xisf`: XISF mosaic sky = FITS-twin mosaic sky at 3 points; per-tile file.
+- `avm`: png+jpeg aligned; tile 1 sky = single load, also after `block 2`/`1`;
+  `avmpos.png` tile stays pending.
+
+Negative controls (checked by hand): `DS9_MOSAIC_WARP=0` fails placement
+(tile 2 4/38, tile 3 1/37) and geometry; `DS9_MOSAIC_TAN=0` fails only
+geometry (max 40 px). Wired into `Tests/all.sh` after `backup.sh`.
+
+**Found:** GWCS transform parameters stored as ndarray *blocks*
+(`source: n`, asdf's default for the polynomial coefficient matrices) are
+misread by DS9's ASDF/GWCS reader **with no warning** — a single tile came
+out several px off its own GWCS. Inline arrays (Roman's layout) are fine. The
+generator forces inline; fixing the reader is a separate item.
+
+Not covered yet: RGB channel alignment and SIP mask placement (render-only;
+were checked by eye on Roman L2), the panner, Roman data (too big for
+`Tests/`; scratch harnesses only), frame lock.
+
 ## 5. Suggested order
 
 1. ~~D-0 measurement script (FITS SIP + Roman), plus the `base.C:813` fix.~~
@@ -751,6 +784,7 @@ Sections, each reusing a scratch harness from this session
 5. ~~D-1 footprint fit.~~ Dropped (D-0).
 6. ~~D-2 piecewise affine + D-2a TAN reference grid.~~ Done (§2.5, §2.6).
 6b. ~~Per-tile header/backup bookkeeping.~~ Done (§3.6).
-6c. `Tests/mosaicwcs.sh` (§4.1) — in progress.
+6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2); not yet committed in `Tests/`.
+6e. ASDF reader: GWCS transform arrays stored in blocks are misread (§4.2).
 6d. Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance; panner.
 7. T-A: move ASDF WCS extraction into C++.

@@ -202,6 +202,9 @@ class Context {
   Coord::Orientation IRAFOrientation(Coord::Orientation oo) 
     {return parent_->IRAFOrientation(oo);}
   int isMosaic() {return mosaicCount_>1 ? 1 : 0;}
+  int isWCSMosaic() {return mosaicType == Base::WCSMOSAIC;}
+  int mosaicPending();
+  int realignMosaic() {return processMosaicKeywords(fits);}
   int isCube() {return nhdu()>1 ? 1 : 0;}
 
   int load(Base::MemType, const char*, FitsImage*);

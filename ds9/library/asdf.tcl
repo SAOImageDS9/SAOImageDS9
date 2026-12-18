@@ -1026,7 +1026,7 @@ proc AsdfAttachWcsCards {cards} {
     close $ch
 
     try {
-	$current(frame) wcs replace 1 $tmpfn
+	$current(frame) wcs replace [LoadedTileWhich $current(frame)] $tmpfn
     } finally {
 	file delete -force $tmpfn
     }
@@ -1067,7 +1067,7 @@ proc AsdfAttachWcs {yamltext} {
     close $ch
 
     try {
-	$current(frame) wcs replace 1 $tmpfn
+	$current(frame) wcs replace [LoadedTileWhich $current(frame)] $tmpfn
     } finally {
 	file delete -force $tmpfn
     }
@@ -1382,9 +1382,9 @@ proc AsdfFitsCard {keyword value} {
 # so ASDF dispatches like any other format rather than needing its own
 # path through the dialog code.
 #
-# `mode` has no ASDF meaning and is accepted only to keep that signature:
-# for FITS it selects load variants (slice, mosaic flavors) that are all
-# FITS-container concepts.
+# `mode` is {} or {mosaic <sys>}, a tile of a WCS mosaic
+# (LoadMosaicWCSFile); FITS's other modes (slice, iraf mosaics) are
+# FITS-container concepts with no ASDF meaning, and are ignored.
 #
 # `fn` may carry pds9's "<file>:<path>" suffix to name an array other than
 # the default `roman/data` - see AsdfSplitPath.
@@ -1393,7 +1393,7 @@ proc LoadAsdfFile {fn layer mode} {
 
     # An empty path means the caller named no array, which is NOT the same
     # as asking for one called `data' - see AsdfDefaultPath.
-    return [AsdfLoadArray $base $path $layer]
+    return [AsdfLoadArray $base $path $layer [LoadMosaicMode $mode]]
 }
 
 # --------------------------------------------------------------------
@@ -1439,7 +1439,7 @@ proc AsdfCmdLoad {param layer} {
 # path the enumerator reports) or a bare name, resolved by
 # AsdfResolvePath - default "data", i.e. Roman's fixed science array.
 # Returns 1 on success, 0 on failure (matching ProcessLoad).
-proc AsdfLoadArray {fn {key {}} {layer {}}} {
+proc AsdfLoadArray {fn {key {}} {layer {}} {mode {}}} {
     global current
     global loadParam
 
@@ -1545,7 +1545,7 @@ proc AsdfLoadArray {fn {key {}} {layer {}}} {
     # has no FITS-card representation - and the YAML tree. Absolute,
     # because a backup may be written from any working directory.
     set loadParam(file,type) asdf
-    set loadParam(file,mode) {}
+    set loadParam(file,mode) $mode
     set loadParam(load,type) asdf
     set loadParam(file,name) $dispname
     set loadParam(load,layer) $layer
@@ -1622,7 +1622,7 @@ proc AsdfLoadArray {fn {key {}} {layer {}}} {
 		Warning "[msgcat::mc {ASDF: unable to attach WCS, loading without it}] $msg"
 	    } elseif {$cards eq {} && [catch {AsdfAttachWcs $yamltext} msg]} {
 		Warning "[msgcat::mc {ASDF: unable to attach WCS, loading without it}] $msg"
-	    } elseif {![$current(frame) has wcs wcs]} {
+	    } elseif {$mode eq {} && ![$current(frame) has wcs wcs]} {
 		# `wcs replace` does not report failure: when AstYamlChan
 		# cannot build a FrameSet - an unknown tag, a schema
 		# version past yamlchan.c's MAKE_TEST ceilings, a GWCS
@@ -1639,6 +1639,14 @@ proc AsdfLoadArray {fn {key {}} {layer {}}} {
 		Warning "[msgcat::mc {ASDF: AST could not read this WCS, loading without it}] $path"
 	    }
 	}
+    }
+
+    # In a WCS mosaic the probe above would read tile 1, not this tile, so
+    # it is skipped there: ask instead whether every tile has been aligned.
+    # This tile is left pending, unaligned, when it got no WCS for any of
+    # the reasons above.
+    if {$rr && $isimage} {
+	MosaicWCSCheckPending $current(frame) $mode
     }
 
     return $rr

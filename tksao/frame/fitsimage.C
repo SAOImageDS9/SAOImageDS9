@@ -1765,9 +1765,18 @@ FitsHead* FitsImage::parseWCS(istream& str)
       }
 
       if (strlen(buf) <= 80) {
-	// eat the \n
+	// eat the \n - or, for a full card, its 80th column, since get()
+	// above stops at 79
 	char b;
 	str.get(b);
+	// A newline-terminated card that fills all 80 columns (a long
+	// comment) still has its \n waiting: eat that too, or the next
+	// get() reads an empty line and everything after this card is
+	// silently dropped. Only when the buffer filled, so a short line
+	// followed by a blank one still ends the header, and an
+	// unterminated FITS header (no \n anywhere) reads as before.
+	if (strlen(buf) == 79 && b != '\n' && str.peek() == '\n')
+	  str.get(b);
       }
     }
     else
@@ -2220,8 +2229,11 @@ void FitsImage::replaceWCS(istream& str)
   // Note the order: "#ASDF-FITS-WCS" also starts with "#ASDF", so the
   // longer sentinel has to be tested first. This one means "FITS WCS cards
   // synthesized from the file's own WCS" rather than a user override - see
-  // replaceWCSCards.
-  if (firstLine.compare(0,14,"#ASDF-FITS-WCS") == 0) {
+  // replaceWCSCards. "#FILE-FITS-WCS" means the same thing for any other
+  // format whose WCS ds9/library builds from the file - AVM tags in a
+  // photo or TIFF - and is the same length, so the step-over below fits it.
+  if (firstLine.compare(0,14,"#ASDF-FITS-WCS") == 0 ||
+      firstLine.compare(0,14,"#FILE-FITS-WCS") == 0) {
     // Step over the sentinel itself. It is a marker for this function, not
     // a card: parseWCS would take "#ASDF-FITS-WCS" as a keyword, find
     // neither '=' nor a quoted value, and append a junk real under it -

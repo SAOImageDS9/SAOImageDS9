@@ -115,13 +115,13 @@ proc LoadXisfFile {fn layer mode} {
     # only if what precedes the last colon is a file, so a Windows drive
     # letter is never taken for a selector
     lassign [AsdfSplitPath $fn] base key
-    return [XisfLoadImage $base $key $layer]
+    return [XisfLoadImage $base $key $layer $mode]
 }
 
 # Loads one image of an XISF file into the current frame through the
 # frame's `load xisf' command. `key' is an image id or index; empty is
 # the first image. Returns 1 on success, 0 on failure, like ProcessLoad.
-proc XisfLoadImage {fn {key {}} {layer {}}} {
+proc XisfLoadImage {fn {key {}} {layer {}} {mode {}}} {
     global current
     global loadParam
 
@@ -140,8 +140,9 @@ proc XisfLoadImage {fn {key {}} {layer {}}} {
     # Provenance for Backup rides along in loadParam, which ProcessLoad
     # saves per frame (see BackupFrameLoad). Absolute, because a backup
     # may be written from any working directory.
+    # mode is {} or a WCS mosaic's {mosaic <sys>} (LoadMosaicWCSFile)
     set loadParam(file,type) xisf
-    set loadParam(file,mode) {}
+    set loadParam(file,mode) [LoadMosaicMode $mode]
     set loadParam(load,type) xisf
     set loadParam(file,name) $dispname
     set loadParam(load,layer) $layer
@@ -152,7 +153,8 @@ proc XisfLoadImage {fn {key {}} {layer {}}} {
     # at once (FrameRGB::loadXisfCmd); record that as the `rgb cube' load
     # it is, so ProcessLoad saves it against the frame rather than the
     # current channel. The rule is the C++ one, asked rather than copied.
-    if {$layer eq {} && [$current(frame) get type] eq {rgb} &&
+    if {$layer eq {} && $loadParam(file,mode) eq {} &&
+	[$current(frame) get type] eq {rgb} &&
 	![catch {fitsy xisf isrgb $fn $key} isrgb] && $isrgb} {
 	set loadParam(file,mode) {rgb cube}
     }

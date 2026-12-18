@@ -1586,6 +1586,7 @@ hasWCS	: coordSystem {fr->hasWCSCmd((Coord::CoordSystem)$1);}
 	| EQUATORIAL_ coordSystem {fr->hasWCSEquCmd((Coord::CoordSystem)$2);}
         | LINEAR_ coordSystem {fr->hasWCSLinearCmd((Coord::CoordSystem)$2);}
 	| ALT_ {fr->hasWCSAltCmd();}
+	| MOSAIC_ {fr->hasWCSMosaicCmd();}
 	| THREED_ coordSystem {fr->hasWCS3DCmd((Coord::CoordSystem)$2);}
 	;
 
@@ -1948,6 +1949,11 @@ loadNRRD : STRING ALLOC_ STRING layerType
    alone does not say what is displayed. */
 loadAsdf : STRING STRING STRING layerType
 	{fr->loadAsdfCmd($2, $3, $1, (Base::LayerType)$4);}
+	/* mosaic <sys> <name> <filename> <array path>: one tile of a WCS
+	   mosaic. The WCS is attached afterwards by `wcs replace <tile>'. */
+	| MOSAIC_ wcsSystem STRING STRING STRING layerType
+	{fr->loadMosaicAsdfCmd(Base::WCSMOSAIC, (Coord::CoordSystem)$2,
+	    $4, $5, $3, (Base::LayerType)$6);}
 	;
 
 /* <name> <filename> <image>. <image> is an XISF image's id or decimal
@@ -1955,10 +1961,18 @@ loadAsdf : STRING STRING STRING layerType
    one was given, since an XISF unit may hold several images. */
 loadXisf : STRING STRING STRING layerType
 	{fr->loadXisfCmd($2, $3, $1, (Base::LayerType)$4);}
+	/* mosaic <sys> <name> <filename> <image>: one tile of a WCS mosaic */
+	| MOSAIC_ wcsSystem STRING STRING STRING layerType
+	{fr->loadMosaicXisfCmd(Base::WCSMOSAIC, (Coord::CoordSystem)$2,
+	    $4, $5, $3, (Base::LayerType)$6);}
 	;
 
 loadPhoto: /* empty */ STRING STRING {fr->loadPhotoCmd($1,$2);}
 	| SLICE_ STRING STRING {fr->loadSlicePhotoCmd($2,$3);}
+	/* ds9 sends loadParam(file,mode) here, so `mosaic wcs' arrives as is */
+	| MOSAIC_ wcsSystem STRING STRING
+	{fr->loadMosaicPhotoCmd(Base::WCSMOSAIC, (Coord::CoordSystem)$2,
+	    $3, $4);}
 	;
 
 /* name ALLOC_ path, as loadNRRD: the image is decoded into memory, and
@@ -1969,6 +1983,9 @@ loadTiff : STRING layerType {fr->loadTiffCmd($1, $1, (Base::LayerType)$2);}
 	{fr->loadTiffCmd($3, $1, (Base::LayerType)$4);}
 	| SLICE_ STRING ALLOC_ STRING layerType
 	{fr->loadSliceTiffCmd($4, $2);}
+	| MOSAIC_ wcsSystem STRING ALLOC_ STRING layerType
+	{fr->loadMosaicTiffCmd(Base::WCSMOSAIC, (Coord::CoordSystem)$2,
+	    $5, $3, (Base::LayerType)$6);}
 	;
 
 loadIncr: DATA_ INT INT INT INT INT {fr->loadIncrDataCmd($2,$3,$4,$5,$6);}

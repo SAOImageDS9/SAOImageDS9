@@ -582,6 +582,8 @@ public:
   void regionStatsRegionDeleted(int);
   void regionStatsRegionsReset();
   void regionStatsImageInvalidated();
+  void wcsApply(int, const std::string&, int);
+  void wcsChanged();
   void regionStatsInteractiveBegin();
   void regionStatsInteractiveEnd();
   void regionStatsCallbackCmd(const char*);
@@ -797,6 +799,7 @@ public:
   void hasPhysicalCmd();
   void hasImageCmd();
   void hasWCSAltCmd();
+  void hasWCSMosaicCmd();
   void hasWCSCmd(Coord::CoordSystem);
   void hasWCSCelCmd(Coord::CoordSystem);
   void hasWCSEquCmd(Coord::CoordSystem);
@@ -913,6 +916,12 @@ public:
   // *** TIFF ***
   virtual void loadTiffCmd(const char*, const char*, LayerType);
   virtual void loadSliceTiffCmd(const char*, const char*);
+
+  // *** Mosaic of non-FITS tiles: ASDF, XISF, photo, TIFF ***
+  virtual void loadMosaicAsdfCmd(MosaicType, Coord::CoordSystem, const char*, const char*, const char*, LayerType);
+  virtual void loadMosaicXisfCmd(MosaicType, Coord::CoordSystem, const char*, const char*, const char*, LayerType);
+  virtual void loadMosaicPhotoCmd(MosaicType, Coord::CoordSystem, const char*, const char*);
+  virtual void loadMosaicTiffCmd(MosaicType, Coord::CoordSystem, const char*, const char*, LayerType);
 
   void loadExtCubeAllocCmd(const char*, const char*);
   void loadExtCubeAllocGZCmd(const char*, const char*);

@@ -1303,7 +1303,7 @@ int Context::load(Base::MemType which, const char* fn,
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       ptr->setNextSlice(next);
       ptr = next;
     }
@@ -1379,7 +1379,7 @@ int Context::loadExtCube(Base::MemType which, const char* fn, FitsImage* img)
     }
 
     // first check if fits_ is a known extension, aka we loaded something
-    if (next->isImage() || next->isTable()) {
+    if (next && (next->isImage() || next->isTable())) {
       // now check to see if it resolved into an image, no event tables
       // since any table can be a valid event table
       if (next->isValid() && !next->isHist()) {
@@ -1511,12 +1511,18 @@ int Context::loadMosaic(Base::MemType which, const char* fn,
     case Base::PHOTO:
       next = new FitsImagePhotoCubeNext(this, parent_->interp, fn, sptr->baseFile(), ii+1);
       break;
+    case Base::ASDF:
+      next = new FitsImageAsdfNext(this, parent_->interp, fn, sptr->fitsFile(), ii+1);
+      break;
+    case Base::XISF:
+      next = new FitsImageXisfNext(this, parent_->interp, fn, sptr->fitsFile(), ii+1);
+      break;
     default:
       // na
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       sptr->setNextSlice(next);
       sptr = next;
     }
@@ -1616,7 +1622,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       sptr->setNextSlice(next);
       sptr = next;
     }
@@ -1674,7 +1680,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
     }
 
     // first check if fits_ is a known extension, aka we loaded something
-    if (!next->isImage() && !next->isTable()) {
+    if (!next || (!next->isImage() && !next->isTable())) {
       // ok, we're done
       delete next;
       break;
@@ -1741,7 +1747,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
 	  break;
 	}
 
-	if (snext->isValid()) {
+	if (snext && snext->isValid()) {
 	  next->setNextSlice(snext);
 	  next = snext;
 	}
@@ -1827,7 +1833,7 @@ int Context::loadMosaicWFPC2(Base::MemType which, const char* fn,
 	break;
       }
 
-      if (next->isValid()) {
+      if (next && next->isValid()) {
 	ptr->setNextMosaic(next);
 	ptr = next;
 	mosaicCount_++;
@@ -2096,8 +2102,18 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	break;
       case Base::WCSMOSAIC:
 	{
-	  if (!sptr->hasWCS(mosaicSystem))
-	    return 0;
+	  // A tile with no WCS yet is left pending - placed unaligned, at
+	  // the reference tile's origin - rather than failing the load.
+	  // ASDF and AVM attach their WCS from Tcl only after the C++ load
+	  // has returned, and a failure here would unload every tile, not
+	  // just this one. The `wcs replace/append/reset' commands re-run
+	  // this walk, which aligns the tile once its WCS is there. The
+	  // reference tile (fits) is checked too: until it has a WCS,
+	  // nothing can be aligned to it. See mosaicPending().
+	  if (!fits->hasWCS(mosaicSystem) || !sptr->hasWCS(mosaicSystem)) {
+	    sptr->setwcsToRef(Matrix());
+	    break;
+	  }
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);
@@ -2114,6 +2130,23 @@ int Context::processMosaicKeywords(FitsImage* ptr)
   }
 
   return 1;
+}
+
+// Number of tiles of a WCS mosaic that processMosaicKeywords() left
+// pending (unaligned) because the tile, or the reference tile, has no WCS
+// in mosaicSystem. 0 for any other kind of frame.
+int Context::mosaicPending()
+{
+  if (mosaicType != Base::WCSMOSAIC || !fits)
+    return 0;
+
+  int cnt =0;
+  int refok = fits->hasWCS(mosaicSystem);
+  for (FitsImage* ptr=fits; ptr; ptr=ptr->nextMosaic())
+    if (!refok || !ptr->hasWCS(mosaicSystem))
+      cnt++;
+
+  return cnt;
 }
 
 void* reorder132(void* tt)

@@ -501,6 +501,62 @@ void Frame::loadXisfCmd(const char* fn, const char* key, const char* name,
   }
 }
 
+// *** Mosaic of non-FITS tiles ***
+
+void Frame::loadMosaicAsdfCmd(MosaicType type, Coord::CoordSystem sys,
+			      const char* fn, const char* path,
+			      const char* name, LayerType ll)
+{
+  switch (ll) {
+  case IMG:
+    Base::loadMosaicAsdfCmd(type, sys, fn, path, name, ll);
+    break;
+  case MASK:
+    Context* cc = loadMask();
+    if (!cc)
+      return;
+    FitsImage* img = new FitsImageAsdf(cc, interp, fn, path, name, 1);
+    loadDone(cc->loadMosaic(ASDF, name, img, type, sys));
+    break;
+  }
+}
+
+void Frame::loadMosaicXisfCmd(MosaicType type, Coord::CoordSystem sys,
+			      const char* fn, const char* key,
+			      const char* name, LayerType ll)
+{
+  switch (ll) {
+  case IMG:
+    Base::loadMosaicXisfCmd(type, sys, fn, key, name, ll);
+    break;
+  case MASK:
+    Context* cc = loadMask();
+    if (!cc)
+      return;
+    FitsImage* img = new FitsImageXisf(cc, interp, fn, key, name, 1);
+    loadDone(cc->loadMosaic(XISF, name, img, type, sys));
+    break;
+  }
+}
+
+void Frame::loadMosaicTiffCmd(MosaicType type, Coord::CoordSystem sys,
+			      const char* path, const char* fn, LayerType ll)
+{
+  switch (ll) {
+  case IMG:
+    Base::loadMosaicTiffCmd(type, sys, path, fn, ll);
+    break;
+  case MASK:
+    Context* cc = loadMask();
+    if (!cc)
+      return;
+    FitsImage* img = new FitsImageTiff(cc, interp, path, fn,
+				       FitsTiff::TIFF_IMAGE, 1);
+    loadDone(cc->loadMosaic(PHOTO, fn, img, type, sys));
+    break;
+  }
+}
+
 // *** Mosaic Image ***
 
 void Frame::loadMosaicImageAllocCmd(MosaicType type, Coord::CoordSystem sys,

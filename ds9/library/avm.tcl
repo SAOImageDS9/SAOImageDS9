@@ -41,7 +41,12 @@ proc AVMLoadPhoto {data} {
 	puts stderr "AVMLoadPhoto\n$hdr"
     }
 
-    set cmd "$current(frame) wcs replace text 1 \{\{$hdr\}\}"
+    # The sentinel marks these cards as the file's own WCS, not a user
+    # override, so FitsImage::resetWCS() re-applies them instead of
+    # dropping them: without it a `block' loses the WCS. They go to the
+    # tile just loaded, which in a WCS mosaic is not tile 1.
+    set which [LoadedTileWhich $current(frame)]
+    set cmd "$current(frame) wcs replace text $which \{\{#FILE-FITS-WCS\n$hdr\}\}"
     if {[catch {
 	switch [$current(frame) get type] {
 	    rgb {

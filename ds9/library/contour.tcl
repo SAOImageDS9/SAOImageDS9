@@ -642,7 +642,7 @@ proc ContourDialog {} {
 
     # see if we already have a ctr window visible
     if {[winfo exists $icontour(top)]} {
-	raise $icontour(top)
+	DialogRaise $icontour(top)
 	return
     }
 

@@ -1275,10 +1275,8 @@ proc HiPSProgress {id} {
 	if {![info exists ds9(top)] || ![winfo exists $ds9(top)]} {
 	    return
 	}
-	toplevel $w
-	wm title $w [msgcat::mc {HiPS}]
+	Toplevel $w {} 6 [msgcat::mc {HiPS}] HiPSCancel
 	wm transient $w $ds9(top)
-	wm protocol $w WM_DELETE_WINDOW HiPSCancel
     }
     set f $w.f$id
     if {![winfo exists $f]} {

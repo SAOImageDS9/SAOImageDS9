@@ -145,7 +145,7 @@ proc CrosshairDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $icrosshair(top)]} {
-	raise $icrosshair(top)
+	DialogRaise $icrosshair(top)
 	return
     }
 

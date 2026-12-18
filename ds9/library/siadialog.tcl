@@ -26,7 +26,7 @@ proc SIADialog {varname title url opts action {standard {ivo://ivoa.net/std/sia}
     set var(mb) ".${varname}mb"
 
     if {[winfo exists $var(top)]} {
-	raise $var(top)
+	DialogRaise $var(top)
 	return
     }
 

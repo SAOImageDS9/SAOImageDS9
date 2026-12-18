@@ -44,7 +44,7 @@ proc 3DDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ithreed(top)]} {
-	raise $ithreed(top)
+	DialogRaise $ithreed(top)
 	return
     }
 

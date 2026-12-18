@@ -167,7 +167,7 @@ proc WCSDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $iwcs(top)]} {
-	raise $iwcs(top)
+	DialogRaise $iwcs(top)
 	return
     }
 

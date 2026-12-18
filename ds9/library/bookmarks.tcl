@@ -272,7 +272,7 @@ proc BookmarksDialog {} {
     global ds9 ibookmarks
 
     if {[winfo exists $ibookmarks(top)]} {
-	raise $ibookmarks(top)
+	DialogRaise $ibookmarks(top)
 	UpdateBookmarksDialog
 	return
     }

@@ -106,7 +106,7 @@ proc EditTextDialog {varname title width height tvarname} {
 	bind $var(top) <<Close>> [list EditTextDestroy $varname]
 	bind $var(top) <<Print>> [list SimpleTextPrint $varname]
     } else {
-	raise $var(top)
+	DialogRaise $var(top)
     }
     
     $var(text) delete 1.0 end

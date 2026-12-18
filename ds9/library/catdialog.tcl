@@ -33,7 +33,7 @@ proc CATDialog {varname format catalog title action} {
     set var(mb) ".${varname}mb"
 
     if {[winfo exists $var(top)]} {
-	raise $var(top)
+	DialogRaise $var(top)
 	return
     }
 

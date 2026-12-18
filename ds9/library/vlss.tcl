@@ -25,7 +25,7 @@ proc VLSSDialog {} {
     global wcs
 
     if {[winfo exists $ivlss(top)]} {
-	raise $ivlss(top)
+	DialogRaise $ivlss(top)
 	return
     }
 

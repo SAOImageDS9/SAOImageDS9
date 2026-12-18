@@ -205,7 +205,7 @@ proc BinDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ibin(top)]} {
-	raise $ibin(top)
+	DialogRaise $ibin(top)
 	return
     }
 

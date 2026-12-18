@@ -37,7 +37,7 @@ proc PrismDialog {varname} {
 
     # see if we already have a window visible
     if {[winfo exists $var(top)]} {
-	raise $var(top)
+	DialogRaise $var(top)
 	return
     }
 

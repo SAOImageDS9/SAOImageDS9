@@ -53,7 +53,7 @@ proc SmoothDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ismooth(top)]} {
-	raise $ismooth(top)
+	DialogRaise $ismooth(top)
 	return
     }
 

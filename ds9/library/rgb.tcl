@@ -67,7 +67,7 @@ proc RGBDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $irgb(top)]} {
-	raise $irgb(top)
+	DialogRaise $irgb(top)
 	return
     }
 

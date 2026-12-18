@@ -88,7 +88,7 @@ proc CropDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $icrop(top)]} {
-	raise $icrop(top)
+	DialogRaise $icrop(top)
 	return
     }
 

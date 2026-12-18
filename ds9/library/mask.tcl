@@ -105,7 +105,7 @@ proc MaskDialog {} {
 
     # see if we already have a ctr window visible
     if {[winfo exists $imask(top)]} {
-	raise $imask(top)
+	DialogRaise $imask(top)
 	return
     }
 

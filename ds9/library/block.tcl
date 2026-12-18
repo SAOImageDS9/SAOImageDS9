@@ -93,7 +93,7 @@ proc BlockDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $iblock(top)]} {
-	raise $iblock(top)
+	DialogRaise $iblock(top)
 	return
     }
 

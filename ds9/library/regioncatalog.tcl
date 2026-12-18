@@ -25,7 +25,7 @@ proc RegionCatalogCreate {{frame {}}} {
 	set old $iregioncatalog(frame,$frame)
 	upvar #0 $old ovar
 	if {[info exists ovar(top)] && [winfo exists $ovar(top)]} {
-	    raise $ovar(top)
+	    DialogRaise $ovar(top)
 	    RegionCatalogRecalculate $old
 	    return $old
 	}

@@ -182,7 +182,7 @@ proc MultiColorDialog {} {
     global ds9
 
     if {[winfo exists $imulticolor(top)]} {
-	raise $imulticolor(top)
+	DialogRaise $imulticolor(top)
 	UpdateMultiColorDialog
 	return
     }

@@ -26,7 +26,7 @@ proc ESODialog {} {
     global wcs
 
     if {[winfo exists $ieso(top)]} {
-	raise $ieso(top)
+	DialogRaise $ieso(top)
 	return
     }
 

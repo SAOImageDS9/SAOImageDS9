@@ -20,7 +20,7 @@ proc CentroidDialog {} {
     # see if we already have a window visible
 
     if {[winfo exists $icentroid(top)]} {
-	raise $icentroid(top)
+	DialogRaise $icentroid(top)
 	return
     }
 

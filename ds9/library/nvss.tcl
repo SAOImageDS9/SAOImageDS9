@@ -25,7 +25,7 @@ proc NVSSDialog {} {
     global wcs
 
     if {[winfo exists $invss(top)]} {
-	raise $invss(top)
+	DialogRaise $invss(top)
 	return
     }
 

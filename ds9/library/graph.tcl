@@ -908,7 +908,7 @@ proc GraphDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $igraph(top)]} {
-	raise $igraph(top)
+	DialogRaise $igraph(top)
 	return
     }
 

@@ -132,7 +132,7 @@ proc HSVDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ihsv(top)]} {
-	raise $ihsv(top)
+	DialogRaise $ihsv(top)
 	return
     }
 

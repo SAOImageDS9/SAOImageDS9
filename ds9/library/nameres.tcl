@@ -42,7 +42,7 @@ proc NRESDialog {} {
     global pds9
 
     if {[winfo exists $inres(top)]} {
-	raise $inres(top)
+	DialogRaise $inres(top)
 	return
     }
 

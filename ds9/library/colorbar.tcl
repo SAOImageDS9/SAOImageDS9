@@ -1727,7 +1727,7 @@ proc ColormapDialog {} {
     # see if we already have a window visible
 
     if {[winfo exists $icolorbar(top)]} {
-	raise $icolorbar(top)
+	DialogRaise $icolorbar(top)
 	return
     }
 

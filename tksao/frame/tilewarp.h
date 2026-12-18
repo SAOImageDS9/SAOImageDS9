@@ -66,9 +66,11 @@ class TileWarp {
   // Build a warp for a tile of DATA size ww x hh. Returns NULL if the
   // footprint affine already places the whole tile within tol ref pixels
   // (no warp needed), or if the map cannot be sampled. maxn caps the
-  // nodes per side.
+  // nodes per side. If aff is given, it gets the footprint affine in
+  // affine()'s order (a..f) whenever the map could be sampled, warp or
+  // not, and aff[6] is set to 1 (0 if it could not).
   static TileWarp* build(ExactMap fwd, void* cd, double ww, double hh,
-			 double tol, int maxn =65);
+			 double tol, double* aff =NULL, int maxn =65);
 
   Vector toRef(const Vector& data) const {
     double x, y;

@@ -304,8 +304,10 @@ int TileWarp::buildInverse(int nn, double tol, ExactMap map, void* cd)
 }
 
 TileWarp* TileWarp::build(ExactMap map, void* cd, double ww, double hh,
-			  double tol, int maxn)
+			  double tol, double* aff, int maxn)
 {
+  if (aff)
+    aff[6] = 0;
   if (ww < 2 || hh < 2 || tol <= 0)
     return NULL;
 
@@ -327,6 +329,10 @@ TileWarp* TileWarp::build(ExactMap map, void* cd, double ww, double hh,
 
   // no warp needed: the footprint affine is already good enough
   rr->fitAffine();
+  if (aff) {
+    rr->affine(aff, aff+1, aff+2, aff+3, aff+4, aff+5);
+    aff[6] = 1;
+  }
   if (rr->margin_ <= tol) {
     delete rr;
     return NULL;

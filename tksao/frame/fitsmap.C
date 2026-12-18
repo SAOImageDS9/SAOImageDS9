@@ -12,6 +12,52 @@
 // AMPLIFIER and DETECTOR are affine in IMAGE, so with a warp they are
 // reached through it.
 
+int FitsImage::mosaicOnTan()
+{
+  FitsImage* ref = context_ ? context_->fits : NULL;
+  return ref && ref->warp_ && ref->nextMosaic_;
+}
+
+int FitsImage::mosaicHolds(const Vector& dd)
+{
+  FitsBound* pp = getDataParams(context_->secMode());
+  return dd[0]>=pp->xmin && dd[0]<pp->xmax &&
+    dd[1]>=pp->ymin && dd[1]<pp->ymax;
+}
+
+FitsImage* FitsImage::mosaicTileAtRef(const Vector& vv, Coord::CoordSystem sys)
+{
+  if (!mosaicOnTan() || mosaicHolds(refToDataV(vv)))
+    return this;
+
+  for (FitsImage* ptr = context_->cfits; ptr; ptr = ptr->nextMosaic())
+    if (ptr != this && ptr->hasWCS(sys) && ptr->mosaicHolds(ptr->refToDataV(vv)))
+      return ptr;
+
+  return this;
+}
+
+// sky -> ref for a WCS system, through the tile that holds the sky point
+// when this one does not (see mosaicOnTan())
+Vector FitsImage::mosaicWcsToRef(const Vector& vv, Coord::CoordSystem sys,
+				 Coord::SkyFrame sky)
+{
+  FitsImage* fits = this;
+  Vector ii = fits->wcs2pix(vv, sys, sky);
+  if (!fits->mosaicOnTan() || fits->mosaicHolds(ii*fits->imageToData))
+    return fits->imageToRefV(ii);
+
+  for (FitsImage* ptr = fits->context_->cfits; ptr; ptr = ptr->nextMosaic()) {
+    if (ptr == fits || !ptr->hasWCS(sys))
+      continue;
+    Vector jj = ptr->wcs2pix(vv, sys, sky);
+    if (ptr->mosaicHolds(jj*ptr->imageToData))
+      return ptr->imageToRefV(jj);
+  }
+
+  return fits->imageToRefV(ii);
+}
+
 Vector FitsImage::mapFromRef(const Vector& vv, Coord::CoordSystem sys,
 			     Coord::SkyFrame sky)
 {
@@ -25,8 +71,10 @@ Vector FitsImage::mapFromRef(const Vector& vv, Coord::CoordSystem sys,
   case Coord::DETECTOR:
     return warp_ ? refToImageV(vv) * imageToDetector : vv * refToDetector;
   default:
-    if (hasWCS(sys))
-      return pix2wcs(refToImageV(vv), sys, sky);
+    if (hasWCS(sys)) {
+      FitsImage* ptr = mosaicTileAtRef(vv, sys);
+      return ptr->pix2wcs(ptr->refToImageV(vv), sys, sky);
+    }
   }
 
   return Vector();
@@ -42,8 +90,10 @@ VectorStr FitsImage::mapFromRef(const Vector& vv, Coord::CoordSystem sys,
   case Coord::DETECTOR:
     return VectorStr(mapFromRef(vv, sys, sky));
   default:
-    if (hasWCS(sys))
-      return pix2wcs(refToImageV(vv), sys, sky, format);
+    if (hasWCS(sys)) {
+      FitsImage* ptr = mosaicTileAtRef(vv, sys);
+      return ptr->pix2wcs(ptr->refToImageV(vv), sys, sky, format);
+    }
   }
   
   return VectorStr();
@@ -103,7 +153,7 @@ Vector FitsImage::mapToRef(const Vector& vv, Coord::CoordSystem sys,
     return warp_ ? imageToRefV(vv * detectorToImage) : vv * detectorToRef;
   default:
     if (hasWCS(sys))
-      return imageToRefV(wcs2pix(vv, sys, sky));
+      return mosaicWcsToRef(vv, sys, sky);
   }
 
   // special case for parsing regions files

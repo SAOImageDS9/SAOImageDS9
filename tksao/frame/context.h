@@ -96,6 +96,8 @@ class Context {
   int nhdu();
   void loadFinishMosaic(FitsImage*);
   int processMosaicKeywords(FitsImage*);
+  int processMosaicKeywordsWalk(FitsImage*, void**);
+  int mosaicUseTan(double tol, void** tan);
   void updateClip(FrScale*);
   void updateClipGlobal(FrScale*);
   void updateClipLocal(FrScale*);

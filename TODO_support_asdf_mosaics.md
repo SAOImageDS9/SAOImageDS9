@@ -18,8 +18,9 @@ XISF, photo/TIFF+AVM, ASDF) is done too, tested on Roman L3 skycells (§3.5).**
 Step 4 is in WIP commit `5150463f3`. **D-2 (§2.5) places Roman L2 tiles within 0.1 px
 of mesh error**, prototype in WIP commit `cb31c7fc6`; the warp cache and
 coverage of the fill loops, region statistics, `data`, crop, centroid and
-contours are uncommitted. Next: D-2a (TAN reference), then per-tile bookkeeping
-(§3.3/§3.4), then a `Tests/` mosaic suite.
+contours are in `614582843`. **D-2a (TAN reference, §2.6) is done and
+measured, uncommitted.** Next: per-tile bookkeeping (§3.3/§3.4), then a
+`Tests/` mosaic suite, then retire the `DS9_MOSAIC_*` env knobs.
 
 ---
 
@@ -399,6 +400,85 @@ looks like a hang. Use about 0.00002.
   right local answer there to well under the margin;
 - the 3-D frame's own render (`Frame3d`, ray casting via `refToData3d`);
 - `frcommand.C` pan-bbox cursor snapping (uses `cfits`, normally tile 1).
+
+### 2.6 D-2a as implemented (2026-12-18, uncommitted)
+
+- `Base::mosaicTanRef` (`base.C`) builds an undistorted TAN grid: tangent at
+  the sky position of tile 1's centre (FITS pixel w/2+.5, h/2+.5), CD = tile
+  1's local Jacobian there (±1 px central differences in gnomonic standard
+  coordinates), RADESYS ICRS. It is a FITS-WCS header read through a
+  `FitsChan`, returned as an opaque inverted `AstFrameSet`. NULL when tile 1
+  has no 2-D celestial WCS or spans more than ~10° (one TAN projection is no
+  good there).
+- `Base::calcAlignWarpTan` places any tile on that grid: the footprint
+  affine always, and a mesh when the affine is off by more than tol.
+  `TileWarp::build` grew an out-parameter for the affine so the no-warp case
+  still gets it.
+- `Context::mosaicUseTan` decides once per walk: **TAN only when tile 1
+  itself is off the TAN grid by more than tol.** Otherwise tile 1's pixels
+  stay the reference, exactly as before, so undistorted mosaics (FITS
+  `ch4`+`mips24`, L3 skycells, XISF, AVM) are unchanged; checked, both log
+  "affine within 0.1 px, no warp" for tile 1 and keep the old path. In TAN
+  mode tile 1 gets a warp and a non-identity `wcsToRef_` like any other tile
+  (IRAF mosaics already have a non-identity tile 1, so the generic code
+  copes). The choice is a function of tile 1's WCS, tol and system, all
+  already in the warp cache key.
+- **Sky ↔ ref hand-off (`fitsmap.C`).** In TAN mode a tile's warp and its WCS
+  polynomial are only good over the tile, and callers convert sky positions
+  through `cfits` (tile 1): pan to a sky position, `data wcs`, crosshair, sky
+  regions. So `mapToRef`/`mapFromRef` for WCS systems hand a point that is
+  off this tile to the first tile that holds it (`mosaicWcsToRef`,
+  `mosaicTileAtRef`). Only in TAN mode (`mosaicOnTan()`: tile 1 has a warp);
+  every other frame takes the old code path.
+- PROTOTYPE knob: env `DS9_MOSAIC_TAN=0` keeps tile 1's pixels as the
+  reference, for before/after comparisons. Retire with `DS9_MOSAIC_WARP`.
+
+**Measured.** Roman L2 f213, the 6-tile set. For 36 sky points (corners,
+centre and one interior point of each tile, read from each tile loaded
+alone), the crosshair's position in the mosaic (zoom 1) was compared with
+where a pure TAN projection about tile 1's centre puts it. The TAN Jacobian
+comes straight from tile 1's GWCS (Python env `ds9asdf`: asdf 5.4, gwcs 1.0.3;
+no `roman_datamodels` needed to read `roman.meta.wcs`). Script:
+`an10g.py` in the session scratchpad (copy it into `Tests/` with the mosaic
+suite).
+
+| tile | old ref: max off TAN | TAN ref: max off TAN |
+|---|---|---|
+| `…002_0001_wfi16` (tile 1) | 17.1 px | 0.054 px |
+| `…002_0002_wfi16` | 20.6 px | 0.052 px |
+| `…002_0003_wfi16` | 48.4 px | 0.059 px |
+| `…003_0001_wfi18` | 93.8 px | 0.067 px |
+| `…006_0001_wfi09` | 67.5 px | 0.059 px |
+| `…007_0001_wfi07` | 35.7 px | 0.050 px |
+
+With the TAN reference the median is 0.040 px and the worst 0.067 px, inside
+the 0.1 px mesh tolerance: the mosaic is an undistorted TAN picture. With
+the old reference it carried tile 1's distortion, extrapolated, up to 94 px
+at the far tiles.
+
+Two traps hit while measuring, both in the test, not DS9:
+- An earlier version took the Jacobian from DS9 sky readouts ±10 px apart
+  (printed to 1e-7°), which limits it to about 0.5 px at 5000 px. Use GWCS.
+- The origin crosshair sits at DS9's canvas centre after `pan to 2044.5
+  2044.5 image`, which is (−0.26, −0.55) px off tile 1's centre. Measure
+  offsets from the origin's own sky position, or every point shows a
+  constant ~0.65 px error.
+- DS9 sky (read as `fk5`) vs GWCS sky (ICRS) differs by a constant 28.8 mas:
+  the FK5/ICRS frame offset. Converted with astropy, DS9 matches GWCS to
+  0.14 mas median, 0.23 mas max (print precision) at all 36 pixels.
+
+- Mesh sizes drop: every tile needs 17 nodes/side against the TAN grid (mesh
+  error ≤0.075 px, affine off by 13–18 px), against 17–33 against tile 1's
+  pixels.
+- `data wcs` at the 36 points: 22 return the tile's own value, the same 22
+  in both modes; at the other 14 an earlier tile overlaps and wins (checked
+  for D-2's set in §2.5).
+
+**Still to check in TAN mode** (anything that assumed ref == tile 1's image
+pixels): frame align/lock against a non-mosaic frame, masks aligned through
+`calcAlignWCS(keyContext->fits, …)` (`frame.C:573`), RGB channel alignment
+(`framea.C:329`), the panner, and `pan to … image` (now goes through tile
+1's warp, so it is right on tile 1 and extrapolated off it).
 
 ### 2.4 Side bug found while reading
 

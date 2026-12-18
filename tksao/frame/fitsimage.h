@@ -707,6 +707,16 @@ class FitsImage {
   Vector widgetToDataV(const Vector& ww)
   {return warp_ ? refToDataV(ww*widgetToData*dataToRef) : ww*widgetToData;}
 
+  // D-2a: a WCS mosaic placed on an undistorted TAN grid (the reference
+  // tile has a warp too). Then a tile's warp, and its WCS polynomial, are
+  // only good over the tile itself, so a sky <-> ref conversion for a
+  // point off this tile is handed to the tile that covers it
+  // (fitsmap.C). Everywhere else these return this tile.
+  int mosaicOnTan();
+  int mosaicHolds(const Vector& data);
+  FitsImage* mosaicTileAtRef(const Vector& ref, Coord::CoordSystem);
+  Vector mosaicWcsToRef(const Vector& sky, Coord::CoordSystem, Coord::SkyFrame);
+
   // A ref-space box as the DATA pixel range to walk for it, ll floored
   // and ur ceiled - what the region statistics loops have always done
   // with ll*refToData and ur*refToData. With a warp, all four corners go

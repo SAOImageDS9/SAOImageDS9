@@ -2102,8 +2102,62 @@ static double mosaicWarpTol()
 }
 #define MOSAIC_WARP_TOL mosaicWarpTol()
 
+// D-2a: which reference a WCS mosaic is placed on. If the reference tile
+// (fits) is itself distorted beyond tol against an undistorted TAN grid
+// tangent at its centre, every tile, fits included, is placed on that TAN
+// grid; then no tile goes through fits's distortion polynomial outside
+// fits's own footprint. Otherwise fits's own pixels stay the reference, as
+// before D-2a, so undistorted mosaics come out exactly as they always
+// have. Sets fits's placement (and its cache) either way, and returns 1 for
+// TAN, 0 for fits's pixels. *tan gets the TAN grid when it was built.
+int Context::mosaicUseTan(double tol, void** tan)
+{
+  if (tol <= 0)
+    return 0;
+
+  // PROTOTYPE (D-2a): DS9_MOSAIC_TAN=0 keeps the reference tile's own
+  // pixels as the reference, for before/after comparisons. Remove with
+  // DS9_MOSAIC_WARP.
+  const char* ee = getenv("DS9_MOSAIC_TAN");
+  if (ee && *ee && !atoi(ee)) {
+    fits->setwcsToRef(Matrix());
+    fits->setWarp(NULL);
+    fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+    return 0;
+  }
+
+  // decided, and fits placed, on an earlier walk
+  if (fits->warpCached(fits->wcsKey(), mosaicSystem, tol))
+    return fits->warp() ? 1 : 0;
+
+  Matrix aff;
+  TileWarp* ww = NULL;
+  *tan = parent_->mosaicTanRef(fits, mosaicSystem, Coord::ICRS);
+  if (*tan && parent_->calcAlignWarpTan(*tan, fits, mosaicSystem, Coord::ICRS,
+					tol, &aff, &ww) && ww) {
+    fits->setwcsToRef(aff);
+    fits->setWarp(ww);
+    fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+    return 1;
+  }
+
+  fits->setwcsToRef(Matrix());
+  fits->setWarp(NULL);
+  fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+  return 0;
+}
+
 int Context::processMosaicKeywords(FitsImage* ptr)
 {
+  void* tan = NULL;
+  int rr = processMosaicKeywordsWalk(ptr, &tan);
+  parent_->mosaicTanFree(tan);
+  return rr;
+}
+
+int Context::processMosaicKeywordsWalk(FitsImage* ptr, void** tan)
+{
+  int useTan = -1; // undecided
   while (ptr) {
     FitsImage* sptr = ptr;
     while (sptr) {
@@ -2133,8 +2187,35 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	  // evaluations; reuse the last result when neither this tile's
 	  // WCS nor the reference tile's has been rebuilt since.
 	  double tol = MOSAIC_WARP_TOL;
+	  if (useTan < 0)
+	    useTan = mosaicUseTan(tol, tan);
 	  if (sptr->warpCached(fits->wcsKey(), mosaicSystem, tol))
 	    break;
+
+	  // D-2a: placed on the TAN grid, like fits
+	  if (useTan) {
+	    if (!*tan)
+	      *tan = parent_->mosaicTanRef(fits, mosaicSystem,
+						 Coord::ICRS);
+	    Matrix aff;
+	    TileWarp* ww = NULL;
+	    if (parent_->calcAlignWarpTan(*tan, sptr, mosaicSystem,
+					  Coord::ICRS, tol, &aff, &ww)) {
+	      sptr->setwcsToRef(aff);
+	      sptr->setWarp(ww);
+	      sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	      break;
+	    }
+
+	    // can't reach the TAN grid: approximate, through fits's pixels
+	    // and fits's own affine onto the grid
+	    Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem,
+					     mosaicSystem, Coord::ICRS);
+	    sptr->setwcsToRef(mm * fits->wcsToRef());
+	    sptr->setWarp(NULL);
+	    sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	    break;
+	  }
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);

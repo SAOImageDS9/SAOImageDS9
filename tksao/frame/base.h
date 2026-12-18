@@ -597,6 +597,10 @@ public:
 		    Coord::Orientation*, Matrix*, double*);
   Matrix calcAlignWCS(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
   TileWarp* calcAlignWarp(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame, double tol);
+  // D-2a: undistorted TAN mosaic reference (opaque AstFrameSet)
+  void* mosaicTanRef(FitsImage*, Coord::CoordSystem, Coord::SkyFrame);
+  void mosaicTanFree(void*);
+  int calcAlignWarpTan(void*, FitsImage*, Coord::CoordSystem, Coord::SkyFrame, double tol, Matrix*, TileWarp**);
   Vector centroid(const Vector&);
 
   FitsImage* findFits();

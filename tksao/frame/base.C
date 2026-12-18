@@ -1031,6 +1031,197 @@ TileWarp* Base::calcAlignWarp(FitsImage* fits1, FitsImage* fits2,
   return rr;
 }
 
+// *** D-2a: an undistorted TAN reference grid for a WCS mosaic ***
+//
+// A gnomonic (TAN) pixel grid with no distortion, tangent at the sky
+// position of fits1's centre and matching fits1's pixel scale and
+// orientation there, so near that centre the grid agrees with fits1's own
+// pixels to first order. Aligning every tile (fits1 included) to it means
+// no tile is placed through fits1's distortion polynomial extrapolated
+// beyond fits1's edges (TODO_support_asdf_mosaics.md D-0, D-2a).
+//
+// Returned as an opaque, inverted AstFrameSet (base = sky in `sky', current
+// = the grid in FITS pixels), ready for calcAlignWarpTan(). NULL when fits1
+// has no 2-D celestial WCS in sys, or covers too much sky for one TAN
+// projection. Free with mosaicTanFree().
+void* Base::mosaicTanRef(FitsImage* fits1, Coord::CoordSystem sys,
+			 Coord::SkyFrame sky)
+{
+  if (!fits1 || !fits1->hasWCSCel(sys))
+    return NULL;
+
+  AstFrameSet* rr = NULL;
+
+  astClearStatus; // just to make sure
+  astBegin; // start memory management
+
+  AstFrameSet* wcs1 = (AstFrameSet*)astCopy(fits1->ast_);
+  wcsSystem(wcs1,sys);
+  wcsSkyFrame(wcs1,Coord::ICRS);
+
+  if (astOK &&
+      astGetI(astGetFrame(wcs1,AST__BASE),"Naxes") == 2 &&
+      astGetI(astGetFrame(wcs1,AST__CURRENT),"Naxes") == 2) {
+    AstFrame* cur = (AstFrame*)astGetFrame(wcs1,AST__CURRENT);
+    int lon = astGetI(cur,"LonAxis")-1;
+    int lat = 1-lon;
+
+    // fits1's centre and +/-1 pixel along each axis, in FITS pixels
+    double cx = fits1->width()/2.+.5;
+    double cy = fits1->height()/2.+.5;
+    const double hh = 1;
+    double xin[5] = {cx, cx-hh, cx+hh, cx, cx};
+    double yin[5] = {cy, cy, cy, cy-hh, cy+hh};
+    double out[2][5];
+    astTran2(wcs1, 5, xin, yin, 1, out[0], out[1]);
+
+    int ok = astOK;
+    for (int ii=0; ok && ii<5; ii++)
+      if (out[0][ii] == AST__BAD || out[1][ii] == AST__BAD)
+	ok = 0;
+
+    if (ok) {
+      double a0 = out[lon][0];
+      double d0 = out[lat][0];
+
+      // standard (gnomonic) coordinates about (a0,d0), in degrees
+      double xi[5], eta[5];
+      for (int ii=0; ii<5; ii++) {
+	double aa = out[lon][ii];
+	double dd = out[lat][ii];
+	double cc = sin(d0)*sin(dd) + cos(d0)*cos(dd)*cos(aa-a0);
+	if (cc <= 0) {
+	  ok = 0;
+	  break;
+	}
+	xi[ii] = cos(dd)*sin(aa-a0)/cc * 180/M_PI;
+	eta[ii] = (cos(d0)*sin(dd) - sin(d0)*cos(dd)*cos(aa-a0))/cc * 180/M_PI;
+      }
+
+      double cd11 = (xi[2]-xi[1])/(2*hh);
+      double cd12 = (xi[4]-xi[3])/(2*hh);
+      double cd21 = (eta[2]-eta[1])/(2*hh);
+      double cd22 = (eta[4]-eta[3])/(2*hh);
+      double det = cd11*cd22 - cd12*cd21;
+
+      // one TAN projection is only sensible over a modest field: keep
+      // fits1's own grid as the reference for anything wider than ~10 deg
+      double scale = sqrt(fabs(det));
+      double extent = scale*sqrt(fits1->width()*fits1->width() +
+				 fits1->height()*fits1->height())/2;
+      if (ok && det != 0 && isfinite(det) && extent < 10) {
+	AstFitsChan* chan = astFitsChan(NULL, NULL, " ");
+	astSetFitsI(chan, "NAXIS", 2, NULL, 0);
+	astSetFitsI(chan, "NAXIS1", fits1->width(), NULL, 0);
+	astSetFitsI(chan, "NAXIS2", fits1->height(), NULL, 0);
+	astSetFitsS(chan, "CTYPE1", "RA---TAN", NULL, 0);
+	astSetFitsS(chan, "CTYPE2", "DEC--TAN", NULL, 0);
+	astSetFitsF(chan, "CRPIX1", cx, NULL, 0);
+	astSetFitsF(chan, "CRPIX2", cy, NULL, 0);
+	astSetFitsF(chan, "CRVAL1", a0*180/M_PI, NULL, 0);
+	astSetFitsF(chan, "CRVAL2", d0*180/M_PI, NULL, 0);
+	astSetFitsF(chan, "CD1_1", cd11, NULL, 0);
+	astSetFitsF(chan, "CD1_2", cd12, NULL, 0);
+	astSetFitsF(chan, "CD2_1", cd21, NULL, 0);
+	astSetFitsF(chan, "CD2_2", cd22, NULL, 0);
+	astSetFitsS(chan, "RADESYS", "ICRS", NULL, 0);
+	astClear(chan, "Card");
+
+	AstFrameSet* tan = (AstFrameSet*)astRead(chan);
+	if (astOK && tan && astIsAFrameSet(tan)) {
+	  wcsSkyFrame(tan,sky);
+	  astInvert(tan);
+	  if (astOK) {
+	    rr = tan;
+	    astExempt(rr);
+	  }
+	}
+      }
+    }
+  }
+
+  astClearStatus;
+  astEnd; // now, clean up memory
+
+  if (rr && DebugMosaic)
+    cerr << "mosaicTanRef " << fits1->getFileName(ROOTBASE) << endl;
+
+  return rr;
+}
+
+void Base::mosaicTanFree(void* ref)
+{
+  if (ref) {
+    astClearStatus;
+    astAnnul((AstObject*)ref);
+    astClearStatus;
+  }
+}
+
+// fits2's placement on a mosaicTanRef() grid: the footprint affine in *aff
+// (DATA -> ref) and, when that affine is off by more than tol ref pixels
+// anywhere on the tile, an exact mesh in *warp (else NULL). Returns 0 if
+// fits2 cannot be mapped onto the grid at all.
+int Base::calcAlignWarpTan(void* ref, FitsImage* fits2,
+			   Coord::CoordSystem sys2, Coord::SkyFrame sky,
+			   double tol, Matrix* aff, TileWarp** warp)
+{
+  *warp = NULL;
+  if (!ref || !fits2 || !fits2->hasWCS(sys2) || fits2->isHPX() || tol <= 0)
+    return 0;
+
+  int ok = 0;
+
+  astClearStatus; // just to make sure
+  astBegin; // start memory management
+
+  AstFrameSet* wcs1 = (AstFrameSet*)astCopy((AstObject*)ref);
+
+  AstFrameSet* wcs2 = (AstFrameSet*)astCopy(fits2->ast_);
+  wcsSystem(wcs2,sys2);
+  if (fits2->hasWCSEqu(sys2))
+    wcsSkyFrame(wcs2,sky);
+  astInvert(wcs2);
+
+  AstFrameSet* cvt = (AstFrameSet*)astConvert(wcs2, wcs1, "");
+  if (cvt && astOK) {
+    AlignWarpMap mm;
+    mm.cvt = (AstMapping*)cvt;
+    mm.nin = astGetI(astGetFrame(cvt,AST__BASE),"Naxes");
+    mm.nout = astGetI(astGetFrame(cvt,AST__CURRENT),"Naxes");
+    mm.slice[0] = context->slice(2);
+    mm.slice[1] = context->slice(3);
+    if (mm.nin >= 2 && mm.nin <= 4 && mm.nout >= 2) {
+      double aa[7];
+      *warp = TileWarp::build(alignWarpMap, &mm,
+			      fits2->width(), fits2->height(), tol, aa);
+      if (aa[6]) {
+	*aff = Matrix(aa[0], aa[1], aa[2], aa[3], aa[4], aa[5]);
+	ok = 1;
+      }
+    }
+  }
+  astClearStatus;
+  astEnd; // now, clean up memory
+
+  if (!ok && *warp) {
+    delete *warp;
+    *warp = NULL;
+  }
+
+  if (ok && DebugMosaic) {
+    cerr << "calcAlignWarpTan " << fits2->getFileName(ROOTBASE) << ": ";
+    if (*warp)
+      cerr << (*warp)->nodes() << " nodes/side, mesh error "
+	   << (*warp)->error() << " px, affine off by up to "
+	   << (*warp)->margin() << " px" << endl;
+    else
+      cerr << "affine within " << tol << " px, no warp" << endl;
+  }
+
+  return ok;
+}
+
 double Base::calcZoom(Vector src, Vector dest)
 {
   // we need to calculate the width and height of the rotated image

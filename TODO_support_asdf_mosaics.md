@@ -21,8 +21,8 @@ coverage of the fill loops, region statistics, `data`, crop, centroid and
 contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
 committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
-is done, uncommitted. Next: a `Tests/` mosaic suite, then retire the
-`DS9_MOSAIC_*` env knobs.
+is committed (`881abe37e`). **In progress: a `Tests/` mosaic suite (§4.1).**
+Then retire the `DS9_MOSAIC_*` env knobs, check the panner, T-A.
 
 ---
 
@@ -715,6 +715,30 @@ losing their WCS. That rests on reading `WCSBackup`.
 
 ---
 
+### 4.1 Mosaic suite plan (started 2026-12-18)
+
+Existing `Tests/mosaic.sh` and `Tests/mosaicimage.sh` are the old FITS
+suites — read them first and **add a new script (`mosaicwcs.sh`)** rather than
+clobber them. Fixtures under `Tests/mosaicwcs/`, made by a generator run in the
+`ds9asdf` conda env (`~/miniforge/envs/ds9asdf`, `python -I`); the generator
+also writes the expected values to a text file so the test needs no Python.
+
+Sections, each reusing a scratch harness from this session
+(`/private/tmp/claude-503/s/387290792460/scratchpad`, may be wiped):
+- FITS baseline: `data/ch4.nonan.fits` + `data/mips24.nonan.fits`; `mosaic/mosaicimage.fits`.
+- XISF vs FITS twins: `xisf/wcs/layer1_tan{,_northup}` — same sky at same points.
+- AVM: `photo/avm.{png,jpeg,tiff}`, `block to 2`/`1`, pending `avmpos.png` warns.
+- T-B: WCS-stripped tile + `wcs replace` later matches the normal mosaic.
+- Synthetic ASDF: two small tiles from one GWCS with a strong polynomial
+  (TAN mode must trigger): `data wcs` equals single-tile values; pan-image
+  round trip; positions vs precomputed TAN geometry (`an10g.py` logic);
+  per-tile headers and `header save <n>`; backup/restore; RGB channels;
+  SIP FITS mask (`mk_sipmask.py` logic) lands on its tile.
+- Optional, if the Roman dir exists: L3 4800 px spacing; L2 TAN check.
+- Gotchas: run ds9 from `Tests/`; `prefs precision 10 10 4 3 8 7 5 3 8`;
+  `data wcs` w/h are degrees; `mask load` not `mask open`; canvas coords of a
+  hidden frame need `tile yes`; guard against a second `DS9Test` instance.
+
 ## 5. Suggested order
 
 1. ~~D-0 measurement script (FITS SIP + Roman), plus the `base.C:813` fix.~~
@@ -725,6 +749,8 @@ losing their WCS. That rests on reading `WCSBackup`.
    Done (§1.5), with one `.Y`-only getter.
 4. ~~Grammar plus Tcl plumbing for `mosaic wcs` on XISF → AVM → ASDF.~~ Done (§3.5).
 5. ~~D-1 footprint fit.~~ Dropped (D-0).
-6. D-2 piecewise affine + D-2a TAN reference grid. Prototype the
-   `fillImage` per-cell loop first.
+6. ~~D-2 piecewise affine + D-2a TAN reference grid.~~ Done (§2.5, §2.6).
+6b. ~~Per-tile header/backup bookkeeping.~~ Done (§3.6).
+6c. `Tests/mosaicwcs.sh` (§4.1) — in progress.
+6d. Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance; panner.
 7. T-A: move ASDF WCS extraction into C++.

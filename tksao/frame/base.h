@@ -600,6 +600,7 @@ public:
   // D-2a: undistorted TAN mosaic reference (opaque AstFrameSet)
   void* mosaicTanRef(FitsImage*, Coord::CoordSystem, Coord::SkyFrame);
   void mosaicTanFree(void*);
+  Matrix calcAlignRef(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
   int calcAlignWarpTan(void*, FitsImage*, Coord::CoordSystem, Coord::SkyFrame, double tol, Matrix*, TileWarp**);
   Vector centroid(const Vector&);
 

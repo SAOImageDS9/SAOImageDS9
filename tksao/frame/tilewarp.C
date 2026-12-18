@@ -241,6 +241,32 @@ int TileWarp::invertPoint(double rx, double ry, double* ox, double* oy) const
   return isfinite(x) && isfinite(y);
 }
 
+// A few Newton steps on the forward mesh from (*ox, *oy), which is already
+// close; left alone if they do not converge.
+void TileWarp::refine(double rx, double ry, double* ox, double* oy) const
+{
+  double x = *ox, y = *oy;
+  for (int it=0; it<4; it++) {
+    double fx, fy;
+    fwd_.eval(x, y, &fx, &fy);
+    fx -= rx;
+    fy -= ry;
+    if (fabs(fx) < 1e-9 && fabs(fy) < 1e-9)
+      break;
+    double jj[4];
+    fwd_.jacobian(x, y, jj);
+    double dj = jj[0]*jj[3] - jj[1]*jj[2];
+    if (dj == 0)
+      return;
+    x -= ( jj[3]*fx - jj[1]*fy)/dj;
+    y -= (-jj[2]*fx + jj[0]*fy)/dj;
+  }
+  if (isfinite(x) && isfinite(y) && fabs(x-*ox) < 1 && fabs(y-*oy) < 1) {
+    *ox = x;
+    *oy = y;
+  }
+}
+
 // The inverse grid covers the forward nodes' ref bounding box, plus a cell
 // all round so a point just off the tile still lands on a mesh cell. Checked
 // like the forward grid, at cell centres and edge midpoints, but only where

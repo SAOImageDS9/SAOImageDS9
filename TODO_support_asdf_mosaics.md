@@ -18,8 +18,9 @@ XISF, photo/TIFF+AVM, ASDF) is done too, tested on Roman L3 skycells (§3.5).**
 Step 4 is in WIP commit `5150463f3`. **D-2 (§2.5) places Roman L2 tiles within 0.1 px
 of mesh error**, prototype in WIP commit `cb31c7fc6`; the warp cache and
 coverage of the fill loops, region statistics, `data`, crop, centroid and
-contours are in `614582843`. **D-2a (TAN reference, §2.6) is done and
-measured, uncommitted.** Next: per-tile bookkeeping (§3.3/§3.4), then a
+contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
+`44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
+uncommitted.** Next: per-tile bookkeeping (§3.3/§3.4), then a
 `Tests/` mosaic suite, then retire the `DS9_MOSAIC_*` env knobs.
 
 ---
@@ -474,11 +475,56 @@ Two traps hit while measuring, both in the test, not DS9:
   in both modes; at the other 14 an earlier tile overlaps and wins (checked
   for D-2's set in §2.5).
 
-**Still to check in TAN mode** (anything that assumed ref == tile 1's image
-pixels): frame align/lock against a non-mosaic frame, masks aligned through
-`calcAlignWCS(keyContext->fits, …)` (`frame.C:573`), RGB channel alignment
-(`framea.C:329`), the panner, and `pan to … image` (now goes through tile
-1's warp, so it is right on tile 1 and extrapolated off it).
+**TAN-mode checks (2026-12-18, uncommitted after `44316d770`).** Run with
+the 6-tile L2 f213 mosaic, each with `DS9_MOSAIC_TAN=0` as the control, and
+`prefs precision 10 10 4 3 8 7 5 3 8` (the first two numbers are linear and
+degree; the defaults of 8 and 7 hide sub-pixel differences).
+
+- **`pan to … image` off tile 1.** Round trip `pan to x y image` → `pan
+  image`: in TAN mode it was 0.008 px on tile 1 and drifted to 0.7 px 7000 px
+  off it (the forward and inverse meshes extrapolate independently).
+  *Fixed* (`tilewarp.h`/`.C`): beyond the inverse grid, `toData` inverts the
+  forward mesh exactly (Newton); single-point `toData` gets a few Newton
+  steps of polish. Now exact everywhere tested, same as the old reference.
+  The render loop keeps the plain grid lookup.
+- **Masks.** Two fixes:
+  - `Frame::updateMaskMatrices` *permanently* set `maskSystem` to IMAGE when
+    a mask had no WCS yet. Now a local, so a late WCS no longer loses the
+    user's choice. (ASDF masks never get a WCS at all: `asdf.tcl` deliberately
+    does not attach one, so it cannot overwrite the image's. So an ASDF mask
+    is placed by pixels, as before. Existing limitation.)
+  - Over a TAN-mode mosaic, a single-image mask gets placed on the TAN grid
+    like a tile: footprint affine plus a warp, cached. Checked with a FITS
+    SIP refit of wfi18 (gwcs `to_fits_sip`, order 5, matches GWCS to <1e-4
+    px) as the mask: it gets exactly wfi18's tile warp (17 nodes, 0.0754 px,
+    affine off by 17.75 px), and renders at wfi18's corner show the mask's
+    border and grid on the tile's pixels. With the old reference, the mask
+    is visibly rotated and ~15 px off.
+  - Any other mask uses `Base::calcAlignRef` (below) instead of
+    `calcAlignWCS`.
+- **RGB channels.** `FrameA::updateAlignmentMatrices` had the same
+  permanent downgrade to IMAGE, so an ASDF RGB frame was never WCS aligned
+  (mosaic or not). Fixed the same way. Channel alignment now uses
+  `Base::calcAlignRef`: the affine from one channel's mosaic ref to the key
+  channel's, fitted through the sky over a 7×7 sample, onto the key's TAN
+  grid when it has one (falls back to `calcAlignWCS` when neither channel is
+  on TAN). Test: red = wfi16_0001 + wfi18, green = wfi18 + wfi16_0001
+  (different first tiles, so different TAN grids); 12 sky points set as the
+  crosshair through each channel: red and green agree to ≤0.07 px. With the
+  old reference they are up to 30 px apart.
+- **`Base::wcsChanged`** now runs `alignWCS()` and `update(MATRIX)` for every
+  frame, not just WCS mosaics, so masks, RGB channels and WCS alignment pick
+  up a WCS that arrived after the load.
+- **Frame lock `wcs`** (frame 1 the mosaic, frame 2 wfi09 alone, `tile
+  yes`). Pan centres agree to 0.08 mas in TAN mode (0.3 px off with the old
+  reference). The sky at ±300 canvas px differs between the frames by up to
+  ~4″ in *both* modes: `wcs align` matches rotation/flip and zoom, not the
+  ~7% anisotropic scale difference between wfi09's native pixels and the
+  mosaic's grid. That is DS9's existing lock behaviour, not the mosaic. Pan
+  centres off wfi09's own footprint are wfi09's polynomial extrapolated,
+  also unchanged.
+- **Panner.** Not checked yet. Zoom to fit, which uses each tile's
+  footprint affine, frames the TAN mosaic correctly in the renders.
 
 ### 2.4 Side bug found while reading
 

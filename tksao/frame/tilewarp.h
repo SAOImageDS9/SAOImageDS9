@@ -43,6 +43,9 @@ class TileWarp {
     ~Grid() {delete [] px; delete [] py;}
     void alloc(int ww, int hh);
     void eval(double x, double y, double* ox, double* oy) const;
+    int holds(double x, double y) const {
+      return x>=x0 && y>=y0 && x<=x0+(nx-1)*dx && y<=y0+(ny-1)*dy;
+    }
     // partial derivatives of the bilinear interpolant at (x, y)
     void jacobian(double x, double y, double jj[4]) const;
   };
@@ -58,6 +61,7 @@ class TileWarp {
   int buildForward(ExactMap, void*, int nn, double tol);
   int buildInverse(int nn, double tol, ExactMap, void*);
   int invertPoint(double rx, double ry, double* dx, double* dy) const;
+  void refine(double rx, double ry, double* dx, double* dy) const;
   void fitAffine();
 
  public:
@@ -77,14 +81,20 @@ class TileWarp {
     fwd_.eval(data[0], data[1], &x, &y);
     return Vector(x, y);
   }
+  // single points: the grid's answer polished by Newton on the forward
+  // mesh, so toData(toRef(d)) == d to ~1e-9 px
   Vector toData(const Vector& ref) const {
     double x, y;
-    inv_.eval(ref[0], ref[1], &x, &y);
+    toData(ref[0], ref[1], &x, &y);
+    refine(ref[0], ref[1], &x, &y);
     return Vector(x, y);
   }
-  // the same, unboxed, for render loops
+  // the same, unboxed, for render loops. Beyond the inverse grid (far off
+  // the tile) the forward mesh is inverted exactly instead, so toRef and
+  // toData stay each other's inverse there too.
   void toData(double rx, double ry, double* dx, double* dy) const {
-    inv_.eval(rx, ry, dx, dy);
+    if (inv_.holds(rx, ry) || !invertPoint(rx, ry, dx, dy))
+      inv_.eval(rx, ry, dx, dy);
   }
 
   // DATA -> ref footprint affine, as a row-vector Matrix argument list:

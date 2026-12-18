@@ -1222,6 +1222,113 @@ int Base::calcAlignWarpTan(void* ref, FitsImage* fits2,
   return ok;
 }
 
+// The affine from fits2's mosaic ref to fits1's mosaic ref (the ref
+// before rgbToRef, i.e. what wcsToRef_ and the warp map DATA to), for
+// mask and RGB channel alignment. calcAlignWCS() gives fits2 DATA ->
+// fits1 DATA, which is the same thing unless either mosaic is on a D-2a
+// TAN grid; then the map is fitted over fits2's footprint, through the
+// sky, onto fits1's TAN grid.
+Matrix Base::calcAlignRef(FitsImage* fits1, FitsImage* fits2,
+			  Coord::CoordSystem sys1, Coord::CoordSystem sys2,
+			  Coord::SkyFrame sky)
+{
+  int tan1 = fits1 && fits1->mosaicOnTan();
+  int tan2 = fits2 && fits2->mosaicOnTan();
+  if (!tan1 && !tan2)
+    return calcAlignWCS(fits1, fits2, sys1, sys2, sky);
+
+  if ((!fits1 || !fits2) || (fits1 == fits2) ||
+      !(fits1->hasWCS(sys1)) || !(fits2->hasWCS(sys2)))
+    return Matrix();
+
+  AstFrameSet* tan = tan1 ?
+    (AstFrameSet*)mosaicTanRef(fits1, sys1, Coord::ICRS) : NULL;
+  if (tan1 && !tan)
+    return calcAlignWCS(fits1, fits2, sys1, sys2, sky);
+
+  // least squares rx = a0 + a1 x + a2 y (and ry), over a 7x7 sample
+  const int nn = 7;
+  double ata[3][3] = {{0}};
+  double atx[3] = {0};
+  double aty[3] = {0};
+  int cnt = 0;
+  TileWarp* w2 = fits2->warp();
+  for (int jj=0; jj<nn; jj++) {
+    for (int ii=0; ii<nn; ii++) {
+      Vector d2(fits2->width()*ii/(nn-1.), fits2->height()*jj/(nn-1.));
+      Vector r2 = w2 ? w2->toRef(d2) : d2*fits2->wcsToRef();
+      Vector sk = fits2->pix2wcs(d2*fits2->dataToImage, sys2, Coord::ICRS);
+      if (!fits2->checkWCS(sk))
+	continue;
+
+      Vector r1;
+      if (tan) {
+	double ra = degToRad(sk[0]);
+	double dec = degToRad(sk[1]);
+	double xx, yy;
+	astTran2(tan, 1, &ra, &dec, 1, &xx, &yy);
+	if (!astOK) {
+	  astClearStatus;
+	  continue;
+	}
+	if (xx == AST__BAD || yy == AST__BAD)
+	  continue;
+	r1 = Vector(xx-.5, yy-.5);
+      }
+      else {
+	Vector i1 = fits1->wcs2pix(sk, sys1, Coord::ICRS);
+	r1 = i1*fits1->imageToData*fits1->wcsToRef();
+      }
+      if (!isfinite(r1[0]) || !isfinite(r1[1]))
+	continue;
+
+      double bb[3] = {1, r2[0], r2[1]};
+      for (int aa=0; aa<3; aa++) {
+	for (int cc=0; cc<3; cc++)
+	  ata[aa][cc] += bb[aa]*bb[cc];
+	atx[aa] += bb[aa]*r1[0];
+	aty[aa] += bb[aa]*r1[1];
+      }
+      cnt++;
+    }
+  }
+  mosaicTanFree(tan);
+
+  if (cnt < 3)
+    return calcAlignWCS(fits1, fits2, sys1, sys2, sky);
+
+  // solve the 3x3 normal equations by Cramer's rule
+  double (*m)[3] = ata;
+  double det =
+    m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) -
+    m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) +
+    m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  if (det == 0 || !isfinite(det))
+    return calcAlignWCS(fits1, fits2, sys1, sys2, sky);
+
+  double px[3], py[3];
+  for (int oo=0; oo<2; oo++) {
+    double* rhs = oo ? aty : atx;
+    double* out = oo ? py : px;
+    for (int kk=0; kk<3; kk++) {
+      double mk[3][3];
+      for (int aa=0; aa<3; aa++)
+	for (int cc=0; cc<3; cc++)
+	  mk[aa][cc] = cc==kk ? rhs[aa] : m[aa][cc];
+      out[kk] = (mk[0][0]*(mk[1][1]*mk[2][2]-mk[1][2]*mk[2][1]) -
+		 mk[0][1]*(mk[1][0]*mk[2][2]-mk[1][2]*mk[2][0]) +
+		 mk[0][2]*(mk[1][0]*mk[2][1]-mk[1][1]*mk[2][0]))/det;
+    }
+  }
+
+  // x' = a x + c y + e, y' = b x + d y + f
+  Matrix rr(px[1], py[1], px[2], py[2], px[0], py[0]);
+  if (DebugMosaic)
+    cerr << "calcAlignRef " << fits2->getFileName(ROOTBASE) << " -> "
+	 << fits1->getFileName(ROOTBASE) << ": " << rr << endl;
+  return rr;
+}
+
 double Base::calcZoom(Vector src, Vector dest)
 {
   // we need to calculate the width and height of the rotated image

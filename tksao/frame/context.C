@@ -2095,7 +2095,7 @@ int Context::nhdu()
 // PROTOTYPE (D-2): DS9_MOSAIC_WARP=<tol> in the environment overrides it,
 // and 0 turns warps off, for before/after comparisons. Remove or make a
 // real preference before this lands.
-static double mosaicWarpTol()
+double Context::mosaicWarpTol()
 {
   const char* ee = getenv("DS9_MOSAIC_WARP");
   return ee && *ee ? atof(ee) : .1;

@@ -536,12 +536,16 @@ void Frame::reset()
 
 void Frame::updateMaskMatrices()
 {
+  // A local, as in FrameA::updateAlignmentMatrices(): a mask with no WCS
+  // yet must not downgrade maskSystem for good.
+  Coord::CoordSystem sys = maskSystem;
+
   // image,pysical,amplifier,detector are ok, check for wcs
-  if (maskSystem >= Coord::WCS) {
+  if (sys >= Coord::WCS) {
     FitsMask* mptr = mask.head();
     while (mptr) {
-      if (mptr->context()->fits && !mptr->context()->fits->hasWCS(maskSystem)) {
-	maskSystem = Coord::IMAGE;
+      if (mptr->context()->fits && !mptr->context()->fits->hasWCS(sys)) {
+	sys = Coord::IMAGE;
 	break;
       }
       mptr = mptr->next();
@@ -552,8 +556,44 @@ void Frame::updateMaskMatrices()
   FitsMask* mptr = mask.head();
   while (mptr) {
     mptr->mm().identity();
+
+    // D-2a: over a mosaic on a TAN grid, a single-image mask is placed on
+    // that grid like a mosaic tile - footprint affine plus a warp - so a
+    // distorted mask lines up as exactly as the tiles do. Cached like a
+    // tile's warp; any other mask system clears it.
+    FitsImage* mfits = mptr->context()->fits;
+    if (mfits && !mfits->nextMosaic() && !mfits->nextSlice()) {
+      FitsImage* kfits = keyContext->fits;
+      double tol = Context::mosaicWarpTol();
+      int ontan = sys >= Coord::WCS && kfits &&
+	kfits->mosaicOnTan() && mfits->hasWCS(sys) && tol > 0;
+      if (ontan && mfits->warpCached(kfits->wcsKey(), sys, tol)) {
+	mptr = mptr->next();
+	continue;
+      }
+      if (ontan) {
+	void* tan = mosaicTanRef(kfits, sys, Coord::ICRS);
+	Matrix aff;
+	TileWarp* ww = NULL;
+	int ok = tan && calcAlignWarpTan(tan, mfits, sys, Coord::ICRS,
+					 tol, &aff, &ww);
+	mosaicTanFree(tan);
+	if (ok) {
+	  mfits->setwcsToRef(aff);
+	  mfits->setWarp(ww);
+	  mfits->setWarpCached(kfits->wcsKey(), sys, tol);
+	  mptr = mptr->next();
+	  continue;
+	}
+      }
+      // a single image's wcsToRef_ is the identity otherwise
+      mfits->setwcsToRef(Matrix());
+      mfits->setWarp(NULL);
+      mfits->clearWarpCached();
+    }
+
     if (mptr->context()->fits && keyContext->fits) {
-      switch (maskSystem) {
+      switch (sys) {
       case Coord::IMAGE:
 	// nothing to do here
 	break;
@@ -570,8 +610,8 @@ void Frame::updateMaskMatrices()
 	  keyContext->fits->detectorToImage;
 	break;
       default:
-	mptr->mm() = calcAlignWCS(keyContext->fits, mptr->context()->fits,
-				  maskSystem, maskSystem, Coord::ICRS);
+	mptr->mm() = calcAlignRef(keyContext->fits, mptr->context()->fits,
+				  sys, sys, Coord::ICRS);
 	break;
       }
     }

@@ -287,13 +287,19 @@ void FrameA::unloadAllFits()
 
 void FrameA::updateAlignmentMatrices()
 {
+  // The system actually used is a local: an image with no WCS yet (ASDF
+  // and AVM attach it from Tcl after the load returns) must not
+  // downgrade the user's choice for good. wcsChanged() re-runs this once
+  // the WCS is there.
+  Coord::CoordSystem sys = alignmentSystem;
+
   // image,pysical,amplifier,detector are ok, check for wcs
-  if (alignmentSystem >= Coord::WCS) {
+  if (sys >= Coord::WCS) {
     for (int ii=0; ii<contextCount; ii++) {
-      if (context[ii].fits && !context[ii].fits->hasWCS(alignmentSystem)) {
+      if (context[ii].fits && !context[ii].fits->hasWCS(sys)) {
 	// ok, don't have requested coordinate system
 	// down grade to image
-	alignmentSystem = Coord::IMAGE;
+	sys = Coord::IMAGE;
 	break;
       }
     }
@@ -304,7 +310,7 @@ void FrameA::updateAlignmentMatrices()
     alignmentMatrix[ii].identity();
 
     if (context[ii].fits && keyContext->fits) {
-      switch (alignmentSystem) {
+      switch (sys) {
       case Coord::IMAGE:
 	// nothing to do here
 	break;
@@ -325,8 +331,8 @@ void FrameA::updateAlignmentMatrices()
 	    keyContext->fits->detectorToImage;
 	break;
       default:
-	if (keyContext->fits->hasWCS(alignmentSystem))
-	  alignmentMatrix[ii] = calcAlignWCS(keyContext->fits, context[ii].fits, alignmentSystem, alignmentSystem, Coord::ICRS);
+	if (keyContext->fits->hasWCS(sys))
+	  alignmentMatrix[ii] = calcAlignRef(keyContext->fits, context[ii].fits, sys, sys, Coord::ICRS);
 	break;
       }
     }

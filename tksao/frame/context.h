@@ -98,6 +98,9 @@ class Context {
   int processMosaicKeywords(FitsImage*);
   int processMosaicKeywordsWalk(FitsImage*, void**);
   int mosaicUseTan(double tol, void** tan);
+ public:
+  static double mosaicWarpTol();
+ protected:
   void updateClip(FrScale*);
   void updateClipGlobal(FrScale*);
   void updateClipLocal(FrScale*);

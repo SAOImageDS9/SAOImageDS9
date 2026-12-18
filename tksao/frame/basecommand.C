@@ -4336,11 +4336,14 @@ void Base::wcsChanged()
 {
   regionStatsImageInvalidated();
 
-  if (currentContext->isWCSMosaic()) {
+  if (currentContext->isWCSMosaic())
     currentContext->realignMosaic();
-    alignWCS();
-    update(MATRIX);
-  }
+
+  // any frame: WCS alignment, and in subclasses the RGB channel and mask
+  // alignment, depend on the WCS too, and an image whose WCS arrived after
+  // the load (ASDF, AVM) was aligned without one
+  alignWCS();
+  update(MATRIX);
 }
 
 static int wcsReadAll(istream& in, string& text)

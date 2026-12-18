@@ -22,7 +22,7 @@ contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
 committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
 is committed (`881abe37e`). **`Tests/mosaicwcs.sh` written: 23/23 pass (§4.2), uncommitted in the Tests repo.**
-Then retire the `DS9_MOSAIC_*` env knobs, check the panner, T-A.
+The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). Next: check the panner, T-A.
 
 ---
 
@@ -527,6 +527,19 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
 - **Panner.** Not checked yet. Zoom to fit, which uses each tile's
   footprint affine, frames the TAN mosaic correctly in the renders.
 
+### 2.7 Knobs retired (2026-12-18)
+
+`DS9_MOSAIC_WARP` and `DS9_MOSAIC_TAN` are gone; the env lookups in
+`Context::mosaicWarpTol()`/`mosaicUseTan()` are removed. Decided against
+preferences: the tolerance is fixed at **0.1 px** (measured meshes 0.05–0.07
+px, render time within noise; the one undistorted mosaic it newly meshes,
+ch4+mips24, was 0.21 px off with one affine, so meshing it is a gain), and
+the TAN reference stays automatic (used only when tile 1 itself is
+distorted; the tile-1-pixel alternative was worse in every check, up to
+94 px). `mosaicWarpTol()` is kept as the single place to change it. The
+negative controls recorded in §4.2 can no longer be rerun without a code
+edit (return 0 from `mosaicWarpTol()` for warp off).
+
 ### 2.4 Side bug found while reading
 
 - **FIXED 2026-12-18 (uncommitted, unbuilt).** `calcAlignWCS`, `base.C:813`:
@@ -800,5 +813,6 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 6b. ~~Per-tile header/backup bookkeeping.~~ Done (§3.6).
 6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2); not yet committed in `Tests/`.
 6e. ~~ASDF reader: GWCS transform arrays stored in blocks are misread.~~ Fixed (§4.2).
-6d. Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance; panner.
+6d. ~~Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance.~~ Done (§2.7).
+6f. Panner in TAN mode — not checked.
 7. T-A: move ASDF WCS extraction into C++.

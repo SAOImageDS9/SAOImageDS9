@@ -2091,14 +2091,13 @@ int Context::nhdu()
 }
 
 // ref pixels: how closely a WCS mosaic tile must be placed before it
-// needs no warp, and how closely the warp must then place it.
-// PROTOTYPE (D-2): DS9_MOSAIC_WARP=<tol> in the environment overrides it,
-// and 0 turns warps off, for before/after comparisons. Remove or make a
-// real preference before this lands.
+// needs no warp, and how closely the warp must then place it. Measured
+// meshes land at 0.05-0.07 px (TODO_support_asdf_mosaics.md 2.5/2.6) and
+// cost no measurable render time, so this is fixed rather than a
+// preference. 0 would turn warps (and the TAN reference) off.
 double Context::mosaicWarpTol()
 {
-  const char* ee = getenv("DS9_MOSAIC_WARP");
-  return ee && *ee ? atof(ee) : .1;
+  return .1;
 }
 #define MOSAIC_WARP_TOL mosaicWarpTol()
 
@@ -2114,17 +2113,6 @@ int Context::mosaicUseTan(double tol, void** tan)
 {
   if (tol <= 0)
     return 0;
-
-  // PROTOTYPE (D-2a): DS9_MOSAIC_TAN=0 keeps the reference tile's own
-  // pixels as the reference, for before/after comparisons. Remove with
-  // DS9_MOSAIC_WARP.
-  const char* ee = getenv("DS9_MOSAIC_TAN");
-  if (ee && *ee && !atoi(ee)) {
-    fits->setwcsToRef(Matrix());
-    fits->setWarp(NULL);
-    fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
-    return 0;
-  }
 
   // decided, and fits placed, on an earlier walk
   if (fits->warpCached(fits->wcsKey(), mosaicSystem, tol))

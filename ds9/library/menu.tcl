@@ -73,12 +73,22 @@ proc CreateMenuBar {} {
     }
 }
 
+proc keep_tearoff_on_top {orig_menu torn_window} {
+    # Keeps the torn-off menu above the main window (.)
+    wm transient $torn_window .
+
+    # Optional: Force it above all windows if transient alone isn't enough on your macOS version
+    # wm attributes $torn_window -topmost 1
+
+    raise $torn_window
+}
+
 proc ThemeMenu {w} {
     global ds9
 
     switch $ds9(wm) {
 	x11 {
-	    menu $w -tearoff 1
+	    menu $w -tearoff 1 -tearoffcommand keep_tearoff_on_top
 	    ThemeConfigMenu $w
 	}
 	win32 {

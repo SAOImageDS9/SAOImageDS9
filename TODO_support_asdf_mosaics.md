@@ -9,20 +9,42 @@ Written 2026-12-18 against `master` @ `b1e45c258`. The working docs from the
 ASDF/XISF branches (`TODO_ASDF.md`, `TODO_XISF.md`, `WCS_TEST_PLAN.md`,
 `ASDF_NATIVE_SUPPORT_DESIGN.md`) were removed in `38ccf9618`. Get them back with
 `git show 38ccf9618^:TODO_ASDF.md` and so on. `PHASE3_WCS_HANDOFF.md`, still at the
-repo root, explains why ASDF's WCS goes in through `wcs replace <which> <tempfile>`.
+repo root, explains the *old* route, ASDF's WCS going in through `wcs replace
+<which> <tempfile>`; since T-A (§1.6) the WCS is built in C++ instead.
 
-**Status 2026-12-18 (branch `mosaic_asdf_xisf_avm`, uncommitted):** §3.1
-NULL-guard fix, §2.4 fix and **T-B (§1.4) are done, built and tested on the Mac**,
-plus a `parseWCS` bug found while testing (§1.5). **§5 step 4 (`mosaic wcs` for
-XISF, photo/TIFF+AVM, ASDF) is done too, tested on Roman L3 skycells (§3.5).**
-Step 4 is in WIP commit `5150463f3`. **D-2 (§2.5) places Roman L2 tiles within 0.1 px
-of mesh error**, prototype in WIP commit `cb31c7fc6`; the warp cache and
-coverage of the fill loops, region statistics, `data`, crop, centroid and
-contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
-`44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
-committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
-is committed (`881abe37e`). **`Tests/mosaicwcs.sh` written: 23/23 pass (§4.2), uncommitted in the Tests repo.**
-The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). The panner is checked and needs no change (§2.8). **T-A is done (§1.6):** ASDF's WCS is built in C++ as the array loads.
+**Status 2026-12-18 — every item in §5 is done and committed** on branch
+`mosaic_asdf_xisf_avm` (cut from `master` @ `b1e45c258`; nothing pushed):
+
+| Commit | What |
+|---|---|
+| `5150463f3` | T-B deferred alignment (§1.5), `mosaic wcs` for XISF/AVM/ASDF (§3.5), §2.4 and §3.1 fixes, `parseWCS` fix |
+| `cb31c7fc6` | D-2 mesh warp prototype (§2.5) |
+| `614582843` | warp cache; fill loops, region stats, `data`, crop, centroid, contours warp-aware |
+| `44316d770` | D-2a TAN reference grid (§2.6) |
+| `9497b08b1` | TAN-mode fixes: masks, RGB channels, off-tile round trip (§2.6) |
+| `881abe37e` | per-tile header and backup bookkeeping (§3.6) |
+| `2ec04a8c5` | block-stored GWCS values written as YAML 1.1 floats (§4.2) |
+| `53379a6af` | `DS9_MOSAIC_*` env knobs retired, tolerance fixed at 0.1 px (§2.7) |
+| `09933aff8` | T-A: ASDF GWCS built in C++ as the array loads (§1.6) |
+
+Plus TODO-only commits; the panner needed no change (§2.8). In the separate
+`Tests/` repo: `6631401`, `2df25d1`, `e430c49` (`mosaicwcs.sh` and fixtures,
+§4.2). Still uncommitted there, mixed with the user's own edits: the
+`mosaicwcs.sh` line in `all.sh`, and the `,1` probe updates in `asdf.sh` and
+`xisf.sh` (§3.6).
+
+**Open (none blocking):**
+- AVM WCS still arrives after the load (Tcl), so an AVM tile is briefly
+  pending and the view is not re-centred after it aligns (§1.5).
+- A user `wcs replace` on a tile is dropped by `block` (pre-existing; in a
+  WCS mosaic that tile goes back to pending) (§1.5).
+- XISF distortion (`DistortionModel:*`) not applied (§3.2); GWCS
+  `bounding_box` dropped by `yamlchan.c` (§3.3).
+- Not automated in `Tests/`: RGB channel alignment, SIP mask placement,
+  panner, frame lock, Roman data (§4.2, §2.8).
+- Frame lock off-centre disagrees by up to ~4″ for frames of different pixel
+  scale — `wcs align` limitation, not mosaic-specific (§2.6).
+- `fitsy asdf coefficients` (tclfitsy) has no callers since T-A (§1.6).
 
 ---
 
@@ -206,7 +228,7 @@ its WCS through `block to 2` and back.
   replace` with cards pasted from a real header (`mips24.nonan.fits`) gave a WCS
   37° off. Now eats that `\n`; unterminated headers unaffected.
 
-Tested (scratch harness, not yet in `Tests/`): `ch4.nonan` + `mips24.nonan`
+Tested (scratch harness; `Tests/mosaicwcs.sh` now covers the FITS/AVM parts, §4.2): `ch4.nonan` + `mips24.nonan`
 `mosaic wcs` vs. the same with tile 2, or tile 1, WCS-stripped then `wcs
 replace`d: tile pixel and sky under 8 canvas points (4 per tile) identical to
 all printed digits; `has wcs mosaic` 0 while pending, 1 after; `wcs reset 1` on
@@ -214,11 +236,9 @@ the stripped tile → pending again. AVM `photo/avm.png`: WCS exact after `block
 to 2`/`block to 1` and after `wcs reset`. `Tests/photo.sh avm`: 20/20 pass.
 
 **Still open from T-B:**
-- ASDF/AVM loaders must call `MosaicWCSCheckPending` *after* attaching (they
-  are skipped in `ProcessLoad`); do it with §5 step 4, when they get a mosaic
-  mode. `asdf.tcl`'s post-attach `has wcs wcs` check reads `cfits` (tile 1),
-  not the tile just loaded; in a mosaic it needs a per-tile probe.
-- No re-centre after a late alignment: `loadDone` centres with the tile still
+- ~~ASDF/AVM loaders must call `MosaicWCSCheckPending` after attaching.~~
+  Done in step 4 (§3.5); ASDF's WCS is no longer late at all since T-A (§1.6).
+- No re-centre after a late alignment (now only AVM tiles are late): `loadDone` centres with the tile still
   pending, so the view can be off after the attach.
 - A user `wcs replace` is an override (`wcsAltHeader_`) that `block` drops,
   as before; in a WCS mosaic that tile now goes back to pending (previously
@@ -360,7 +380,7 @@ command later.
 tolerance-driven cell counts (expect 8–16 per side for Roman detectors). Keep
 D-4 as a possible separate feature.
 
-### 2.5 D-2 prototype as implemented (2026-12-18, uncommitted)
+### 2.5 D-2 as implemented (2026-12-18; `cb31c7fc6`, `614582843`)
 
 - `tksao/frame/tilewarp.{h,C}` (new; listed in `tksao/configure{,.ac}`): class
   `TileWarp`, a bilinear forward mesh DATA → ref and a Newton-inverted inverse
@@ -371,8 +391,8 @@ D-4 as a possible separate feature.
   and hands it to `TileWarp::build`. With a warp, the tile's `wcsToRef_` is the
   warp's least-squares affine (the footprint fit), not the centre linearization.
 - `Context::processMosaicKeywords` builds a warp per WCSMOSAIC tile. Tolerance is
-  **env `DS9_MOSAIC_WARP`** (default 0.1 px, 0 = off): a PROTOTYPE knob, to be
-  replaced by a preference or removed before merge.
+  0.1 px, fixed in `Context::mosaicWarpTol()` (was the env knob
+  `DS9_MOSAIC_WARP`, retired in §2.7).
 - Warp-aware so far: `Frame::fillImage` (per-tile table, quick reject on the
   affine with a slack of the affine margin, then `toData`), `findFits`,
   `isInFits`, `isInCFits`, and 2-D `mapFromRef`/`mapToRef` (so coordinates,
@@ -455,7 +475,7 @@ looks like a hang. Use about 0.00002.
 - the 3-D frame's own render (`Frame3d`, ray casting via `refToData3d`);
 - `frcommand.C` pan-bbox cursor snapping (uses `cfits`, normally tile 1).
 
-### 2.6 D-2a as implemented (2026-12-18, uncommitted)
+### 2.6 D-2a as implemented (2026-12-18; `44316d770`, fixes `9497b08b1`)
 
 - `Base::mosaicTanRef` (`base.C`) builds an undistorted TAN grid: tangent at
   the sky position of tile 1's centre (FITS pixel w/2+.5, h/2+.5), CD = tile
@@ -484,8 +504,8 @@ looks like a hang. Use about 0.00002.
   off this tile to the first tile that holds it (`mosaicWcsToRef`,
   `mosaicTileAtRef`). Only in TAN mode (`mosaicOnTan()`: tile 1 has a warp);
   every other frame takes the old code path.
-- PROTOTYPE knob: env `DS9_MOSAIC_TAN=0` keeps tile 1's pixels as the
-  reference, for before/after comparisons. Retire with `DS9_MOSAIC_WARP`.
+- (The env knob `DS9_MOSAIC_TAN=0` that forced tile 1's pixels as the
+  reference for comparisons was retired in §2.7.)
 
 **Measured.** Roman L2 f213, the 6-tile set. For 36 sky points (corners,
 centre and one interior point of each tile, read from each tile loaded
@@ -528,7 +548,7 @@ Two traps hit while measuring, both in the test, not DS9:
   in both modes; at the other 14 an earlier tile overlaps and wins (checked
   for D-2's set in §2.5).
 
-**TAN-mode checks (2026-12-18, uncommitted after `44316d770`).** Run with
+**TAN-mode checks (2026-12-18, fixes in `9497b08b1`).** Run with
 the 6-tile L2 f213 mosaic, each with `DS9_MOSAIC_TAN=0` as the control, and
 `prefs precision 10 10 4 3 8 7 5 3 8` (the first two numbers are linear and
 degree; the defaults of 8 and 7 hide sub-pixel differences).
@@ -576,8 +596,8 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
   mosaic's grid. That is DS9's existing lock behaviour, not the mosaic. Pan
   centres off wfi09's own footprint are wfi09's polynomial extrapolated,
   also unchanged.
-- **Panner.** Not checked yet. Zoom to fit, which uses each tile's
-  footprint affine, frames the TAN mosaic correctly in the renders.
+- **Panner.** Checked later, correct (§2.8). Zoom to fit, which uses each
+  tile's footprint affine, frames the TAN mosaic correctly in the renders.
 
 ### 2.7 Knobs retired (2026-12-18)
 
@@ -612,7 +632,7 @@ Not automated in `Tests/`: it needs a screen capture of the panner.
 
 ### 2.4 Side bug found while reading
 
-- **FIXED 2026-12-18 (uncommitted, unbuilt).** `calcAlignWCS`, `base.C:813`:
+- **FIXED 2026-12-18 (`5150463f3`, built and tested).** `calcAlignWCS`, `base.C:813`:
   `if (fits1->hasWCSEqu(sys2))` decides
   whether to set **wcs2's** sky frame, so it should almost certainly be
   `fits2->hasWCSEqu(sys2)`. Harmless when both are celestial. Wrong when
@@ -624,8 +644,7 @@ Not automated in `Tests/`: it needs a screen capture of the panner.
 
 ### 3.1 Common C++ (`tksao/frame`)
 
-- [x] **DONE 2026-12-18 (uncommitted; passes a g++ `-fsyntax-only` on Linux,
-      still needs a real build and test on the Mac).** `Context::loadMosaic`
+- [x] **DONE 2026-12-18 (`5150463f3`, built and tested on the Mac).** `Context::loadMosaic`
       had no `ASDF`/`XISF` next-slice cases, and `default:` left `next == NULL`
       for `->isValid()`. Added both cases (mirroring `Context::load`). Also
       NULL-guarded every switch-built `next`/`snext` in `context.C`: `load`,
@@ -675,43 +694,42 @@ Not automated in `Tests/`: it needs a screen capture of the panner.
   unchanged by adding tiles, tile-1 x 5200 → x56y60 x 400, tile-1 y 6899 →
   x57y59 y 2099 (exact 4800 px steps), sky continuous across both seams. FITS
   `ch4`+`mips24` probe unchanged.
-- Still per-frame, not per-tile: ASDF tree cache / XISF file for the header
-  viewer (last tile wins, and `ProcessLoad` clears them per tile), AVM tags,
-  backup of non-FITS mosaics. No view re-centre after late alignment.
+- ~~Still per-frame, not per-tile: ASDF tree cache / XISF file, AVM tags,
+  backup of non-FITS mosaics.~~ Per tile since §3.6. Still: no view re-centre
+  after a late (AVM) alignment.
 
 ### 3.2 XISF
 
-- [ ] Only plumbing (§3.1) plus Tcl: `LoadXisfFile` ignores `mode`, so route
-      `mosaic wcs` through it. The WCS is already in the header at load.
-- [ ] XISF distortion layer (`DistortionModel:*` thin-plate splines) is
+- [x] Only plumbing (§3.1) plus Tcl: `LoadXisfFile` ignores `mode`, so route
+      `mosaic wcs` through it (done, §3.5). The WCS is already in the header at load.
+- [ ] (open) XISF distortion layer (`DistortionModel:*` thin-plate splines) is
       deliberately not applied (`xisf.C:~1554`), so mosaics will use the linear
       solution. Document it; consider later together with D-2.
 
 ### 3.3 ASDF
 
-- [ ] Tcl: `LoadAsdfFile {fn layer mode}` accepts `mode` and ignores it
+- [x] (done, §3.5) Tcl: `LoadAsdfFile {fn layer mode}` accepts `mode` and ignores it
       (`asdf.tcl:1391`). Pass `mosaic wcs <sys>` through to a new
       `loadParam(load,type)` path in `ProcessLoad` (`load.tcl`).
-- [ ] Timing: T-B now, T-A later (§1.4). Fix the hard-coded `which 1`.
+- [x] Timing: T-B (§1.5), then T-A (§1.6); the hard-coded `which 1` is gone.
 - [x] Post-load bookkeeping per tile (§3.6).
 - [x] Backup/restore of an ASDF mosaic (§3.6).
-- [ ] GWCS `bounding_box` is dropped by `yamlchan.c` (old TODO, known AST gap).
+- [ ] (open) GWCS `bounding_box` is dropped by `yamlchan.c` (old TODO, known AST gap).
       For mosaics that means each tile's valid-pixel domain isn't enforced, which
       matters for overlap order and readout near reference-pixel borders.
 
 ### 3.4 Photo/TIFF + AVM
 
-- [ ] Plumbing (§3.1). `ImportPhotoFile {fn mode}` already takes a mode.
-- [ ] Timing: T-B, plus the cards store that survives `resetWCS()` (§1.3, §1.4
-      item 4).
+- [x] Plumbing (§3.1). `ImportPhotoFile {fn mode}` already takes a mode (§3.5).
+- [x] Timing: T-B, plus the cards store that survives `resetWCS()` (§1.5).
 - [x] `AVMStoreFrame` per tile, and AVM mosaic backup/restore (§3.6).
-- [ ] AVM has no distortion terms (`Spatial.CDMatrix`/`Spatial.Rotation`,
+- [ ] (no action needed) AVM has no distortion terms (`Spatial.CDMatrix`/`Spatial.Rotation`,
       linear only), so §2 isn't an issue unless there are many tiles over a wide
       field.
 
 ---
 
-### 3.6 Per-tile header and backup bookkeeping (2026-12-18, uncommitted)
+### 3.6 Per-tile header and backup bookkeeping (2026-12-18, `881abe37e`)
 
 All Tcl (`ds9/library`), no C++.
 
@@ -766,17 +784,18 @@ losing their WCS. That rests on reading `WCSBackup`.
 
 ## 4. Tests (`Tests/`: separate git repo, commit there separately)
 
-- [ ] Baseline first: `Tests/mosaic.sh` with a SIP FITS mosaic, and record D-0
-      numbers before any change.
-- [ ] Roman: 2–4 neighbouring detector `*_cal.asdf` from one exposure as a
+- [x] Baseline first: D-0 numbers recorded (`utils/mosaic_align_probe/`); the
+      existing `Tests/mosaic.sh` left alone, new suite is `mosaicwcs.sh`.
+- [x] (done by GWCS truth instead of a catalog overlay, §2.5/§2.6; not in
+      `Tests/`, the data is too big) Roman: 2–4 neighbouring detector `*_cal.asdf` from one exposure as a
       `mosaic wcs`. Check the seam with a star catalog overlay (each source
       should land on its star in *both* tiles in the overlap or gap region).
-- [ ] **Roman L3 skycells — the first ASDF mosaic test (do this before L2).**
+- [x] (done, §3.5: exact 4800 px steps) **Roman L3 skycells — the first ASDF mosaic test (do this before L2).**
       `/Users/glotfeltyk/DS9/Roman/MAST_2026-12-18T1437/ROMAN/product/`: 148
       `*_coadd.asdf` (43 GB), a 3×3 block of skycells `083m06x{56,57,58}y{59,60,61}`
       in f062/f106/f146/f158/f213, several visits each; data `[5000, 5000]`
       float32. WCS is `gwcs/fitswcs_imaging` (plain TAN, no distortion), so it
-      goes through `AsdfFitsWcsImagingCards` → `#ASDF-FITS-WCS`. Measured
+      goes through the FITS-cards path (now `asdfFitsWcsImagingCards` in C++). Measured
       2026-12-18 (lz4 blocks decoded by hand): **every cell shares one tangent
       point** — `crval` 83.076923077 −5.886842139, `cdelt` 1.527778e-05, `pc`
       identity — and only `crpix` differs, by exact multiples of 4800 (so 200 px
@@ -786,15 +805,17 @@ losing their WCS. That rests on reading `WCSBackup`.
       apart with DS9's existing single-affine alignment, and the overlap strips
       matching pixel for pixel — an exact check of the T-B/step-4 plumbing with
       §2 out of the picture. Nine 5000² float32 tiles ≈ 0.9 GB per filter.
-- [ ] Synthetic: the `Tests/asdf/make_gwcs_fixtures.py` family. Two tiles cut
+- [x] (done: `Tests/mosaicwcs/`, §4.2) Synthetic: the `Tests/asdf/make_gwcs_fixtures.py` family. Two tiles cut
       from one GWCS with a known polynomial, so expected seam error is
       computable.
-- [ ] XISF: two `Tests/xisf` WCS fixtures offset on the sky.
-- [ ] AVM: two PNGs or JPEGs with AVM tags, then `block to 2` and back (this
+- [x] (done, `mosaicwcs.sh xisf`) XISF: two `Tests/xisf` WCS fixtures offset on the sky.
+- [x] (done, `mosaicwcs.sh avm`) AVM: two PNGs or JPEGs with AVM tags, then `block to 2` and back (this
       catches the §1.3 `resetWCS` issue).
-- [ ] Regressions to keep: mask-layer loads must not touch the image's WCS;
-      wrong-grid arrays (`roman/amp33`) get no WCS; a tile whose WCS AST
-      rejects gives a `Warning`, not a lost mosaic.
+- [ ] (partly) Regressions to keep: mask-layer loads must not touch the
+      image's WCS (`asdf.sh` mask checks); wrong-grid arrays (`roman/amp33`)
+      get no WCS (guard ported to C++, §1.6; no Roman fixture in `Tests/`); a
+      tile whose WCS AST rejects gives a `Warning`, not a lost mosaic (`xisf`
+      `unknown_projection` and `avmpos` pending checks; no ASDF case).
 
 ---
 
@@ -852,7 +873,7 @@ misread by DS9's ASDF/GWCS reader **with no warning** — a single tile came
 out several px off its own GWCS. Inline arrays (Roman's layout) are fine. The
 generator forces inline; fixing the reader is a separate item.
 
-**Fixed 2026-12-18 (uncommitted).** Cause: `AsdfResolveNdarrays` did decode
+**Fixed 2026-12-18 (`2ec04a8c5`).** Cause: `AsdfResolveNdarrays` did decode
 the blocks correctly, but `AsdfNest` wrote Tcl's double strings (`6e-05`,
 `8e-08`). YAML 1.1 — which AST's parser follows — takes a float only with a
 decimal point, so those were strings and AST used 0 for them, silently.
@@ -872,17 +893,18 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 ## 5. Suggested order
 
 1. ~~D-0 measurement script (FITS SIP + Roman), plus the `base.C:813` fix.~~
-   Done (fix needs a build and test on the Mac).
-2. ~~`Context::loadMosaic` NULL-deref fix and the next-slice cases.~~ Done
-   (needs a Mac build).
+   Done.
+2. ~~`Context::loadMosaic` NULL-deref fix and the next-slice cases.~~ Done.
 3. ~~T-B deferred alignment plus the correct `which`, and the AVM cards store.~~
    Done (§1.5), with one `.Y`-only getter.
 4. ~~Grammar plus Tcl plumbing for `mosaic wcs` on XISF → AVM → ASDF.~~ Done (§3.5).
 5. ~~D-1 footprint fit.~~ Dropped (D-0).
 6. ~~D-2 piecewise affine + D-2a TAN reference grid.~~ Done (§2.5, §2.6).
 6b. ~~Per-tile header/backup bookkeeping.~~ Done (§3.6).
-6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2); not yet committed in `Tests/`.
+6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2), committed in `Tests/`.
 6e. ~~ASDF reader: GWCS transform arrays stored in blocks are misread.~~ Fixed (§4.2).
 6d. ~~Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance.~~ Done (§2.7).
 6f. ~~Panner in TAN mode.~~ Checked, correct, no change (§2.8).
 7. ~~T-A: move ASDF WCS extraction into C++.~~ Done (§1.6).
+
+Nothing left in this order; see "Open" at the top for loose ends.

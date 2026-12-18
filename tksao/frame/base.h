@@ -55,6 +55,7 @@ class Contour;
 class ContourLevel;
 class Filter;
 class FitsImage;
+class TileWarp;
 class FitsMask;
 class FVContour;
 class Grid;
@@ -595,6 +596,7 @@ public:
   void calcAlignWCS(FitsImage*, Coord::CoordSystem, Coord::SkyFrame,
 		    Coord::Orientation*, Matrix*, double*);
   Matrix calcAlignWCS(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
+  TileWarp* calcAlignWarp(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame, double tol);
   Vector centroid(const Vector&);
 
   FitsImage* findFits();

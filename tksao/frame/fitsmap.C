@@ -7,21 +7,26 @@
 
 // Map Point
 
+// The 2-D maps go through refToImageV()/imageToRefV(), which honour a WCS
+// mosaic tile's warp; without one they are the plain matrices. PHYSICAL,
+// AMPLIFIER and DETECTOR are affine in IMAGE, so with a warp they are
+// reached through it.
+
 Vector FitsImage::mapFromRef(const Vector& vv, Coord::CoordSystem sys,
 			     Coord::SkyFrame sky)
 {
   switch (sys) {
   case Coord::IMAGE:
-    return vv * refToImage;
+    return refToImageV(vv);
   case Coord::PHYSICAL:
-    return vv * refToPhysical;
+    return warp_ ? refToImageV(vv) * imageToPhysical : vv * refToPhysical;
   case Coord::AMPLIFIER:
-    return vv * refToAmplifier;
+    return warp_ ? refToImageV(vv) * imageToAmplifier : vv * refToAmplifier;
   case Coord::DETECTOR:
-    return vv * refToDetector;
+    return warp_ ? refToImageV(vv) * imageToDetector : vv * refToDetector;
   default:
     if (hasWCS(sys))
-      return pix2wcs(vv * refToImage, sys, sky);
+      return pix2wcs(refToImageV(vv), sys, sky);
   }
 
   return Vector();
@@ -32,16 +37,13 @@ VectorStr FitsImage::mapFromRef(const Vector& vv, Coord::CoordSystem sys,
 {
   switch (sys) {
   case Coord::IMAGE:
-    return VectorStr(vv * refToImage);
   case Coord::PHYSICAL:
-    return VectorStr(vv * refToPhysical);
   case Coord::AMPLIFIER:
-    return VectorStr(vv * refToAmplifier);
   case Coord::DETECTOR:
-    return VectorStr(vv * refToDetector);
+    return VectorStr(mapFromRef(vv, sys, sky));
   default:
     if (hasWCS(sys))
-      return pix2wcs(vv * refToImage, sys, sky, format);
+      return pix2wcs(refToImageV(vv), sys, sky, format);
   }
   
   return VectorStr();
@@ -92,16 +94,16 @@ Vector FitsImage::mapToRef(const Vector& vv, Coord::CoordSystem sys,
 {
   switch (sys) {
   case Coord::IMAGE:
-    return vv * imageToRef;
+    return imageToRefV(vv);
   case Coord::PHYSICAL:
-    return vv * physicalToRef;
+    return warp_ ? imageToRefV(vv * physicalToImage) : vv * physicalToRef;
   case Coord::AMPLIFIER:
-    return vv * amplifierToRef;
+    return warp_ ? imageToRefV(vv * amplifierToImage) : vv * amplifierToRef;
   case Coord::DETECTOR:
-    return vv * detectorToRef;
+    return warp_ ? imageToRefV(vv * detectorToImage) : vv * detectorToRef;
   default:
     if (hasWCS(sys))
-      return wcs2pix(vv, sys, sky) * imageToRef;
+      return imageToRefV(wcs2pix(vv, sys, sky));
   }
 
   // special case for parsing regions files

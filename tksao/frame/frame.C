@@ -11,6 +11,10 @@
 
 #include "sigbus.h"
 
+#include <math.h>
+#include <string.h>
+#include <vector>
+
 // defined in tcliis
 // used to pass pointers
 extern void* iisptr_;
@@ -278,17 +282,44 @@ unsigned char* Frame::fillImage(int width, int height,
   int length = colorScale->size() - 1;
   const unsigned char* table = colorScale->psColors();
 
-  FitsImage* sptr = context->cfits;
-  int mosaic = isMosaic();
-
-  // variable
-  double* mm = sptr->matrixToData(sys).mm();
-  FitsBound* params = sptr->getDataParams(context->secMode());
-  int srcw = sptr->width();
-
-  double ll = sptr->low();
-  double hh = sptr->high();
-  double diff = hh - ll;
+  // Per tile, gathered once rather than per pixel. A WCS mosaic tile
+  // with a warp (TileWarp, TODO_support_asdf_mosaics.md D-2) is located
+  // through its mesh: its affine first rejects pixels well clear of it
+  // (slack covers the affine's worst error), and only pixels near it pay
+  // for the mesh lookup.
+  struct Tile {
+    FitsImage* ptr;
+    double* mm;
+    FitsBound* params;
+    long srcw;
+    double ll, hh, diff;
+    TileWarp* warp;
+    double wm[9];   // sys -> the warp's ref
+    double slack;   // DATA pixels
+  };
+  std::vector<Tile> tiles;
+  for (FitsImage* sptr = context->cfits; sptr;
+       sptr = isMosaic() ? sptr->nextMosaic() : NULL) {
+    Tile tt;
+    tt.ptr = sptr;
+    tt.mm = sptr->matrixToData(sys).mm();
+    tt.params = sptr->getDataParams(context->secMode());
+    tt.srcw = sptr->width();
+    tt.ll = sptr->low();
+    tt.hh = sptr->high();
+    tt.diff = tt.hh - tt.ll;
+    tt.warp = sptr->warp();
+    tt.slack = 0;
+    if (tt.warp) {
+      Matrix toWarp = sptr->matrixToData(sys) * sptr->dataToRef *
+	sptr->refToWarp();
+      memcpy(tt.wm, toWarp.mm(), sizeof(tt.wm));
+      double ss = sqrt(fabs(sptr->refToData.det()));
+      tt.slack = tt.warp->margin()*ss*1.5 + 2;
+    }
+    tiles.push_back(tt);
+  }
+  int ntiles = tiles.size();
 
   // main loop
   unsigned char* dest = img;
@@ -296,25 +327,29 @@ unsigned char* Frame::fillImage(int width, int height,
   SETSIGBUS
   for (long jj=0; jj<height; jj++) {
     for (long ii=0; ii<width; ii++, dest+=3) {
-      if (mosaic) {
-	sptr = context->cfits;
+      for (int kk=0; kk<ntiles; kk++) {
+	Tile& tt = tiles[kk];
+	double* mm = tt.mm;
+	FitsBound* params = tt.params;
 
-	mm = sptr->matrixToData(sys).mm();
-	params = sptr->getDataParams(context->secMode());
-	srcw = sptr->width();
-
-	ll = sptr->low();
-	hh = sptr->high();
-	diff = hh - ll;
-      }
-
-      do {
 	double xx = ii*mm[0] + jj*mm[3] + mm[6];
 	double yy = ii*mm[1] + jj*mm[4] + mm[7];
 
+	if (tt.warp) {
+	  if (xx < params->xmin-tt.slack || xx >= params->xmax+tt.slack ||
+	      yy < params->ymin-tt.slack || yy >= params->ymax+tt.slack)
+	    continue;
+	  double* wm = tt.wm;
+	  tt.warp->toData(ii*wm[0] + jj*wm[3] + wm[6],
+			  ii*wm[1] + jj*wm[4] + wm[7], &xx, &yy);
+	}
+
 	if (xx>=params->xmin && xx<params->xmax && 
 	    yy>=params->ymin && yy<params->ymax) {
-	  double value = sptr->getValueDouble(long(yy)*srcw + long(xx));
+	  double value = tt.ptr->getValueDouble(long(yy)*tt.srcw + long(xx));
+	  double ll = tt.ll;
+	  double hh = tt.hh;
+	  double diff = tt.diff;
 
 	  if (isfinite(diff) && isfinite(value)) {
 	    if (value <= ll) {
@@ -342,23 +377,7 @@ unsigned char* Frame::fillImage(int width, int height,
 
 	  break;
 	}
-	else {
-	  if (mosaic) {
-	    sptr = sptr->nextMosaic();
-
-	    if (sptr) {
-	      mm = sptr->matrixToData(sys).mm();
-	      params = sptr->getDataParams(context->secMode());
-	      srcw = sptr->width();
-
-	      ll = sptr->low();
-	      hh = sptr->high();
-	      diff = hh - ll;
-	    }
-	  }
-	}
       }
-      while (mosaic && sptr);
     }
   }
   CLEARSIGBUS

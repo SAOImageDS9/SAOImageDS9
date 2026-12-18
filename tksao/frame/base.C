@@ -934,6 +934,103 @@ Matrix Base::calcAlignWCS(FitsImage* fits1, FitsImage* fits2,
   return rr;
 }
 
+// *** WCS mosaic warp (TODO_support_asdf_mosaics.md D-2) ***
+
+struct AlignWarpMap {
+  AstMapping* cvt;
+  int nin;
+  int nout;
+  double slice[2];
+};
+
+// TileWarp::ExactMap over calcAlignWCS's `cvt': fits2 DATA -> fits1 DATA
+// (ref), through FITS pixels on both sides - the same T(.5) A T(-.5)
+// calcAlignWCS wraps its affine in.
+static int alignWarpMap(void* cd, int nn, const double* x, const double* y,
+			double* ox, double* oy)
+{
+  AlignWarpMap* mm = (AlignWarpMap*)cd;
+
+  std::vector<double> in(mm->nin*nn), out(mm->nout*nn);
+  for (int ii=0; ii<nn; ii++) {
+    in[ii] = x[ii]+.5;
+    in[nn+ii] = y[ii]+.5;
+    for (int aa=2; aa<mm->nin; aa++)
+      in[aa*nn+ii] = mm->slice[aa-2];
+  }
+  astTranN(mm->cvt, nn, mm->nin, nn, &in[0], 1, mm->nout, nn, &out[0]);
+  if (!astOK) {
+    astClearStatus;
+    return 0;
+  }
+  for (int ii=0; ii<nn; ii++) {
+    double xx = out[ii];
+    double yy = out[nn+ii];
+    if (xx == AST__BAD || yy == AST__BAD)
+      ox[ii] = oy[ii] = NAN;
+    else {
+      ox[ii] = xx-.5;
+      oy[ii] = yy-.5;
+    }
+  }
+  return 1;
+}
+
+// The exact placement of fits2 in fits1's DATA frame, as a TileWarp mesh
+// accurate to tol ref pixels, or NULL when fits2's footprint affine is
+// already within tol everywhere (no distortion to speak of) or the map
+// cannot be built. Uses the same conversion calcAlignWCS() fits its
+// single affine to.
+TileWarp* Base::calcAlignWarp(FitsImage* fits1, FitsImage* fits2,
+			      Coord::CoordSystem sys1, Coord::CoordSystem sys2,
+			      Coord::SkyFrame sky, double tol)
+{
+  if ((!fits1 || !fits2) || (fits1 == fits2) ||
+      !(fits1->hasWCS(sys1)) || !(fits2->hasWCS(sys2)) ||
+      fits2->isHPX())
+    return NULL;
+
+  TileWarp* rr = NULL;
+
+  astClearStatus; // just to make sure
+  astBegin; // start memory management
+
+  AstFrameSet* wcs1 = (AstFrameSet*)astCopy(fits1->ast_);
+  wcsSystem(wcs1,sys1);
+  if (fits1->hasWCSEqu(sys1))
+    wcsSkyFrame(wcs1,sky);
+  astInvert(wcs1);
+
+  AstFrameSet* wcs2 = (AstFrameSet*)astCopy(fits2->ast_);
+  wcsSystem(wcs2,sys2);
+  if (fits2->hasWCSEqu(sys2))
+    wcsSkyFrame(wcs2,sky);
+  astInvert(wcs2);
+
+  AstFrameSet* cvt = (AstFrameSet*)astConvert(wcs2, wcs1, "");
+  if (cvt && astOK) {
+    AlignWarpMap mm;
+    mm.cvt = (AstMapping*)cvt;
+    mm.nin = astGetI(astGetFrame(cvt,AST__BASE),"Naxes");
+    mm.nout = astGetI(astGetFrame(cvt,AST__CURRENT),"Naxes");
+    mm.slice[0] = context->slice(2);
+    mm.slice[1] = context->slice(3);
+    if (mm.nin >= 2 && mm.nin <= 4 && mm.nout >= 2)
+      rr = TileWarp::build(alignWarpMap, &mm,
+			   fits2->width(), fits2->height(), tol);
+  }
+  astClearStatus;
+  astEnd; // now, clean up memory
+
+  if (rr && DebugMosaic)
+    cerr << "calcAlignWarp " << fits2->getFileName(ROOTBASE)
+	 << ": " << rr->nodes() << " nodes/side, mesh error "
+	 << rr->error() << " px, affine off by up to "
+	 << rr->margin() << " px" << endl;
+
+  return rr;
+}
+
 double Base::calcZoom(Vector src, Vector dest)
 {
   // we need to calculate the width and height of the rotated image
@@ -1020,7 +1117,7 @@ FitsImage* Base::findFits(const Vector& vv)
 {
   FitsImage* ptr = keyContext->fits;
   while (ptr) {
-    Vector img = vv * ptr->refToData;
+    Vector img = ptr->refToDataV(vv);
     FitsBound* params = ptr->getDataParams(currentContext->secMode());
     if (img[0]>=params->xmin && img[0]<params->xmax && 
 	img[1]>=params->ymin && img[1]<params->ymax)
@@ -1239,7 +1336,7 @@ FitsImage* Base::isInFits(const Vector& vv, Coord::InternalSystem ref, Vector* r
   FitsImage* ptr = currentContext->fits;
 
   while (ptr) {
-    Vector rr = ss * ptr->refToData;
+    Vector rr = ptr->refToDataV(ss);
     FitsBound* params = ptr->getDataParams(currentContext->secMode());
 
     if (rr[0]>=params->xmin && rr[0]<params->xmax && 
@@ -1260,7 +1357,7 @@ FitsImage* Base::isInCFits(const Vector& vv, Coord::InternalSystem ref, Vector* 
   FitsImage* ptr = currentContext->cfits;
 
   while (ptr) {
-    Vector rr = ss * ptr->refToData;
+    Vector rr = ptr->refToDataV(ss);
     FitsBound* params = ptr->getDataParams(currentContext->secMode());
 
     if (rr[0]>=params->xmin && rr[0]<params->xmax && 

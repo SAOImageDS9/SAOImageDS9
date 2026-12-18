@@ -1,0 +1,97 @@
+// Copyright (C) 1999-2021
+// Smithsonian Astrophysical Observatory, Cambridge, MA, USA
+// For conditions of distribution and use, see copyright notice in "copyright"
+
+#ifndef __tilewarp_h__
+#define __tilewarp_h__
+
+#include "vector.h"
+
+// A WCS mosaic tile's exact placement in the mosaic's reference frame,
+// for when one affine matrix (FitsImage::wcsToRef_) is not good enough -
+// a tile with real distortion (Roman GWCS polynomials, SIP, TPV) drifts
+// tens of pixels from its centre-fitted affine at the edges
+// (TODO_support_asdf_mosaics.md D-0, D-2).
+//
+// Two regular node grids, each node holding the exact mapped position, with
+// bilinear interpolation in between: a mesh, so it is continuous across
+// cell edges. The forward grid covers the tile's DATA rectangle and gives
+// ref coords; the inverse grid covers the tile's ref bounding box and gives
+// DATA coords. The node count comes from a tolerance, checked against the
+// exact map between nodes.
+//
+// "ref" here is the ref frame before FitsImage's rgbToRef, i.e. what
+// wcsToRef_ maps DATA coords to.
+
+class TileWarp {
+ public:
+  // The exact DATA -> ref map, batched: maps nn points (x[i], y[i]) into
+  // (ox[i], oy[i]). Returns 0 on failure; a point it cannot map is set to
+  // a non-finite value.
+  typedef int (*ExactMap)(void* cd, int nn, const double* x, const double* y,
+			  double* ox, double* oy);
+
+ private:
+  struct Grid {
+    double x0, y0;   // first node
+    double dx, dy;   // node spacing
+    int nx, ny;      // nodes per side
+    double* px;      // mapped x of each node, row major (ny rows of nx)
+    double* py;
+
+    Grid() : x0(0), y0(0), dx(1), dy(1), nx(0), ny(0), px(0), py(0) {}
+    ~Grid() {delete [] px; delete [] py;}
+    void alloc(int ww, int hh);
+    void eval(double x, double y, double* ox, double* oy) const;
+    // partial derivatives of the bilinear interpolant at (x, y)
+    void jacobian(double x, double y, double jj[4]) const;
+  };
+
+  Grid fwd_;
+  Grid inv_;
+  double width_, height_;   // tile DATA size
+  double err_;              // max |mesh - exact| found while checking, ref px
+  double margin_;           // max |exact - affine| over the tile, ref px
+  double affine_[6];        // footprint least-squares fit, DATA -> ref:
+                            // rx = a0 + a1 x + a2 y; ry = a3 + a4 x + a5 y
+
+  int buildForward(ExactMap, void*, int nn, double tol);
+  int buildInverse(int nn, double tol, ExactMap, void*);
+  int invertPoint(double rx, double ry, double* dx, double* dy) const;
+  void fitAffine();
+
+ public:
+  TileWarp();
+
+  // Build a warp for a tile of DATA size ww x hh. Returns NULL if the
+  // footprint affine already places the whole tile within tol ref pixels
+  // (no warp needed), or if the map cannot be sampled. maxn caps the
+  // nodes per side.
+  static TileWarp* build(ExactMap fwd, void* cd, double ww, double hh,
+			 double tol, int maxn =65);
+
+  Vector toRef(const Vector& data) const {
+    double x, y;
+    fwd_.eval(data[0], data[1], &x, &y);
+    return Vector(x, y);
+  }
+  Vector toData(const Vector& ref) const {
+    double x, y;
+    inv_.eval(ref[0], ref[1], &x, &y);
+    return Vector(x, y);
+  }
+  // the same, unboxed, for render loops
+  void toData(double rx, double ry, double* dx, double* dy) const {
+    inv_.eval(rx, ry, dx, dy);
+  }
+
+  // DATA -> ref footprint affine, as a row-vector Matrix argument list:
+  // Matrix(a, b, c, d, e, f) with x' = a x + c y + e, y' = b x + d y + f
+  void affine(double* a, double* b, double* c, double* d,
+	      double* e, double* f) const;
+  double margin() const {return margin_;}
+  double error() const {return err_;}
+  int nodes() const {return fwd_.nx;}
+};
+
+#endif

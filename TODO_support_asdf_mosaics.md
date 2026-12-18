@@ -15,7 +15,10 @@ repo root, explains why ASDF's WCS goes in through `wcs replace <which> <tempfil
 NULL-guard fix, §2.4 fix and **T-B (§1.4) are done, built and tested on the Mac**,
 plus a `parseWCS` bug found while testing (§1.5). **§5 step 4 (`mosaic wcs` for
 XISF, photo/TIFF+AVM, ASDF) is done too, tested on Roman L3 skycells (§3.5).**
-Next: per-tile bookkeeping (§3.3/§3.4), then D-2 (§2).
+Step 4 is in WIP commit `5150463f3`. **D-2 prototype (§2.5, uncommitted) renders
+Roman L2 tiles with seams under 0.1 px of mesh error**; most of the other
+`refToData` users are not warp-aware yet. Next: finish D-2 coverage (§2.5 list),
+then D-2a, then per-tile bookkeeping (§3.3/§3.4).
 
 ---
 
@@ -231,6 +234,53 @@ needs a per-cell lookup. Coordinate readout, region hit-testing, crop and
 pan/zoom bounds all use `dataToRef`/`refToData` and have to become cell-aware.
 Worth sketching the render loop change before committing.
 
+**D-2 design (2026-12-18).**
+
+- *Representation: a bilinear mesh, not independent per-cell affines.* Each
+  aligned tile gets a `TileWarp` (new `tksao/frame/tilewarp.{h,C}`): two
+  regular node grids, each node holding the exact mapped position, with
+  bilinear interpolation between nodes. Forward grid over the tile's DATA
+  rectangle → ref coords; inverse grid over the tile's ref bounding box →
+  DATA coords. A mesh is continuous (no cracks or overlaps at cell edges, which
+  independently fitted affines would leave), and lookup is a floor plus four
+  multiply-adds. Bilinear interpolation of nodes is somewhat less accurate per
+  cell than a least-squares affine, so the node count comes from a tolerance
+  (default 0.1 px, measured at cell centres and edge midpoints against AST):
+  N = 4, 8, 16, 32, 64 per side until it passes. D-0 suggests 16–32 for Roman L2.
+- *Exact map.* The same `cvt` FrameSet `calcAlignWCS` builds (tile FITS pixel
+  → reference FITS pixel), sampled with `astTran2`, with `ref = cvt(d+.5)-.5`
+  matching `wcsToRef_ = T(.5)·A·T(-.5)`. The inverse grid is built by Newton
+  iteration on the forward mesh, not from AST's inverse (GWCS polynomial
+  inverses may be iterative or missing), so forward∘inverse is consistent by
+  construction; it is then checked against AST's forward map.
+- *No warp when it isn't needed.* If the affine is already within tolerance
+  everywhere on the tile (L3 skycells, plain TAN FITS, XISF, AVM), the tile
+  keeps today's matrix path unchanged.
+- *The affine stays.* `wcsToRef_` becomes the footprint least-squares fit
+  (D-1) when there is a warp, and the whole `Matrix` family keeps meaning
+  "the tile's best global affine": bounds, panner, zoom-to-fit, crop
+  rectangles, lengths and angles keep using it (≤ ~1% scale error on Roman).
+  `TileWarp` stores the max |exact − affine| as a margin, so loops can reject
+  a tile with the affine first and pay for the mesh only near it.
+- *What becomes exact, in order:*
+  1. `Frame::fillImage` (prototype first), then `fillMask`, `FrameRGB`,
+     `FrameT`, `FrameMultiColor`. Per tile: `ref = screen·sysToRef`,
+     `data = warp→toData(ref)`, then today's bounds test.
+  2. Point conversions in `fitsmap.C` (IMAGE/PHYSICAL/DETECTOR/AMPLIFIER and
+     every WCS system all go through `refToImage`/`imageToRef`).
+  3. Tile hit-testing (`Base::isInCFits`, `isInFits` and the like).
+  4. Region statistics and analysis (`frblt.C`, ~30 `refToData` uses), crop,
+     cuts, contours-to-sky.
+- *Reference stays tile 1's pixel grid for D-2.* Alignment between tiles is
+  still exact with that choice (both tiles go through the same sky → ref map),
+  but far tiles see tile 1's extrapolated polynomial: distorted display and
+  possibly bad inverse convergence. That is what D-2a fixes; it reuses the same
+  machinery with a different reference FrameSet.
+- *Test.* L2 `wfi01` + `wfi10` (f146, same exposure, today 33 px off) and the
+  f213 dithers: a self-check of the mesh against AST at random points
+  (`DebugMosaic`), plus readout across tiles. L3 and FITS mosaics must come out
+  with no warp and identical numbers.
+
 **D-2a: A TAN mosaic reference grid** (goes with D-2). Build the
 reference as an undistorted TAN projection at tile 1's centre, scale and
 orientation, and align *every* tile (tile 1 included) to it through cells. This
@@ -253,6 +303,62 @@ command later.
 **Recommendation (revised after D-0):** skip D-1. Go to D-2 + D-2a, with
 tolerance-driven cell counts (expect 8–16 per side for Roman detectors). Keep
 D-4 as a possible separate feature.
+
+### 2.5 D-2 prototype as implemented (2026-12-18, uncommitted)
+
+- `tksao/frame/tilewarp.{h,C}` (new; listed in `tksao/configure{,.ac}`): class
+  `TileWarp`, a bilinear forward mesh DATA → ref and a Newton-inverted inverse
+  mesh ref → DATA. Node count per side grows 5→9→17→33→65 until the error at
+  half-step check points is ≤ tol. `build()` returns NULL when a least-squares
+  affine is already within tol, so undistorted mosaics keep today's path.
+- `Base::calcAlignWarp` (`base.C`) builds the same AST `cvt` as `calcAlignWCS`
+  and hands it to `TileWarp::build`. With a warp, the tile's `wcsToRef_` is the
+  warp's least-squares affine (the footprint fit), not the centre linearization.
+- `Context::processMosaicKeywords` builds a warp per WCSMOSAIC tile. Tolerance is
+  **env `DS9_MOSAIC_WARP`** (default 0.1 px, 0 = off): a PROTOTYPE knob, to be
+  replaced by a preference or removed before merge.
+- Warp-aware so far: `Frame::fillImage` (per-tile table, quick reject on the
+  affine with a slack of the affine margin, then `toData`), `findFits`,
+  `isInFits`, `isInCFits`, and 2-D `mapFromRef`/`mapToRef` (so coordinates,
+  the pan readout and anything built on `mapToRef` see the warped position).
+
+**Measured.** Roman L2 f213, 6 `_cal` tiles (the D-0 set):
+
+| tile | nodes/side | mesh error | affine off by |
+|---|---|---|---|
+| `…002_0002_wfi16` | 17 | 0.056 px | 3.5 px |
+| `…002_0003_wfi16` | 33 | 0.071 px | 16.3 px |
+| `…003_0001_wfi18` | 33 | 0.063 px | 22.6 px |
+| `…006_0001_wfi09` | 33 | 0.065 px | 30.8 px |
+| `…007_0001_wfi07` | 33 | 0.059 px | 9.6 px |
+
+Probing a 21×21 grid of points over the mosaic: at the 43 points that land on a
+tile other than tile 1, the sky that tile reports vs tile 1's WCS at the same
+ref point differs by median 0.23″ / max 2.23″ with warps off, and median 0.055″
+/ max 0.17″ with warps on. 0.055″ is the probe's own half-pixel offset (it is
+also the error on tile 1 itself). The worst remaining points sit far outside
+tile 1 at a corner of another tile, where tile 1's GWCS polynomial is being
+extrapolated, so the residual is probably the reference, not the mesh (D-2a's
+TAN reference removes that question). Render of the 6-tile mosaic at zoom fit:
+0.40 s on, 0.39 s off.
+
+Not distorted: an L3 skycell mosaic (3 f158 cells) builds no warp. The FITS
+`ch4.nonan` + `mips24.nonan` mosaic **does** get one (5 nodes, affine off by
+0.21 px over its 5810 px height), so 0.1 px changes an existing FITS mosaic
+slightly. If that is unwanted, a default of 0.5 px leaves it alone.
+
+**Known costs.** Every tile load reruns `processMosaicKeywords` over all tiles,
+so warps are rebuilt N(N+1)/2 times for N tiles (the debug log shows it). Cache
+the warp per tile and rebuild only on WCS change.
+
+**Not warp-aware yet** (still use the affine `refToData`/`dataToRef`, so up to
+the "affine off by" figure wrong on distorted tiles):
+- `fillMask`, and the `FrameRGB`, `FrameT`, `FrameMultiColor` fill loops;
+- region statistics and pixel tables (`frblt.C`, `fitsanalysis`), crop, cuts
+  over a region, contours (they are drawn in ref space from each tile);
+- lengths and angles (`mapLenFromRef`, `mapAngle*`) — the affine is fine there;
+- panner/magnifier: they call the frame's fill, so they follow `fillImage`
+  once their paths are checked.
 
 ### 2.4 Side bug found while reading
 

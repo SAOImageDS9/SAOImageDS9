@@ -2090,6 +2090,18 @@ int Context::nhdu()
   return dd;
 }
 
+// ref pixels: how closely a WCS mosaic tile must be placed before it
+// needs no warp, and how closely the warp must then place it.
+// PROTOTYPE (D-2): DS9_MOSAIC_WARP=<tol> in the environment overrides it,
+// and 0 turns warps off, for before/after comparisons. Remove or make a
+// real preference before this lands.
+static double mosaicWarpTol()
+{
+  const char* ee = getenv("DS9_MOSAIC_WARP");
+  return ee && *ee ? atof(ee) : .1;
+}
+#define MOSAIC_WARP_TOL mosaicWarpTol()
+
 int Context::processMosaicKeywords(FitsImage* ptr)
 {
   while (ptr) {
@@ -2112,12 +2124,26 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	  // nothing can be aligned to it. See mosaicPending().
 	  if (!fits->hasWCS(mosaicSystem) || !sptr->hasWCS(mosaicSystem)) {
 	    sptr->setwcsToRef(Matrix());
+	    sptr->setWarp(NULL);
 	    break;
 	  }
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);
+
+	  // A tile with real distortion gets an exact mesh as well, and
+	  // its affine becomes the mesh's footprint fit (D-2).
+	  double tol = MOSAIC_WARP_TOL;
+	  TileWarp* ww = tol > 0 ?
+	    parent_->calcAlignWarp(fits, sptr, mosaicSystem, mosaicSystem,
+				   Coord::ICRS, tol) : NULL;
+	  if (ww) {
+	    double a, b, c, d, e, f;
+	    ww->affine(&a, &b, &c, &d, &e, &f);
+	    mm = Matrix(a, b, c, d, e, f);
+	  }
 	  sptr->setwcsToRef(mm);
+	  sptr->setWarp(ww);
 	}
 	break;
       default:

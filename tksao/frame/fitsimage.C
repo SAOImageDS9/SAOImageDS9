@@ -113,6 +113,8 @@ FitsImage::FitsImage(Context* cx, Tcl_Interp* pp)
   wfpc2Header_ =NULL;
   wcs0Header_ =NULL;
 
+  warp_ =NULL;
+
   iisMode_ =0;
   iiszt_ =0;
 
@@ -176,6 +178,8 @@ FitsImage::~FitsImage()
     delete [] wcsYaml_;
   if (wcsCards_)
     delete [] wcsCards_;
+  if (warp_)
+    delete warp_;
   if (wfpc2Header_)
     delete wfpc2Header_;
   if (wcs0Header_)
@@ -2838,6 +2842,9 @@ void FitsImage::updateMatrices(Matrix& rgbToRef,
 {
   dataToRef = wcsToRef_ * rgbToRef;
   refToData = dataToRef.invert();
+
+  warpToRef_ = rgbToRef;
+  refToWarp_ = rgbToRef.invert();
 
   dataToUser = dataToRef * refToUser;
   userToData = dataToUser.invert();

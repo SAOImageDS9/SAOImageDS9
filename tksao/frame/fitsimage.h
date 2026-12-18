@@ -10,6 +10,7 @@
 
 #include "vector.h"
 #include "vector3d.h"
+#include "tilewarp.h"
 #include "vectorstr.h"
 #include "fitsdata.h"
 #include "coord.h"
@@ -168,6 +169,11 @@ class FitsImage {
   FitsHead* wcs0Header_;
 
   Matrix wcsToRef_;          // iraf/wcs matrix
+  // exact WCS mosaic placement, when wcsToRef_ alone is not good enough
+  // (distortion); NULL otherwise. wcsToRef_ is then its footprint affine.
+  TileWarp* warp_;
+  Matrix refToWarp_;         // ref -> the warp's ref (undoes rgbToRef)
+  Matrix warpToRef_;
 
  public:
   AstFrameSet* ast_;  // ast frameset;
@@ -649,6 +655,25 @@ class FitsImage {
 
   const Matrix& wcsToRef() {return wcsToRef_;}
   void setwcsToRef(Matrix mm) {wcsToRef_ = mm;}
+
+  // WCS mosaic warp (TODO_support_asdf_mosaics.md D-2). Takes ownership.
+  TileWarp* warp() {return warp_;}
+  void setWarp(TileWarp* ww) {if (warp_) delete warp_; warp_ = ww;}
+
+  // Point maps between ref and DATA/IMAGE that honour the warp. Use these,
+  // not the refToData/refToImage matrices, wherever a single point has to
+  // land on the right pixel of a distorted mosaic tile; the matrices stay
+  // the tile's best global affine, which is what bounds and lengths want.
+  Vector refToDataV(const Vector& rr)
+  {return warp_ ? warp_->toData(rr*refToWarp_) : rr*refToData;}
+  Vector dataToRefV(const Vector& dd)
+  {return warp_ ? warp_->toRef(dd)*warpToRef_ : dd*dataToRef;}
+  Vector refToImageV(const Vector& rr)
+  {return warp_ ? refToDataV(rr)*dataToImage : rr*refToImage;}
+  Vector imageToRefV(const Vector& ii)
+  {return warp_ ? dataToRefV(ii*imageToData) : ii*imageToRef;}
+  // render loops: the warp's own ref of a ref point is rx,ry * refToWarp_
+  const Matrix& refToWarp() {return refToWarp_;}
 };
 
 // Fits

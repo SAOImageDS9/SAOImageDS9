@@ -651,15 +651,48 @@ FitsImageAsdf::FitsImageAsdf(Context* cx, Tcl_Interp* pp,
   // for FitsImageXisf below.
   if (!af->isValid() && af->errorMessage())
     Tcl_AppendResult(pp, "ASDF: ", af->errorMessage(), NULL);
+
+  // The GWCS, set before process(): process() -> load() -> block() ->
+  // resetWCS() builds the WCS from wcsYaml_/wcsCards_, so the image has
+  // it from the first build, keeps it through `block', and a WCS mosaic
+  // can place the tile as it loads. Anything worth telling the user goes
+  // to the global asdf(wcsnote) for ds9/library/asdf.tcl to report: the
+  // load itself has succeeded either way. (T-A, see
+  // TODO_support_asdf_mosaics.md 1.6.)
+  string out, note;
+  int wcs = ASDF_WCS_NONE;
+  if (af->isValid() && af->asdfFile())
+    wcs = asdfWcs(af->asdfFile(),
+		  af->asdfFile()->find(path && *path ? path : "roman/data"),
+		  out, note);
+  if (wcs == ASDF_WCS_YAML)
+    wcsYaml_ = dupstr(out.c_str());
+  else if (wcs == ASDF_WCS_CARDS)
+    wcsCards_ = dupstr(out.c_str());
+
   fits_ = af;
   process(name, id);
+
+  // Whether AST could read it is not known yet - the WCS is built later
+  // in the load - so asdf.tcl checks that afterwards, when wcskind says
+  // there was one to read.
+  Tcl_SetVar2(pp, "asdf", "wcsnote", note.c_str(), TCL_GLOBAL_ONLY);
+  Tcl_SetVar2(pp, "asdf", "wcskind",
+	      wcs == ASDF_WCS_YAML || wcs == ASDF_WCS_CARDS ? "1" : "0",
+	      TCL_GLOBAL_ONLY);
 }
 
 FitsImageAsdfNext::FitsImageAsdfNext(Context* cx, Tcl_Interp* pp,
-				     const char* name, FitsFile* prev, int id)
+				     const char* name, FitsImage* prev, int id)
   : FitsImage(cx, pp)
 {
-  fits_ = new FitsAsdfNext(prev);
+  // every plane of a cube carries the first plane's GWCS, its own copy
+  if (prev->wcsYaml())
+    wcsYaml_ = dupstr(prev->wcsYaml());
+  if (prev->wcsCards())
+    wcsCards_ = dupstr(prev->wcsCards());
+
+  fits_ = new FitsAsdfNext(prev->fitsFile());
   process(name, id);
 }
 
@@ -4074,8 +4107,8 @@ AstFrameSet* FitsImage::yaml2ast(const char* yamltext)
   //
   // The FITS-card path cannot reach this. replaceWCS() sends anything
   // starting "#ASDF-FITS-WCS" to replaceWCSCards() instead, and those
-  // cards already carry the correction as CRPIX+1 (AsdfFitsWcsImagingCards
-  // in ds9/library/asdf.tcl).
+  // cards already carry the correction as CRPIX+1 (asdfFitsWcsImagingCards
+  // in fitsy/asdf.C).
   {
     int nin = astGetI(frameSet, "Nin");
     if (astOK && nin > 0) {

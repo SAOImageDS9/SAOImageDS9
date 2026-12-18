@@ -1287,7 +1287,7 @@ int Context::load(Base::MemType which, const char* fn,
       next = new FitsImageFitsNextVar(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
       break;
     case Base::ASDF:
-      next = new FitsImageAsdfNext(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
+      next = new FitsImageAsdfNext(this, parent_->interp, fn, ptr, ii+1);
       break;
     case Base::XISF:
       next = new FitsImageXisfNext(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
@@ -1512,7 +1512,7 @@ int Context::loadMosaic(Base::MemType which, const char* fn,
       next = new FitsImagePhotoCubeNext(this, parent_->interp, fn, sptr->baseFile(), ii+1);
       break;
     case Base::ASDF:
-      next = new FitsImageAsdfNext(this, parent_->interp, fn, sptr->fitsFile(), ii+1);
+      next = new FitsImageAsdfNext(this, parent_->interp, fn, sptr, ii+1);
       break;
     case Base::XISF:
       next = new FitsImageXisfNext(this, parent_->interp, fn, sptr->fitsFile(), ii+1);

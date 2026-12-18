@@ -22,7 +22,7 @@ contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
 committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
 is committed (`881abe37e`). **`Tests/mosaicwcs.sh` written: 23/23 pass (§4.2), uncommitted in the Tests repo.**
-The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). The panner is checked and needs no change (§2.8). Next: T-A.
+The `DS9_MOSAIC_*` env knobs are retired (fixed defaults, §2.7). The panner is checked and needs no change (§2.8). **T-A is done (§1.6):** ASDF's WCS is built in C++ as the array loads.
 
 ---
 
@@ -123,6 +123,58 @@ readout, crop, regions) has to tolerate pending tiles. Audit with
 
 **Recommendation:** T-B first, because it unblocks all three formats with no
 bison/flex work. Do T-A for ASDF afterwards as cleanup.
+
+### 1.6 T-A design (started 2026-12-18)
+
+Hook: `FitsImageAsdf::FitsImageAsdf` sets `wcsYaml_` or `wcsCards_` **before**
+`process()`. `process()` → `load()` → `block()` → `resetWCS()` already rebuilds
+from those members, so the WCS exists from the first build, survives `block`,
+and needs no Tcl attach, temp file or tile index (`LoadedTileWhich`).
+
+Port to a new `fitsy/asdfwcs.C` (text-based, same semantics as the Tcl):
+`AsdfExtractKeySubtree` (keys wcs/wcs_l2/wcs_l1 at indent "  " then "",
+then `wcs` at "    "), `AsdfIsBareTransform`/`AsdfWrapBareTransform`,
+the 4-line header (`#ASDF 1.0.0`, `%YAML 1.1`, `%TAG ! tag:stsci.edu:asdf/`,
+`--- !core/asdf-1.1.0`), `AsdfResolveNdarrays` (reuse `asdfYaml`/`asdfArray`
+and `FitsAsdfFile::block`; numbers as YAML 1.1 floats, cf. `AsdfYamlNum`),
+`AsdfFitsWcsImagingCards` (+Body, InlineNdarray, CelestialRadesys, FitsCard;
+`%.17g`), and the grid guard (`AsdfWcsGridShape` = node resolved from `data`
+like `AsdfResolvePath`: has `/` → as is; `roman/data`; unique tail match;
+`AsdfSameGrid` = last two dims equal).
+
+Outcomes → a note for Tcl in global `asdf(wcsnote)` (Tcl_SetVar, no grammar):
+none found = silent; extraction error = "unable to extract WCS"; unknown grid
+= "cannot tell which array the WCS describes"; grid mismatch = silent;
+built but `!hasWCS` after process = "AST could not read this WCS".
+Masks get their own WCS in C++ (harmless now: it is the mask's FitsImage,
+not `$current(frame) wcs replace` on the image, that the old bug hit).
+Tcl `AsdfLoadArray`: drop the attach block, Warning the note, keep
+`MosaicWCSCheckPending`. Then delete the dead Tcl procs.
+
+**Done 2026-12-18.** As designed above, with these details:
+- `asdfWcs()` and its helpers are appended to `fitsy/asdf.C` (no new source
+  file, so no autoconf change); `ASDF_WCS_*` codes in `fitsy/asdf.h`.
+- `FitsImageAsdfNext` now takes the previous plane's `FitsImage*` and copies
+  its `wcsYaml_`/`wcsCards_`, so every cube plane has the WCS (new public
+  getters `wcsYaml()`/`wcsCards()`).
+- C++ reports through two Tcl globals: `asdf(wcsnote)` (a message, or "") and
+  `asdf(wcskind)` (1 if a WCS was produced). "AST could not read this WCS"
+  stays in Tcl (`has wcs wcs` after the load, non-mosaic only): in the
+  constructor the WCS isn't built yet, so checking there warned on every file.
+- Rank check only for block-stored arrays: inline arrays may omit `shape:`
+  (rank 0), and rejecting them dropped 30 fixtures' WCS on the first try.
+- 20 Tcl procs deleted from `ds9/library/asdf.tcl` (~530 lines:
+  `AsdfExtractWcsText`, `AsdfAttachWcs*`, `AsdfResolveNdarrays`, `AsdfNest`,
+  `AsdfYamlNum`, `AsdfFitsWcsImaging*`, the grid guard, ...). Gotcha when
+  doing that by script: `AsdfWrapBareTransform`'s braced YAML template ends
+  with `}` in column 0, which looks like the end of the proc.
+- `fitsy asdf coefficients` (tclfitsy) has no callers now; left in place.
+- Masks now get their own WCS on their own image (FITS masks always did).
+
+Results: `asdf.sh` 193/0 (+4/0, 3/0) with every warning/error message
+identical to the pre-T-A run; `mosaicwcs.sh` 24/24; `backup.sh mosaic`
+passes; a Roman L3 coadd (cards path) matches pure TAN to ~1e-7° and keeps
+its WCS through `block to 2` and back.
 
 ### 1.5 T-B as implemented (2026-12-18)
 
@@ -833,4 +885,4 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 6e. ~~ASDF reader: GWCS transform arrays stored in blocks are misread.~~ Fixed (§4.2).
 6d. ~~Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance.~~ Done (§2.7).
 6f. ~~Panner in TAN mode.~~ Checked, correct, no change (§2.8).
-7. T-A: move ASDF WCS extraction into C++.
+7. ~~T-A: move ASDF WCS extraction into C++.~~ Done (§1.6).

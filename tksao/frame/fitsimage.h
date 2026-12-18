@@ -505,6 +505,8 @@ class FitsImage {
   int hasDTMV() {return keyDTMV;}
 
   FitsHead* wcsAltHeader() {return wcsAltHeader_;}
+  const char* wcsYaml() {return wcsYaml_;}
+  const char* wcsCards() {return wcsCards_;}
 
   int isIIS() {return iisMode_;}
   Vector& iisz() {return iisz_;}
@@ -988,7 +990,7 @@ public:
 
 class FitsImageAsdfNext : public FitsImage {
 public:
-  FitsImageAsdfNext(Context*, Tcl_Interp*, const char*, FitsFile*, int);
+  FitsImageAsdfNext(Context*, Tcl_Interp*, const char*, FitsImage*, int);
 };
 
 // XISF

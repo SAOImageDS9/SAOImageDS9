@@ -11,7 +11,7 @@ proc PrefsDialog {{which {}}} {
 
     # see if we already have a window visible
     if {[winfo exists $iprefs(top)]} {
-	raise $iprefs(top)
+	DialogRaise $iprefs(top)
 	return
     }
 

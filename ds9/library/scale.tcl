@@ -218,7 +218,7 @@ proc ScaleDialog {} {
     # see if we already have a window visible
 
     if {[winfo exists $iscale(top)]} {
-	raise $iscale(top)
+	DialogRaise $iscale(top)
 	return
     }
 
@@ -983,7 +983,7 @@ proc ScaleGhsDialog {} {
     set w {.ghs}
 
     if {[winfo exists $w]} {
-	raise $w
+	DialogRaise $w
 	return
     }
 

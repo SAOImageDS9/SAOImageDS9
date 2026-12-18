@@ -33,7 +33,7 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 
     # see if we already have a window visible
     if {[winfo exists $w]} {
-	raise $w
+	DialogRaise $w
     } else {
 	# add it to our xpa list
 	lappend ihv(windows) $varname

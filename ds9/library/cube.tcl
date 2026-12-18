@@ -362,7 +362,7 @@ proc CubeDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $icube(top)]} {
-	raise $icube(top)
+	DialogRaise $icube(top)
 	return
     }
 

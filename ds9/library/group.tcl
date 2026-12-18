@@ -43,7 +43,7 @@ proc GroupDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $igroup(top)]} {
-	raise $igroup(top)
+	DialogRaise $igroup(top)
 	return
     }
 

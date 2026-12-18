@@ -12,7 +12,7 @@ proc SAMPHubDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $isamphub(top)]} {
-	raise $isamphub(top)
+	DialogRaise $isamphub(top)
 	return
     }
 

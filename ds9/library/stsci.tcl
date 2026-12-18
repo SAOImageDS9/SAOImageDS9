@@ -26,7 +26,7 @@ proc STSCIDialog {} {
     global wcs
 
     if {[winfo exists $istsci(top)]} {
-	raise $istsci(top)
+	DialogRaise $istsci(top)
 	return
     }
 

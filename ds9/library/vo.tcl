@@ -139,7 +139,7 @@ proc VODialog {} {
     global ds9
 
     if {[winfo exists $ivo(top)]} {
-	raise $ivo(top)
+	DialogRaise $ivo(top)
 	return
     }
 

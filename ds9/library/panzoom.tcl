@@ -381,7 +381,7 @@ proc PanZoomDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ipanzoom(top)]} {
-	raise $ipanzoom(top)
+	DialogRaise $ipanzoom(top)
 	return
     }
 

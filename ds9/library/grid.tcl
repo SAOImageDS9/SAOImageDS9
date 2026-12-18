@@ -609,7 +609,7 @@ proc GridDialog {} {
     # see if we already have a window visible
 
     if {[winfo exists $igrid(top)]} {
-	raise $igrid(top)
+	DialogRaise $igrid(top)
 	return
     }
 

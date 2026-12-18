@@ -25,7 +25,7 @@ proc SAODialog {} {
     global wcs
 
     if {[winfo exists $isao(top)]} {
-	raise $isao(top)
+	DialogRaise $isao(top)
 	return
     }
 

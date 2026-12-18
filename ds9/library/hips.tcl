@@ -1054,7 +1054,7 @@ proc HiPSDialog {} {
     set w $hipslist(top)
     set mb $hipslist(mb)
     if {[winfo exists $w]} {
-	raise $w
+	DialogRaise $w
 	return
     }
     if {![info exists hipslist(filter)]} {

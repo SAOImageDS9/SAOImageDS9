@@ -39,7 +39,7 @@ proc PixelTableDialog {} {
     global ds9
 
     if {[winfo exists $ipixel(top)]} {
-	raise $ipixel(top)
+	DialogRaise $ipixel(top)
 	return
     }
 	

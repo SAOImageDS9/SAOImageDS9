@@ -28,7 +28,7 @@ proc SkyViewDialog {} {
     global wcs
 
     if {[winfo exists $iskyview(top)]} {
-	raise $iskyview(top)
+	DialogRaise $iskyview(top)
 	return
     }
 

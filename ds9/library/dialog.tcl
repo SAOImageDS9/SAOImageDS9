@@ -67,6 +67,19 @@ proc DialogCenter {w} {
     }
 }
 
+# Bring an existing dialog back to the front when it is asked for again.
+# raise alone is not enough: it leaves a minimized (iconic) window
+# minimized, and on Aqua it only reorders the window without making it
+# the active one.
+proc DialogRaise {w} {
+    switch -- [wm state $w] {
+	iconic -
+	withdrawn {wm deiconify $w}
+    }
+    raise $w
+    focus $w
+}
+
 proc DialogWait {w varname {focus {}}} {
     upvar $varname var
 

@@ -862,7 +862,7 @@ proc MovieStatusDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $imovie(top)]} {
-	raise $imovie(top)
+	DialogRaise $imovie(top)
 	return
     }
 

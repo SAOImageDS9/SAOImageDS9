@@ -13,7 +13,7 @@ proc PlotGUI {varname} {
     
     # see if we already have a window visible
     if {[winfo exists $var(gui,top)]} {
-	raise $var(gui,top)
+	DialogRaise $var(gui,top)
 	return
     }
 

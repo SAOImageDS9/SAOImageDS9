@@ -922,7 +922,7 @@ proc WidthDashDialog {varname dashlist cmd} {
 
     set w {.dashlist}
     if {[winfo exists $w]} {
-	raise $w
+	DialogRaise $w
 	return
     }
 

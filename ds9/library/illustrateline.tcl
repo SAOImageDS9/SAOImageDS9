@@ -238,7 +238,7 @@ proc IllustrateLineDialog {id} {
 
     # see if we already have a header window visible
     if {[winfo exists $var(top)]} {
-	raise $var(top)
+	DialogRaise $var(top)
 	return
     }
 

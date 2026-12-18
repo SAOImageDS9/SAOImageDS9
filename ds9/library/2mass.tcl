@@ -26,7 +26,7 @@ proc 2MASSDialog {} {
     global wcs
 
     if {[winfo exists $itwomass(top)]} {
-	raise $itwomass(top)
+	DialogRaise $itwomass(top)
 	return
     }
 

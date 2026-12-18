@@ -2577,7 +2577,7 @@ proc TileDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $itile(top)]} {
-	raise $itile(top)
+	DialogRaise $itile(top)
 	return
     }
 

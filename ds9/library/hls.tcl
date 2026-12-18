@@ -132,7 +132,7 @@ proc HLSDialog {} {
 
     # see if we already have a window visible
     if {[winfo exists $ihls(top)]} {
-	raise $ihls(top)
+	DialogRaise $ihls(top)
 	return
     }
 

@@ -23,7 +23,7 @@ proc SimpleTextDialog {varname title width height action pos txt
     set var(mb) ".${varname}mb"
 
     if {[winfo exists $var(top)]} {
-	raise $var(top)
+	DialogRaise $var(top)
     } else {
 	# create window
 	Toplevel $var(top) $var(mb) 7 $title "SimpleTextDestroy $varname"

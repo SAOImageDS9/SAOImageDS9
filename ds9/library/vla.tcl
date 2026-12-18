@@ -26,7 +26,7 @@ proc VLADialog {} {
     global wcs
 
     if {[winfo exists $ivla(top)]} {
-	raise $ivla(top)
+	DialogRaise $ivla(top)
 	return
     }
 

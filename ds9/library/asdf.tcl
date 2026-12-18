@@ -442,7 +442,7 @@ proc DisplayAsdfHeader {frame} {
     }
 
     if {[winfo exists .asdfhdr-$frame]} {
-        raise .asdfhdr-$frame
+        DialogRaise .asdfhdr-$frame
         return
     }
 

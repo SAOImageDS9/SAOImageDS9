@@ -376,108 +376,144 @@ proc AsdfExtractWcsText {tree fn {keys {wcs wcs_l2 wcs_l1}} {metaKeys wcs}} {
 # tree. The frame's own header is synthetic - the dimensions and BITPIX
 # FitsAsdf gave it, plus BLANK - and has nothing worth displaying.
 
-proc AsdfSetTree {frame fn tree} {
+# Kept per tile: a WCS mosaic can hold several ASDF files, each with its
+# own tree. `id' is the tile's number as `get fits file name <id>' and the
+# FITS header menu count it (the first slice of the tile, LoadedTileWhich);
+# a plain ASDF frame has the one tile, 1.
+proc AsdfSetTree {frame fn tree {id 1}} {
     global asdf
 
     if {$frame == {}} {
 	return
     }
-    set asdf(tree,$frame) $tree
-    set asdf(file,$frame) $fn
+    set asdf(tree,$frame,$id) $tree
+    set asdf(file,$frame,$id) $fn
 }
 
-proc AsdfHasTree {frame} {
+# The tiles of a frame that hold an ASDF tree, in order.
+proc AsdfTreeIds {frame} {
     global asdf
 
-    return [expr {$frame != {} && [info exists asdf(tree,$frame)]}]
+    set ids {}
+    foreach kk [array names asdf -glob "tree,$frame,*"] {
+	lappend ids [lindex [split $kk ,] end]
+    }
+    return [lsort -integer $ids]
 }
 
-proc AsdfGetTree {frame} {
+# With no id: whether any tile of the frame has one.
+proc AsdfHasTree {frame {id {}}} {
     global asdf
 
-    if {![AsdfHasTree $frame]} {
+    if {$frame == {}} {
+	return 0
+    }
+    if {$id eq {}} {
+	return [expr {[llength [AsdfTreeIds $frame]] > 0}]
+    }
+    return [info exists asdf(tree,$frame,$id)]
+}
+
+# With no id: the first tile's.
+proc AsdfGetTree {frame {id {}}} {
+    global asdf
+
+    if {$id eq {}} {
+	set id [lindex [AsdfTreeIds $frame] 0]
+    }
+    if {$id eq {} || ![AsdfHasTree $frame $id]} {
 	return {}
     }
-    return $asdf(tree,$frame)
+    return $asdf(tree,$frame,$id)
 }
 
-# Closes the viewer window without dropping the cache - what the `header
+# Closes the viewer windows without dropping the cache - what the `header
 # close` command wants. DestroyHeader/DestroyHeaderOne in header.tcl only
 # know about the hd-* FITS header windows, so this is a separate teardown.
-proc AsdfDestroyHeader {frame} {
+# With no id, every tile's.
+proc AsdfDestroyHeader {frame {id {}}} {
     if {$frame == {}} {
 	return
     }
 
-    set varname "asdf-$frame"
-    global $varname
-    if {[info exists $varname]} {
-	SimpleTextDestroy $varname
+    set ids $id
+    if {$id eq {}} {
+	set ids [AsdfTreeIds $frame]
     }
+    foreach id $ids {
+	set varname "asdf-$frame-$id"
+	global $varname
+	if {[info exists $varname]} {
+	    SimpleTextDestroy $varname
+	}
 
-    AsdfHeaderTreeDestroy "asdfhdr-$frame"
+	AsdfHeaderTreeDestroy "asdfhdr-$frame-$id"
+    }
 }
 
-# Drops the cache and closes the viewer with it, so it can't keep showing
-# a file the frame no longer holds.
+# Drops the cache and closes the viewers with it, so they can't keep
+# showing a file the frame no longer holds.
 proc AsdfClearTree {frame} {
     global asdf
 
     if {$frame == {}} {
 	return
     }
-    unset -nocomplain asdf(tree,$frame)
-    unset -nocomplain asdf(file,$frame)
-
     AsdfDestroyHeader $frame
+    array unset asdf "tree,$frame,*"
+    array unset asdf "file,$frame,*"
 }
 
 # Tree dialogs adapted from embray/libasdf-support 4f5ab256a.
 # Parse exactly the snapshot whose source ranges Copy and Save use.
-proc DisplayAsdfHeader {frame} {
+proc DisplayAsdfHeader {frame {id {}}} {
     global asdf
 
-    if {![AsdfHasTree $frame]} {
+    if {$id eq {}} {
+	set id [lindex [AsdfTreeIds $frame] 0]
+    }
+    if {$id eq {} || ![AsdfHasTree $frame $id]} {
 	return
     }
 
-    if {[winfo exists .asdfhdr-$frame]} {
-        raise .asdfhdr-$frame
+    if {[winfo exists .asdfhdr-$frame-$id]} {
+        raise .asdfhdr-$frame-$id
         return
     }
 
     # the tree navigator; the plain text dump if the YAML cannot be walked
-    if {[catch {fitsy asdf yaml $asdf(tree,$frame)} nodes] || ![llength $nodes]} {
-	AsdfHeaderText $frame
+    if {[catch {fitsy asdf yaml $asdf(tree,$frame,$id)} nodes] ||
+	![llength $nodes]} {
+	AsdfHeaderText $frame $id
 	return
     }
-    AsdfHeaderTreeDialog $frame $nodes
+    AsdfHeaderTreeDialog $frame $id $nodes
 }
 
 # The YAML tree as plain text, which is also what the header viewer
 # showed before it became a tree.
-proc AsdfHeaderText {frame} {
+proc AsdfHeaderText {frame id} {
     global asdf
 
-    if {![AsdfHasTree $frame]} {
+    if {![AsdfHasTree $frame $id]} {
 	return
     }
 
-    set varname "asdf-$frame"
+    set varname "asdf-$frame-$id"
     global $varname
 
-    SimpleTextDialog $varname [file tail $asdf(file,$frame)] 80 40 \
-	insert top $asdf(tree,$frame)
+    SimpleTextDialog $varname [file tail $asdf(file,$frame,$id)] 80 40 \
+	insert top $asdf(tree,$frame,$id)
 }
 
 # The header viewer for an ASDF frame: the YAML directives as text, then
 # the document as a tree. Any node can be copied, which copies its source
 # text as a source excerpt. `nodes' is `fitsy asdf yaml'.
-proc AsdfHeaderTreeDialog {frame nodes} {
+proc AsdfHeaderTreeDialog {frame id nodes} {
     global asdf
     global ds9
 
-    set varname "asdfhdr-$frame"
+    set varname "asdfhdr-$frame-$id"
     upvar #0 $varname var
     global $varname
 
@@ -485,12 +521,14 @@ proc AsdfHeaderTreeDialog {frame nodes} {
     set var(mb) ".${varname}mb"
 
     set var(frame) $frame
-    set tree $asdf(tree,$frame)
+    set var(id) $id
+    set tree $asdf(tree,$frame,$id)
     set var(tree) $tree
+    set var(file) $asdf(file,$frame,$id)
 
     set w $var(top)
     set mb $var(mb)
-    Toplevel $w $mb 7 [file tail $asdf(file,$frame)] \
+    Toplevel $w $mb 7 [file tail $var(file)] \
 	[list AsdfHeaderTreeDestroy $varname]
 
     # Save and Print are SimpleText's, writing the tree text rather than a
@@ -510,7 +548,7 @@ proc AsdfHeaderTreeDialog {frame nodes} {
 	-accelerator "${ds9(ctrl)}P"
     $mb.file add separator
     $mb.file add command -label "[msgcat::mc {View as Text}]..." \
-	-command [list AsdfHeaderText $frame]
+	-command [list AsdfHeaderText $frame $id]
     $mb.file add separator
     $mb.file add command -label [msgcat::mc {Close}] \
 	-command [list AsdfHeaderTreeDestroy $varname] \
@@ -601,7 +639,7 @@ proc AsdfHeaderTreeSave {varname} {
     global yamlfbox
 
     # suggest the ASDF file's own name, as YAML
-    set yamlfbox(file) "[file rootname [file tail $asdf(file,$var(frame))]].yaml"
+    set yamlfbox(file) "[file rootname [file tail $var(file)]].yaml"
     SimpleTextSaveFile $varname
 }
 
@@ -1569,7 +1607,7 @@ proc AsdfLoadArray {fn {key {}} {layer {}} {mode {}}} {
     # tree for this frame (that is where every format's load funnels
     # through), so setting it first would just be wiped.
     if {$rr && $isimage} {
-	AsdfSetTree $current(frame) $fn $tree
+	AsdfSetTree $current(frame) $fn $tree [LoadedTileWhich $current(frame)]
     }
 
     # WCS attachment: best-effort, never fatal - the pixel data is

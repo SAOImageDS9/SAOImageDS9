@@ -71,15 +71,17 @@ proc AVMLoadPhoto {data} {
     FPUpdateWCS
 }
 
-# avmframe($frame) is {filename tags} for the photo last loaded
+# avmframe($frame,$id) is {filename tags} for the photo loaded as tile
+# `id' (LoadedTileWhich; 1 for a plain frame), so each tile of a WCS
+# mosaic keeps its own tags
 proc AVMStoreFrame {frame varname} {
     upvar #0 $varname var
     global avmframe
 
-    unset -nocomplain avmframe($frame)
+    set id [LoadedTileWhich $frame]
+    unset -nocomplain avmframe($frame,$id)
     if {[array size var]} {
-	set id [$frame get fits count]
-	set avmframe($frame) \
+	set avmframe($frame,$id) \
 	    [list [$frame get fits file name $id] [array get var]]
     }
 }
@@ -87,7 +89,7 @@ proc AVMStoreFrame {frame varname} {
 proc AVMClearFrame {frame} {
     global avmframe
 
-    unset -nocomplain avmframe($frame)
+    array unset avmframe "$frame,*"
 }
 
 # AVM tags shown after the FITS header, in AVM order:
@@ -156,10 +158,10 @@ proc AVMHeaderTags {} {
 proc AVMHeaderInsert {frame id txt} {
     global avmframe
 
-    if {![info exists avmframe($frame)]} {
+    if {![info exists avmframe($frame,$id)]} {
 	return
     }
-    lassign $avmframe($frame) fn tags
+    lassign $avmframe($frame,$id) fn tags
     if {$fn != [$frame get fits file name $id]} {
 	return
     }

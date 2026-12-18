@@ -20,8 +20,9 @@ of mesh error**, prototype in WIP commit `cb31c7fc6`; the warp cache and
 coverage of the fill loops, region statistics, `data`, crop, centroid and
 contours are in `614582843`. **D-2a (TAN reference, §2.6) is in
 `44316d770`; its follow-up fixes (masks, RGB, off-tile round trip) are
-uncommitted.** Next: per-tile bookkeeping (§3.3/§3.4), then a
-`Tests/` mosaic suite, then retire the `DS9_MOSAIC_*` env knobs.
+committed (`9497b08b1`).** Per-tile header and backup bookkeeping (§3.6)
+is done, uncommitted. Next: a `Tests/` mosaic suite, then retire the
+`DS9_MOSAIC_*` env knobs.
 
 ---
 
@@ -609,12 +610,8 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
       (`asdf.tcl:1391`). Pass `mosaic wcs <sys>` through to a new
       `loadParam(load,type)` path in `ProcessLoad` (`load.tcl`).
 - [ ] Timing: T-B now, T-A later (§1.4). Fix the hard-coded `which 1`.
-- [ ] Post-load bookkeeping is per frame, not per tile: `AsdfSetTree`
-      caches **one** YAML tree per frame for the header viewer, and `loadParam`
-      backup keeps one file/path. Both need to be per tile (FITS mosaics
-      already show per-tile headers; see how `DisplayHeader` picks the extension).
-- [ ] Backup/restore: `backup.tcl` reloads ASDF from `loadParam(asdf,*)`, and
-      a mosaic needs the list of tiles.
+- [x] Post-load bookkeeping per tile (§3.6).
+- [x] Backup/restore of an ASDF mosaic (§3.6).
 - [ ] GWCS `bounding_box` is dropped by `yamlchan.c` (old TODO, known AST gap).
       For mosaics that means each tile's valid-pixel domain isn't enforced, which
       matters for overlap order and readout near reference-pixel borders.
@@ -624,13 +621,65 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
 - [ ] Plumbing (§3.1). `ImportPhotoFile {fn mode}` already takes a mode.
 - [ ] Timing: T-B, plus the cards store that survives `resetWCS()` (§1.3, §1.4
       item 4).
-- [ ] `AVMStoreFrame` keeps one set of tags per frame. Make it per tile for the
-      header dialog.
+- [x] `AVMStoreFrame` per tile, and AVM mosaic backup/restore (§3.6).
 - [ ] AVM has no distortion terms (`Spatial.CDMatrix`/`Spatial.Rotation`,
       linear only), so §2 isn't an issue unless there are many tiles over a wide
       field.
 
 ---
+
+### 3.6 Per-tile header and backup bookkeeping (2026-12-18, uncommitted)
+
+All Tcl (`ds9/library`), no C++.
+
+- **Stores keyed by tile.** The ASDF tree (`asdf(tree|file,<frame>,<id>)`),
+  the XISF file behind the XML header (`xisf(file,<frame>,<id>)`) and the AVM
+  tags (`avmframe(<frame>,<id>)`) are kept per tile. `id` is the tile's number
+  as `get fits file name <id>` and the header menu count it: the tile's first
+  slice, `LoadedTileWhich`; 1 for a plain frame.
+- **Clearing.** `ProcessLoad` used to clear the ASDF tree and XISF file on
+  every image load, mosaic tiles included, so the last tile won. Now it clears
+  them (and the AVM tags, which it never cleared) only on a load that replaces
+  the frame: anything but a `mosaic` tile, plus `mosaic image`, which does
+  `unloadFits()` first. A `mosaic wcs` tile is appended
+  (`Context::loadMosaic`), so earlier tiles keep theirs.
+- **Header viewer.** `DisplayHeaderMenu` lists tiles as it always did for FITS
+  mosaics, and `DisplayHeaderTile` sends each to its own viewer: the ASDF tree
+  for an ASDF tile, else the FITS header (plus the XISF XML or AVM tags). A
+  mosaic may mix formats. ASDF viewer windows are per tile
+  (`.asdfhdr-<frame>-<id>`). `header <id>`, `header close <id>` and `header
+  save <id> <file>` route the same way through `AsdfTreeIdFor`. On a plain
+  ASDF frame any id still means its one tree, as before.
+- **Backup/restore.** Tile load params were already saved per tile
+  (`<frame>`, `<frame>.2`, …), but the restore script reloaded ASDF and XISF
+  tiles with an empty mode, so each tile would replace the one before it. It
+  now passes the tile's mosaic mode (`BackupMosaicMode`). Photo and native
+  TIFF tiles are now restored through their importers (`ImportPhotoAlloc`,
+  `TIFFLoadNative`), not `ProcessLoad` alone, so AVM is read again for every
+  tile. `WCSBackup` restores only tile 1's WCS (as cards), so in a mosaic
+  tiles 2+ would otherwise have come back with no WCS, and the AVM header tags
+  were lost for every tile. Single PNG/JPEG/TIFF frames already kept their WCS
+  through tile 1's cards; checked before and after.
+- `Tests/asdf.sh` and `Tests/xisf.sh` probed `asdf(file,<frame>)` and
+  `xisf(file,<frame>)` directly; updated to the `,1` element (3 lines,
+  uncommitted in the `Tests/` repo, next to unrelated local edits there).
+
+**Checked** (29 checks, all passing):
+- two L3 skycells as an ASDF mosaic:
+  - each tile has its own tree;
+  - `header save 1`/`2` write the right tree each;
+  - `header 2` opens only tile 2's viewer, and `header close 2` closes it;
+  - backup/restore gives back 2 tiles, aligned, with the same sky at the same
+    pixel and both trees;
+- a plain FITS load clears the trees;
+- a FITS + ASDF mosaic routes tile 1 to FITS and tile 2 to ASDF;
+- XISF mosaic: per-tile files and XML; restore keeps 2 aligned tiles, the
+  same sky, and both files;
+- AVM mosaic (PNG + JPEG + TIFF): per-tile tags; restore keeps 3 tiles, all
+  aligned (`has wcs mosaic` = 1), the tags for all 3, and the same sky.
+
+Not checked: the old build's restore of an AVM mosaic, to show tiles 2+
+losing their WCS. That rests on reading `WCSBackup`.
 
 ## 4. Tests (`Tests/`: separate git repo, commit there separately)
 

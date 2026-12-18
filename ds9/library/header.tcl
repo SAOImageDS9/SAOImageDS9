@@ -7,14 +7,12 @@ package provide DS9 1.0
 proc DisplayHeaderMenu {} {
     global current
 
-    # An ASDF-loaded frame has no FITS header worth showing: FitsAsdf
+    # An ASDF tile has no FITS header worth showing: FitsAsdf
     # (fitsy/asdf.C) builds it, so it carries only the dimensions, BITPIX
     # and BLANK the array itself implied. The file's real metadata is its
-    # YAML tree, cached by ds9/library/asdf.tcl.
-    if {[AsdfHasTree $current(frame)]} {
-	DisplayAsdfHeader $current(frame)
-	return
-    }
+    # YAML tree, cached per tile by ds9/library/asdf.tcl; DisplayHeaderTile
+    # shows that instead. A WCS mosaic can mix ASDF, XISF, photo and FITS
+    # tiles, so the choice is made per tile.
 
     # possible cases
     #  image primary
@@ -67,15 +65,45 @@ proc DisplayHeaderMenu {} {
 	}
 
 	if {[llength $ll] <= 1} {
-	    DisplayHeader 1 $fn
+	    DisplayHeaderTile 1 $fn
 	} else {
 	    set rr [DisplayHeaderListDialog $ll {Select Header} 40]
 	    if {$rr != {}} {
 		set ss [lindex $rr 0]
-		DisplayHeader [lindex $ss 0] [lindex $ss 1]
+		DisplayHeaderTile [lindex $ss 0] [lindex $ss 1]
 	    }
 	}
     }
+}
+
+# One tile's header: its ASDF tree if it came from ASDF, else the FITS
+# header (with an XISF file's XML and AVM tags appended by DisplayHeader).
+proc DisplayHeaderTile {id title} {
+    global current
+
+    set tid [AsdfTreeIdFor $current(frame) $id]
+    if {$tid ne {}} {
+	DisplayAsdfHeader $current(frame) $tid
+	return
+    }
+    DisplayHeader $id $title
+}
+
+# The tile whose ASDF tree answers a header request for tile `id': that
+# tile, if it has a tree. A plain (non-mosaic) ASDF frame has one tree,
+# and the `header' command's id - a FITS extension number - has no ASDF
+# counterpart, so there any id means that tree, as it always has.
+proc AsdfTreeIdFor {frame id} {
+    if {$frame == {}} {
+	return {}
+    }
+    if {$id ne {} && $id > 0 && [AsdfHasTree $frame $id]} {
+	return $id
+    }
+    if {[AsdfHasTree $frame] && ![$frame has fits mosaic]} {
+	return [lindex [AsdfTreeIds $frame] 0]
+    }
+    return {}
 }
 
 proc DisplayHeaderListDialog {ll title width} {
@@ -152,7 +180,7 @@ proc DisplayHeader {id title} {
     # and the file's own XML header follows it, since only part of it has
     # a FITS form. Only the FITS lines get keyword colouring.
     set fitslines [llength [split $hh \n]]
-    set xml [XisfHeaderText $frame]
+    set xml [XisfHeaderText $frame $id]
     if {$xml ne {}} {
 	append hh "\n\nXISF header\n-----------\n" $xml
     }
@@ -244,8 +272,9 @@ proc ProcessHeaderCmd {varname iname} {
 proc DisplayHeaderCmd {id} {
     global current
 
-    if {[AsdfHasTree $current(frame)]} {
-	DisplayAsdfHeader $current(frame)
+    set tid [AsdfTreeIdFor $current(frame) $id]
+    if {$tid ne {}} {
+	DisplayAsdfHeader $current(frame) $tid
 	return
     }
 
@@ -255,8 +284,9 @@ proc DisplayHeaderCmd {id} {
 proc CloseHeaderCmd {id} {
     global current
 
-    if {[AsdfHasTree $current(frame)]} {
-	AsdfDestroyHeader $current(frame)
+    set tid [AsdfTreeIdFor $current(frame) $id]
+    if {$tid ne {}} {
+	AsdfDestroyHeader $current(frame) $tid
 	return
     }
 
@@ -270,8 +300,9 @@ proc SaveHeaderCmd {id fn} {
 	return
     }
 
-    if {[AsdfHasTree $current(frame)]} {
-	set hh [AsdfGetTree $current(frame)]
+    set tid [AsdfTreeIdFor $current(frame) $id]
+    if {$tid ne {}} {
+	set hh [AsdfGetTree $current(frame) $tid]
     } else {
 	set hh [$current(frame) get fits header $id]
     }

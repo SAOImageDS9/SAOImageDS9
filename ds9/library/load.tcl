@@ -160,10 +160,17 @@ proc ProcessLoad {{err 1}} {
     # Masks and other overlay layers do not replace the frame image.
     if {$current(frame) != {} && $loadParam(load,layer) == {}} {
 	BookmarksClearFrame $current(frame)
-	# likewise any cached ASDF tree - the frame is about to hold a
-	# different file, possibly not an ASDF one at all
-	AsdfClearTree $current(frame)
-	XisfClearFile $current(frame)
+	# likewise any cached ASDF tree, XISF file or AVM tags - the frame
+	# is about to hold a different file, possibly not one of those at
+	# all. Not for a mosaic tile, which is appended to the tiles already
+	# there (Context::loadMosaic) and keeps theirs; `mosaic image'
+	# replaces the frame (unloadFits) and so still clears.
+	set mm $loadParam(file,mode)
+	if {[lindex $mm 0] ne {mosaic} || [lindex $mm 1] eq {image}} {
+	    AsdfClearTree $current(frame)
+	    XisfClearFile $current(frame)
+	    AVMClearFrame $current(frame)
+	}
     }
 
     # restrict load type for windows

@@ -106,7 +106,7 @@ void Frame3dBase::getInfoCmd(const Vector& vv, Coord::InternalSystem ref,
   Tcl_SetVar2(interp,var,"value,3","",0);
 
   do {
-    Vector img = Vector(rr) * sptr->refToData;
+    Vector img = sptr->refToDataV(Vector(rr));
 
     if (img[0]>=params->xmin && img[0]<params->xmax && 
 	img[1]>=params->ymin && img[1]<params->ymax) {

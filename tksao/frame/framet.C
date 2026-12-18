@@ -3,6 +3,7 @@
 // For conditions of distribution and use, see copyright notice in "copyright"
 
 #include "framet.h"
+#include "tilelocate.h"
 
 #include "util.h"
 #include "sigbus.h"
@@ -73,17 +74,11 @@ unsigned char* FrameT::fillImage(int width, int height,
       table = colorScaleT[kk-1]->psColors();
     }
 
-    FitsImage* sptr = context[kk].cfits;
-    int mosaic = context[kk].isMosaic();
-
-    // variable
-    double* mm = sptr->matrixToData(sys).mm();
-    FitsBound* params = sptr->getDataParams(context[kk].secMode());
-    int srcw = sptr->width();
-
-    double ll = sptr->low();
-    double hh = sptr->high();
-    double diff = hh - ll;
+    // per tile; see tilelocate.h
+    std::vector<TileLocator> tiles;
+    tileLocators(tiles, context[kk].cfits, context[kk].isMosaic(), sys,
+		 context[kk].secMode());
+    int ntiles = tiles.size();
 
     // main loop
     unsigned char* dest = img+kk;
@@ -94,25 +89,14 @@ unsigned char* FrameT::fillImage(int width, int height,
     for (long jj=0; jj<height; jj++) {
       for (long ii=0; ii<width; ii++, dest+=5, mkptr++) {
 
-	if (mosaic) {
-	  sptr = context[kk].cfits;
-
-	  mm = sptr->matrixToData(sys).mm();
-	  params = sptr->getDataParams(context[kk].secMode());
-	  srcw = sptr->width();
-
-	  ll = sptr->low();
-	  hh = sptr->high();
-	  diff = hh - ll;
-	}
-
-	do {
-	  double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	  double yy = ii*mm[1] + jj*mm[4] + mm[7];
-
-	  if (xx>=params->xmin && xx<params->xmax && 
-	      yy>=params->ymin && yy<params->ymax) {
-	    double value = sptr->getValueDouble(long(yy)*srcw + long(xx));
+	for (int tk=0; tk<ntiles; tk++) {
+	  const TileLocator& tt = tiles[tk];
+	  double xx, yy;
+	  if (tt.locate(ii, jj, &xx, &yy)) {
+	    double value = tt.ptr->getValueDouble(long(yy)*tt.srcw + long(xx));
+	    double ll = tt.ll;
+	    double hh = tt.hh;
+	    double diff = tt.diff;
 
 	    if (isfinite(diff) && isfinite(value)) {
 	      if (kk==0) {
@@ -151,23 +135,7 @@ unsigned char* FrameT::fillImage(int width, int height,
 
 	    break;
 	  }
-	  else {
-	    if (mosaic) {
-	      sptr = sptr->nextMosaic();
-
-	      if (sptr) {
-		mm = sptr->matrixToData(sys).mm();
-		params = sptr->getDataParams(context[kk].secMode());
-		srcw = sptr->width();
-
-		ll = sptr->low();
-		hh = sptr->high();
-		diff = hh - ll;
-	      }
-	    }
-	  }
 	}
-	while (mosaic && sptr);
       }
     }
 

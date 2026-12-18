@@ -2125,15 +2125,22 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	  if (!fits->hasWCS(mosaicSystem) || !sptr->hasWCS(mosaicSystem)) {
 	    sptr->setwcsToRef(Matrix());
 	    sptr->setWarp(NULL);
+	    sptr->clearWarpCached();
 	    break;
 	  }
+
+	  // Placing a distorted tile costs a few hundred thousand WCS
+	  // evaluations; reuse the last result when neither this tile's
+	  // WCS nor the reference tile's has been rebuilt since.
+	  double tol = MOSAIC_WARP_TOL;
+	  if (sptr->warpCached(fits->wcsKey(), mosaicSystem, tol))
+	    break;
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);
 
 	  // A tile with real distortion gets an exact mesh as well, and
 	  // its affine becomes the mesh's footprint fit (D-2).
-	  double tol = MOSAIC_WARP_TOL;
 	  TileWarp* ww = tol > 0 ?
 	    parent_->calcAlignWarp(fits, sptr, mosaicSystem, mosaicSystem,
 				   Coord::ICRS, tol) : NULL;
@@ -2144,6 +2151,7 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	  }
 	  sptr->setwcsToRef(mm);
 	  sptr->setWarp(ww);
+	  sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
 	}
 	break;
       default:

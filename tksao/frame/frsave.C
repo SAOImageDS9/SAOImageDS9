@@ -6,6 +6,7 @@
 #include "context.h"
 #include "composite.h"
 #include "framebase.h"
+#include "tilelocate.h"
 #include "framemulticolor.h"
 #include "framergb.h"
 #include "fitsimage.h"
@@ -71,7 +72,7 @@ void Base::savePixelMask(OutFitsStream& str)
 	composite->copyRegionMembers(compositeMembers);
       for (int jj=0; jj<height; jj++) {
 	for (int ii=0; ii<width; ii++) {
-	  Vector pixel = (Vector(ii,jj) + Vector(.5,.5)) * ptr->dataToRef;
+	  Vector pixel = ptr->dataToRefV(Vector(ii,jj) + Vector(.5,.5));
 	  Vector canvas = pixel*refToCanvas;
 	  int inside = composite ?
 	    composite->isInRegion(canvas,compositeMembers) : mk->isIn(canvas);
@@ -479,14 +480,11 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
   int& width = options->width;
   int& height = options->height;
 
-  // basics
-  FitsImage* sptr = currentContext->fits;
-  int mosaic = isMosaic();
-
-  // variable
-  double* mm = sptr->matrixToData(Coord::WIDGET).mm();
-  FitsBound* params = sptr->getDataParams(currentContext->secMode());
-  int srcw = sptr->width();
+  // per tile; see tilelocate.h
+  std::vector<TileLocator> tiles;
+  tileLocators(tiles, currentContext->fits, isMosaic(), Coord::WIDGET,
+	       currentContext->secMode());
+  int ntiles = tiles.size();
 
   // main loop
 
@@ -494,40 +492,16 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
   for (int jj=height-1; jj>=0; jj--) {
     for (int ii=0; ii<width; ii++) {
 
-      if (mosaic) {
-	sptr = currentContext->fits;
-
-	mm = sptr->matrixToData(Coord::WIDGET).mm();
-	params = sptr->getDataParams(currentContext->secMode());
-	srcw = sptr->width();
-      }
-
       float v = NAN;
 
-      do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
-
-	if (xx>=params->xmin && xx<params->xmax && 
-	    yy>=params->ymin && yy<params->ymax) {
-
-	  v = sptr->getValueFloat(long(yy)*srcw + long(xx));
-
+      for (int kk=0; kk<ntiles; kk++) {
+	const TileLocator& tt = tiles[kk];
+	double xx, yy;
+	if (tt.locate(ii, jj, &xx, &yy)) {
+	  v = tt.ptr->getValueFloat(long(yy)*tt.srcw + long(xx));
 	  break;
 	}
-	else {
-	  if (mosaic) {
-	    sptr = sptr->nextMosaic();
-
-	    if (sptr) {
-	      mm = sptr->matrixToData(Coord::WIDGET).mm();
-	      params = sptr->getDataParams(currentContext->secMode());
-	      srcw = sptr->width();
-	    }
-	  }
-	}
       }
-      while (mosaic && sptr);
 
       if (lsb())
 	str.writeSwap((char*)(&v), 4, -32);

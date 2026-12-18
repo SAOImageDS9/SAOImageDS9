@@ -15,10 +15,11 @@ repo root, explains why ASDF's WCS goes in through `wcs replace <which> <tempfil
 NULL-guard fix, §2.4 fix and **T-B (§1.4) are done, built and tested on the Mac**,
 plus a `parseWCS` bug found while testing (§1.5). **§5 step 4 (`mosaic wcs` for
 XISF, photo/TIFF+AVM, ASDF) is done too, tested on Roman L3 skycells (§3.5).**
-Step 4 is in WIP commit `5150463f3`. **D-2 prototype (§2.5, uncommitted) renders
-Roman L2 tiles with seams under 0.1 px of mesh error**; most of the other
-`refToData` users are not warp-aware yet. Next: finish D-2 coverage (§2.5 list),
-then D-2a, then per-tile bookkeeping (§3.3/§3.4).
+Step 4 is in WIP commit `5150463f3`. **D-2 (§2.5) places Roman L2 tiles within 0.1 px
+of mesh error**, prototype in WIP commit `cb31c7fc6`; the warp cache and
+coverage of the fill loops, region statistics, `data`, crop, centroid and
+contours are uncommitted. Next: D-2a (TAN reference), then per-tile bookkeeping
+(§3.3/§3.4), then a `Tests/` mosaic suite.
 
 ---
 
@@ -347,18 +348,57 @@ Not distorted: an L3 skycell mosaic (3 f158 cells) builds no warp. The FITS
 0.21 px over its 5810 px height), so 0.1 px changes an existing FITS mosaic
 slightly. If that is unwanted, a default of 0.5 px leaves it alone.
 
-**Known costs.** Every tile load reruns `processMosaicKeywords` over all tiles,
-so warps are rebuilt N(N+1)/2 times for N tiles (the debug log shows it). Cache
-the warp per tile and rebuild only on WCS change.
+**Warp cache (done 2026-12-18).** Every tile load reruns
+`processMosaicKeywords` over all tiles, and `Context::block()` rebuilds every
+tile's `ast_` on every load too, so a warp is now cached per tile, keyed on:
+- a hash of the inputs `initWCS()` built `ast_` from, for this tile and the
+  reference tile (`FitsImage::wcsKey()`: the GWCS YAML text, else the
+  header cards);
+- the mosaic system, the tolerance, and the tile's size (blocking changes
+  the size, so a block change rebuilds once).
 
-**Not warp-aware yet** (still use the affine `refToData`/`dataToRef`, so up to
-the "affine off by" figure wrong on distorted tiles):
-- `fillMask`, and the `FrameRGB`, `FrameT`, `FrameMultiColor` fill loops;
-- region statistics and pixel tables (`frblt.C`, `fitsanalysis`), crop, cuts
-  over a region, contours (they are drawn in ref space from each tile);
-- lengths and angles (`mapLenFromRef`, `mapAngle*`) — the affine is fine there;
-- panner/magnifier: they call the frame's fill, so they follow `fillImage`
-  once their paths are checked.
+It deliberately does not hash `ast_` itself: `astToString()` of a Roman GWCS
+FrameSet spins for minutes. That was tried first and hung the load.
+
+Measured on the 6-tile L2 set: 5 warp builds at load (was 15), 5 more at
+`block to 8`, 5 more back at `block to 1`.
+
+**Warp-aware now (done 2026-12-18).** `tilelocate.h` (new) holds
+`TileLocator`, the per-tile "which DATA pixel is this point" test the render
+loops share, with the mesh behind the affine's quick reject. Used by:
+- `Frame::fillImage`, `Frame::fillMask`, and the `FrameRGB`, `FrameT` and
+  `FrameMultiColor` fill loops;
+- `FrameBase::saveFitsResampleFits` (save resample).
+
+Point lookups go through `FitsImage::refToDataV`/`dataToRefV`/`widgetToDataV`:
+- region statistics, histograms, radial and pixel-table walks in `frblt.C`
+  (bounding boxes through new `FitsImage::refBoxToData`, which pads by the
+  warp's margin);
+- the `data` command, crop (`crop` set/get), centroid, the info panel
+  (`framebase.C`, `framea.C`, `frame3dbase.C`), the graph projections, and
+  region masks in `frsave.C`;
+- contour vertices (`fvcontour.C`: the thread arg carries the tile and the
+  grid → DATA matrix).
+
+Verified:
+- 14 sky points on the two most distorted tiles (wfi18, wfi09), each read
+  from the tile alone and from the mosaic with `data wcs`. Warp off: 1 of 14
+  right (the tile centre). Warp on: all 14 right. 8 come from the tile
+  itself; at the other 6 an earlier tile overlaps, and the mosaic returns
+  exactly that tile's own value.
+- Renders of the 6-tile mosaic are byte-identical to before the refactor,
+  warp off and on, including after `block to 8` and back.
+- Contours on the blocked mosaic draw.
+
+Note for testing: `data wcs` takes its width and height in **degrees**, so
+`data wcs fk5 ra dec 1 1` asks for a 1°×1° box (32,700² Roman pixels) and
+looks like a hang. Use about 0.00002.
+
+**Still not warp-aware:**
+- lengths and angles (`mapLenFromRef`, `mapAngle*`): the affine is the
+  right local answer there to well under the margin;
+- the 3-D frame's own render (`Frame3d`, ray casting via `refToData3d`);
+- `frcommand.C` pan-bbox cursor snapping (uses `cfits`, normally tile 1).
 
 ### 2.4 Side bug found while reading
 

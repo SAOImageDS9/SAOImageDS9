@@ -455,7 +455,7 @@ void Base::cropCmd(const Vector& aa, const Vector& bb,
   currentContext->setSecMode(FrScale::CROPSEC);
   FitsImage* sptr = ptr;
   while (sptr) {
-    sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+    sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			currentContext->datasec());
     sptr = sptr->nextSlice();
   }
@@ -479,7 +479,7 @@ void Base::cropCenterCmd(const Vector& vv,
   if (!ptr)
     return;
 
-  Vector cc = ptr->mapToRef(vv,sys,sky)*ptr->refToData;
+  Vector cc = ptr->refToDataV(ptr->mapToRef(vv,sys,sky));
   Vector dd = ptr->mapLenToRef(wh,dsys,dist)*ptr->refToData;
   Vector ll = (cc-dd/2).round();
   Vector ur = (cc+dd/2).round();
@@ -526,7 +526,7 @@ void Base::cropEndCmd(const Vector& vv)
       currentContext->setSecMode(FrScale::CROPSEC);
       FitsImage* sptr = currentContext->fits;
       while (sptr) {
-	sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+	sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			    currentContext->datasec());
 	sptr = sptr->nextSlice();
       }
@@ -552,7 +552,7 @@ void Base::cropEndCmd(const Vector& vv)
 
       FitsImage* sptr = ptr1;
       while (sptr) {
-	sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+	sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			    currentContext->datasec());
 	sptr = sptr->nextSlice();
       }
@@ -1875,9 +1875,9 @@ void Base::getCropCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
   Vector ll = Vector(params->xmin,params->ymin);
   Vector ur = Vector(params->xmax,params->ymax);
 
-  printFromRef(ptr, ll*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(ll), sys, sky, format);
   Tcl_AppendResult(interp, " ", NULL);
-  printFromRef(ptr, ur*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(ur), sys, sky, format);
 }
 
 void Base::getCropCenterCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
@@ -1895,7 +1895,7 @@ void Base::getCropCenterCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
   Vector cc = (ur-ll)/2.+ll;
   Vector dd = ur-ll;
 
-  printFromRef(ptr, cc*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(cc), sys, sky, format);
   Tcl_AppendResult(interp, " ", NULL);
   printLenFromRef(ptr, dd*ptr->dataToRef, dcoord, dist);
 }
@@ -1970,7 +1970,7 @@ void Base::getDataValuesCmd(const Vector& vv, Coord::InternalSystem ref,
   SETSIGBUS
   for (int jj=0; jj<((Vector&)ss)[1]; jj++) {
     for (int ii=0; ii<((Vector&)ss)[0]; ii++) {
-      Vector dd = (ll+Vector(ii,jj)) * ptr->refToData;
+      Vector dd = ptr->refToDataV(ll+Vector(ii,jj));
       FitsBound* params =
 	ptr->getDataParams(currentContext->secMode());
 
@@ -2020,7 +2020,7 @@ void Base::getDataValuesCmd(int which, const Vector& vv,
       // slice 1 (fits), so cube data follow the current plane
       FitsImage* ptr = currentContext->cfits;
       while (ptr) {
-	Vector ss = rr * ptr->refToData;
+	Vector ss = ptr->refToDataV(rr);
 	FitsBound* params =
 	  ptr->getDataParams(currentContext->secMode());
 

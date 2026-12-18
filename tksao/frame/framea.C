@@ -374,7 +374,7 @@ void FrameA::getInfoCmd(const Vector& vv, Coord::InternalSystem ref,
 
     do {
       Vector3d rr = mapToRef(vv,ref);
-      Vector img = Vector(rr) * sptr->refToData;
+      Vector img = sptr->refToDataV(Vector(rr));
 
       if (img[0]>=params->xmin && img[0]<params->xmax && 
 	  img[1]>=params->ymin && img[1]<params->ymax) {

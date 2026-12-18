@@ -3,6 +3,7 @@
 // For conditions of distribution and use, see copyright notice in "copyright"
 
 #include <pthread.h>
+#include <functional>
 
 #include "util.h"
 #include "fitsimage.h"
@@ -92,6 +93,14 @@ FitsImage::FitsImage(Context* cx, Tcl_Interp* pp)
   manageWCS_ =1;
   ast_ =NULL;
   encoding_ =NULL;
+  wcsKey_ =0;
+  warpOK_ =0;
+  warpRefSerial_ =0;
+  warpOwnSerial_ =0;
+  warpSys_ =0;
+  warpTol_ =0;
+  warpW_ =0;
+  warpH_ =0;
   wcs_ =NULL;
   wcsNaxes_ =NULL;
 
@@ -1036,6 +1045,7 @@ void FitsImage::clearWCS()
   if (ast_)
     astAnnul(ast_);
   ast_ =NULL;
+  wcsKey_ =0;
 
   if (encoding_)
     delete [] encoding_;
@@ -1194,6 +1204,7 @@ void FitsImage::initWCS(FitsHead* hd, const char* yamltext)
       while (sptr) {
 	if (sptr == this) {
 	  ast_ = ptr->ast_;
+	  wcsKey_ = ptr->wcsKey_;
 	  encoding_ = ptr->encoding_;
 
 	  wcs_ = ptr->wcs_;
@@ -1275,6 +1286,12 @@ void FitsImage::initWCS(FitsHead* hd, const char* yamltext)
     clearWCS();
     return;
   }
+
+  if (yamltext)
+    wcsKey_ = std::hash<std::string>()(std::string(yamltext)) | 1;
+  else if (hd && hd->cards())
+    wcsKey_ = std::hash<std::string>()(std::string(hd->cards(),
+						   size_t(hd->ncard())*80)) | 1;
 
   // special case
   if (astGetI(ast_,"Naxes") == 2 &&
@@ -4145,3 +4162,28 @@ void FitsImage::ast2Fits()
   barfoo =NULL;
   Tcl_AppendResult(interp_, str.str().c_str(), NULL);
 }
+
+BBox FitsImage::refBoxToData(const BBox& bb)
+{
+  if (!warp_)
+    return BBox((bb.ll*refToData).floor(), (bb.ur*refToData).ceil());
+
+  BBox in = bb;
+  Vector cc[4] = {refToDataV(in.ll), refToDataV(in.ur),
+		  refToDataV(in.lr()), refToDataV(in.ul())};
+  Vector ll = cc[0];
+  Vector ur = cc[0];
+  for (int ii=1; ii<4; ii++) {
+    if (cc[ii][0] < ll[0]) ll[0] = cc[ii][0];
+    if (cc[ii][1] < ll[1]) ll[1] = cc[ii][1];
+    if (cc[ii][0] > ur[0]) ur[0] = cc[ii][0];
+    if (cc[ii][1] > ur[1]) ur[1] = cc[ii][1];
+  }
+  // the mesh is exact to well under a pixel; the bow of an edge between
+  // two corners is bounded by the affine's worst error
+  double pad = warp_->margin()*sqrt(fabs(refToData.det())) + 1;
+  ll -= Vector(pad,pad);
+  ur += Vector(pad,pad);
+  return BBox(ll.floor(), ur.ceil());
+}
+

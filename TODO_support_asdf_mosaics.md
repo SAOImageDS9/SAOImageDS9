@@ -746,7 +746,8 @@ Fixtures in `Tests/mosaicwcs/` (generator, `expected.txt`, `README.md`): three
 affine off by up to 5.7 px), pixel value = `(tile-1)·N² + (y-1)·N + x` (kept
 under 10⁶: DS9 prints values with `%g`, precision prefs don't apply).
 
-Sections and checks (23, all pass; ~2 min):
+Sections and checks (24, all pass; ~2 min):
+- `blocks`: `tile1_blocks.asdf` (block-stored coefficients) reads exactly.
 - `synth`: 3 trees; `has wcs mosaic`; **placement** — `data wcs` at 124 sky
   points reads exactly the expected pixel; **TAN geometry** — canvas offsets
   at zoom 1 match a pure TAN grid about tile 1's centre within 0.15 px (42
@@ -768,6 +769,19 @@ misread by DS9's ASDF/GWCS reader **with no warning** — a single tile came
 out several px off its own GWCS. Inline arrays (Roman's layout) are fine. The
 generator forces inline; fixing the reader is a separate item.
 
+**Fixed 2026-12-18 (uncommitted).** Cause: `AsdfResolveNdarrays` did decode
+the blocks correctly, but `AsdfNest` wrote Tcl's double strings (`6e-05`,
+`8e-08`). YAML 1.1 — which AST's parser follows — takes a float only with a
+decimal point, so those were strings and AST used 0 for them, silently.
+Confirmed by feeding variants of the resolved text through `wcs replace`:
+flow vs block rows and the leftover `byteorder:` line made no difference;
+adding `.0` to the mantissa made it match the inline file exactly. New
+`AsdfYamlNum` (`ds9/library/asdf.tcl`) writes `6.0e-05`, and `.inf`/`-.inf`/
+`.nan`. Regression fixture `Tests/mosaicwcs/tile1_blocks.asdf` (asdf's
+default storage) and a `blocks` section in `mosaicwcs.sh`: all 49 tile-1
+probes exact. Any real file with block-stored GWCS parameters whose decoded
+values print in exponent form was affected, not only polynomials.
+
 Not covered yet: RGB channel alignment and SIP mask placement (render-only;
 were checked by eye on Roman L2), the panner, Roman data (too big for
 `Tests/`; scratch harnesses only), frame lock.
@@ -785,6 +799,6 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 6. ~~D-2 piecewise affine + D-2a TAN reference grid.~~ Done (§2.5, §2.6).
 6b. ~~Per-tile header/backup bookkeeping.~~ Done (§3.6).
 6c. ~~`Tests/mosaicwcs.sh`~~ Done (§4.2); not yet committed in `Tests/`.
-6e. ASDF reader: GWCS transform arrays stored in blocks are misread (§4.2).
+6e. ~~ASDF reader: GWCS transform arrays stored in blocks are misread.~~ Fixed (§4.2).
 6d. Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance; panner.
 7. T-A: move ASDF WCS extraction into C++.

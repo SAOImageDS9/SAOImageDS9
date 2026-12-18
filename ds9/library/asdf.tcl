@@ -249,10 +249,32 @@ proc AsdfBinaryFmt {datatype byteorder count} {
     return "$code$count"
 }
 
+# One decoded value as a YAML 1.1 scalar that still reads as a number.
+#
+# Tcl writes small and large doubles without a decimal point (6e-05,
+# 1e+20), and YAML 1.1 -- which AST's parser follows -- only takes a float
+# that has one. Anything else is a string, and AST quietly treats such a
+# coefficient as zero, so a GWCS whose polynomial coefficients sat in
+# binary blocks loaded with its distortion partly dropped and no warning
+# (several px off on the mosaicwcs fixtures). Inline arrays never hit this
+# because asdf itself writes them as 6.0e-05. Inf and NaN get YAML's own
+# spellings for the same reason.
+proc AsdfYamlNum {v} {
+    if {[regexp {^([-+]?[0-9]+)([eE][-+]?[0-9]+)$} $v -> m e]} {
+	return "$m.0$e"
+    }
+    switch -- $v {
+	Inf - +Inf {return .inf}
+	-Inf {return -.inf}
+	NaN - -NaN {return .nan}
+    }
+    return $v
+}
+
 # Flow sequences work in both block and flow mappings.
 proc AsdfNest {vals shape} {
     if {[llength $shape] == 1} {
-        return "\[[join $vals {, }]\]"
+        return "\[[join [lmap v $vals {AsdfYamlNum $v}] {, }]\]"
     }
     set width [expr {[llength $vals] / [lindex $shape 0]}]
     set rows {}

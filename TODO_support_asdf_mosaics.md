@@ -12,8 +12,11 @@ ASDF/XISF branches (`TODO_ASDF.md`, `TODO_XISF.md`, `WCS_TEST_PLAN.md`,
 repo root, explains the *old* route, ASDF's WCS going in through `wcs replace
 <which> <tempfile>`; since T-A (§1.6) the WCS is built in C++ instead.
 
-**Status 2026-12-18 — every item in §5 is done and committed** on branch
-`mosaic_asdf_xisf_avm` (cut from `master` @ `b1e45c258`; nothing pushed):
+**Status 2026-12-19 — every item in §5 is done and committed** on branch
+`mosaic_asdf_xisf_avm` (cut from `master` @ `b1e45c258`). Pushed up to
+`409716248` as PR SAOImageDS9/SAOImageDS9#508, whose six CI builds (Ubuntu,
+Windows, four macOS) passed on the first push, through `7893ad62a` (later
+pushes not yet reported); the TODO-only `d1436f690` is not pushed.
 
 | Commit | What |
 |---|---|
@@ -26,10 +29,14 @@ repo root, explains the *old* route, ASDF's WCS going in through `wcs replace
 | `2ec04a8c5` | block-stored GWCS values written as YAML 1.1 floats (§4.2) |
 | `53379a6af` | `DS9_MOSAIC_*` env knobs retired, tolerance fixed at 0.1 px (§2.7) |
 | `09933aff8` | T-A: ASDF GWCS built in C++ as the array loads (§1.6) |
+| `fa02b34f9` | docs: `file.html` mosaic section, command/xpa/samp/framecmd, release notes |
+| `27a787709` | coordinate grid drawn through the TAN grid (§2.9) |
+| `9e6e768e6` | TAN grid with square, orthogonal pixels (§2.10) |
+| `409716248` | image-coordinate region lengths and angles per tile (§2.10) |
 
 Plus TODO-only commits; the panner needed no change (§2.8). In the separate
-`Tests/` repo: `6631401`, `2df25d1`, `e430c49` (`mosaicwcs.sh` and fixtures,
-§4.2). Still uncommitted there, mixed with the user's own edits: the
+`Tests/` repo: `6631401`, `2df25d1`, `e430c49`, `c105044` (`mosaicwcs.sh`
+and fixtures, §4.2, §2.10; 32 checks). Still uncommitted there, mixed with the user's own edits: the
 `mosaicwcs.sh` line in `all.sh`, and the `,1` probe updates in `asdf.sh` and
 `xisf.sh` (§3.6).
 
@@ -45,13 +52,14 @@ Plus TODO-only commits; the panner needed no change (§2.8). In the separate
 - Frame lock off-centre disagrees by up to ~4″ for frames of different pixel
   scale — `wcs align` limitation, not mosaic-specific (§2.6).
 - `fitsy asdf coefficients` (tclfitsy) has no callers since T-A (§1.6).
-- Coordinate grid on a TAN mosaic was misplaced by up to ~3"; fixed (§2.9),
-  not automated in `Tests/`; 3-D frames' grid not addressed.
-- Regions on a WCS mosaic: image-coordinate export/import of tiles other
-  than tile 1 now matches the tile loaded alone exactly (§2.10,
-  `409716248`; checked by `mosaicwcs.sh regions`).
-  Tiles flipped against tile 1, or without a celestial WCS, keep the old
-  `refToImage` path.
+- Coordinate grid on a TAN mosaic (fixed, §2.9): not automated in
+  `Tests/`; 3-D frames' grid not addressed.
+- Image-coordinate regions on a tile flipped against tile 1, or without a
+  celestial WCS, still use the old `refToImage` path (§2.10).
+- `xpaset ds9 catalog symbol units arcsec` fails to parse; not investigated
+  (§2.10).
+- Paths from this machine in this file and `utils/mosaic_align_probe/`
+  (`/Users/...`, the scratchpad) — tidy before merging.
 
 ---
 
@@ -640,7 +648,7 @@ the synthetic `Tests/mosaicwcs` tiles, capturing the panner with
   panner draws N 31° right of up and E 30° above left. Matches.
 Not automated in `Tests/`: it needs a screen capture of the panner.
 
-### 2.9 Coordinate grid in TAN mode (fixed 2026-12-18, uncommitted)
+### 2.9 Coordinate grid in TAN mode (fixed 2026-12-18, `27a787709`)
 
 `Grid2d` (`tksao/frame/grid2d.C`) built its AST plot as WIDGET ->
 `fits->widgetToImage` -> tile 1's own WCS. On a D-2a TAN mosaic tile 1's
@@ -695,7 +703,7 @@ each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
   floor (marker and outline drawing). Results are identical on every tile.
 - Box and ellipse were ~1 px above the floor because the TAN grid inherited
   tile 1's skew: its pixel axes meet at 91.36° at its centre (GWCS), and DS9
-  draws shapes as if pixels were orthogonal. **Fixed (uncommitted):**
+  draws shapes as if pixels were orthogonal. **Fixed (`9e6e768e6`):**
   `Base::mosaicTanRef` now builds square, orthogonal pixels — scale
   sqrt(|det J|), J's parity, +y along tile 1's +y so `getWCSRotation` still
   agrees. After: every shape on every tile at the floor (max 1.03, median
@@ -709,7 +717,7 @@ each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
   angles were not rotated into the tile's frame: the wfi18 box listed 186.5 px
   wide (191.4 px when wfi18 is loaded alone), angle 0.5° different. Same
   code path as FITS mosaics.
-- **FIXED 2026-12-19 (uncommitted).** A WCS-mosaic tile now converts IMAGE
+- **FIXED 2026-12-19 (`409716248`).** A WCS-mosaic tile now converts IMAGE
   (PHYSICAL, DETECTOR, AMPLIFIER) lengths and angles through the sky, the way
   the tile alone would: length × (tile 1's `getWCSSize` / this tile's), angle
   + (tile 1's `getWCSRotation` − this tile's). New
@@ -886,7 +894,7 @@ All Tcl (`ds9/library`), no C++.
   through tile 1's cards; checked before and after.
 - `Tests/asdf.sh` and `Tests/xisf.sh` probed `asdf(file,<frame>)` and
   `xisf(file,<frame>)` directly; updated to the `,1` element (3 lines,
-  uncommitted in the `Tests/` repo, next to unrelated local edits there).
+  still uncommitted in the `Tests/` repo, next to the user's own edits).
 
 **Checked** (29 checks, all passing):
 - two L3 skycells as an ASDF mosaic:
@@ -1029,5 +1037,9 @@ were checked by eye on Roman L2), the panner, Roman data (too big for
 6d. ~~Retire `DS9_MOSAIC_WARP`/`DS9_MOSAIC_TAN`; pick default tolerance.~~ Done (§2.7).
 6f. ~~Panner in TAN mode.~~ Checked, correct, no change (§2.8).
 7. ~~T-A: move ASDF WCS extraction into C++.~~ Done (§1.6).
+8. ~~Docs pass.~~ Done (`fa02b34f9`).
+9. ~~Grid, region and catalog checks in TAN mode; square TAN pixels;
+   image-coordinate regions per tile.~~ Done (§2.9, §2.10), regions
+   automated in `mosaicwcs.sh regions`.
 
 Nothing left in this order; see "Open" at the top for loose ends.

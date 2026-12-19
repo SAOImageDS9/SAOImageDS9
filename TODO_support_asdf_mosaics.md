@@ -581,9 +581,11 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
 - **Masks.** Two fixes:
   - `Frame::updateMaskMatrices` *permanently* set `maskSystem` to IMAGE when
     a mask had no WCS yet. Now a local, so a late WCS no longer loses the
-    user's choice. (ASDF masks never get a WCS at all: `asdf.tcl` deliberately
-    does not attach one, so it cannot overwrite the image's. So an ASDF mask
-    is placed by pixels, as before. Existing limitation.)
+    user's choice. (At the time ASDF masks got no WCS at all: `asdf.tcl`
+    deliberately did not attach one, so it could not overwrite the image's,
+    and an ASDF mask was placed by pixels. **Superseded by T-A (§1.6):** the
+    WCS is now built in C++ on the mask's own image, so ASDF masks align by
+    WCS like FITS ones - see "ASDF masks" below.)
   - Over a TAN-mode mosaic, a single-image mask gets placed on the TAN grid
     like a tile: footprint affine plus a warp, cached. Checked with a FITS
     SIP refit of wfi18 (gwcs `to_fits_sip`, order 5, matches GWCS to <1e-4
@@ -593,6 +595,29 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
     is visibly rotated and ~15 px off.
   - Any other mask uses `Base::calcAlignRef` (below) instead of
     `calcAlignWCS`.
+- **ASDF masks (checked 2026-12-19, after T-A).** With `mask system wcs`
+  (the default is `physical`), an ASDF mask now aligns by its own WCS. On
+  the synthetic 3-tile mosaic, a one-pixel mask (`mask mark range` on tile
+  3's pixel (200,200), value 399800) from `asdf mask tile3.asdf` lands at
+  -0.07, +0.02 mosaic px from that pixel - inside the 0.1 px warp
+  tolerance, measured against tile 3 alone with the same mask. The same
+  through `block to 2` and back. A whole ASDF mosaic as the mask (`mosaic
+  mask wcs tileN.asdf`, each tile its own mask layer as for FITS) lines up
+  the same way, also over a frame whose tile 1 is a different tile. With
+  `mask system physical` the mask goes by pixel numbers (tile 1's frame)
+  and was not near tile 3's pixel, as for FITS. Found on the way:
+  - The "a tile has no WCS ... shown unaligned" warning fired on every
+    FITS or TIFF `mosaic mask` load, since it asked `has wcs mosaic` of the
+    frame's image. Now skipped for mask layers (`load.tcl`, `tiff.tcl`;
+    ASDF already was). Uncommitted; `asdf.sh mask` 4/0, `mosaicwcs.sh` 32/0,
+    `tiff.sh` 126/0 + 15/0, `photo.sh avm` pass.
+  - Each mask load over XPA (`fits mask`, `mosaic mask wcs`) adds two mask
+    layers, one of them empty; release 8.9.0 does the same. Not this
+    branch's.
+  - `xpa.html`/`command.html` give `mosaic wcs mask foo.fits`, but the
+    grammar (`mosaicwcsparser.tac`: `opts sys STRING_`) takes `mosaic mask
+    wcs foo.fits`; the documented order is a parse error. Predates the
+    branch.
 - **RGB channels.** `FrameA::updateAlignmentMatrices` had the same
   permanent downgrade to IMAGE, so an ASDF RGB frame was never WCS aligned
   (mosaic or not). Fixed the same way. Channel alignment now uses

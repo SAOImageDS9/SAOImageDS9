@@ -362,8 +362,10 @@ proc ProcessLoad {{err 1}} {
     }
 
     # ASDF and AVM attach their WCS only after this returns, and check
-    # for themselves once they have.
-    if {[lsearch -exact {asdf photo tiff} $loadParam(file,type)] < 0} {
+    # for themselves once they have. A mask layer is aligned on its own,
+    # and `has wcs mosaic' reads the frame's image, not the mask.
+    if {[lsearch -exact {asdf photo tiff} $loadParam(file,type)] < 0 && \
+	    $loadParam(load,layer) != {mask}} {
 	MosaicWCSCheckPending $current(frame) $loadParam(file,mode)
     }
 

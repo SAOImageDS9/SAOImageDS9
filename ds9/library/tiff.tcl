@@ -96,7 +96,9 @@ proc TIFFLoadNative {path fn mode layer} {
     # WCS from AVM/XMP tags, as for a photo load
     AVMLoadPhoto [AVMReadFile $path]
     global current
-    MosaicWCSCheckPending $current(frame) $mode
+    if {$layer != {mask}} {
+	MosaicWCSCheckPending $current(frame) $mode
+    }
     return 1
 }
 

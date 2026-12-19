@@ -48,7 +48,8 @@ Plus TODO-only commits; the panner needed no change (§2.8). In the separate
 - Coordinate grid on a TAN mosaic was misplaced by up to ~3"; fixed (§2.9),
   not automated in `Tests/`; 3-D frames' grid not addressed.
 - Regions on a WCS mosaic: image-coordinate export/import of tiles other
-  than tile 1 now matches the tile loaded alone exactly (§2.10, uncommitted).
+  than tile 1 now matches the tile loaded alone exactly (§2.10,
+  `409716248`; checked by `mosaicwcs.sh regions`).
   Tiles flipped against tile 1, or without a celestial WCS, keep the old
   `refToImage` path.
 
@@ -739,6 +740,15 @@ each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
     Suites: `regions.sh` 124/0, `mosaicwcs.sh` 25/0, `mosaic.sh` 6/0,
     `mosaicimage.sh` 6/0, `backup.sh mosaic` and `mosaicimage` 2/0 each,
     `asdf.sh` 193/0 (+4/0, 3/0).
+  - Committed as `409716248`. Automated 2026-12-19 in `Tests/mosaicwcs.sh`
+    section `regions` (8 checks): circle, box, ellipse and bpanda on mips24
+    in a ch4+mips24 FITS mosaic and on tile 3 of the synthetic TAN mosaic —
+    image sizes/angles equal the tile alone (and under `block to 2`, to 4
+    digits: blocking re-samples the tile's WCS size at the blocked centre,
+    ~4e-5), image→fk5 round trip, and the tile's shapes loaded on the tile
+    alone read as the fk5 region. With `wcsTileToImage` forced to 0 all 8
+    fail. Needs arcsec-length precision 8 (`prefs precision ... 5 8 8`).
+    Full `mosaicwcs.sh` 32/0.
 - Side note: `xpaset ds9 catalog symbol units arcsec` failed to parse
   ("expecting ... CIRCLE ..., found arcsec"); set via
   `CatalogCmdSymbol units arcsec` instead. Not investigated.

@@ -45,6 +45,8 @@ Plus TODO-only commits; the panner needed no change (§2.8). In the separate
 - Frame lock off-centre disagrees by up to ~4″ for frames of different pixel
   scale — `wcs align` limitation, not mosaic-specific (§2.6).
 - `fitsy asdf coefficients` (tclfitsy) has no callers since T-A (§1.6).
+- Coordinate grid on a TAN mosaic was misplaced by up to ~3"; fixed (§2.9),
+  not automated in `Tests/`; 3-D frames' grid not addressed.
 
 ---
 
@@ -629,6 +631,40 @@ the synthetic `Tests/mosaicwcs` tiles, capturing the panner with
   samples 100 px apart, both at tile 1 and at a tile ~7000 px away; the
   panner draws N 31° right of up and E 30° above left. Matches.
 Not automated in `Tests/`: it needs a screen capture of the panner.
+
+### 2.9 Coordinate grid in TAN mode (fixed 2026-12-18, uncommitted)
+
+`Grid2d` (`tksao/frame/grid2d.C`) built its AST plot as WIDGET ->
+`fits->widgetToImage` -> tile 1's own WCS. On a D-2a TAN mosaic tile 1's
+`widgetToImage` is only its footprint affine onto the TAN grid (its warp holds
+the rest), and tile 1's WCS is its distorted GWCS, extrapolated over the other
+tiles. So the grid was drawn in the wrong place: right at tile 1's centre,
+off by up to ~30 screen px at zoom 1 (~3") elsewhere on the 6-tile Roman L2
+f213 mosaic.
+
+Fix: when `fits->mosaicOnTan()` and the grid's system is the mosaic's
+(`Context::getMosaicSystem()`, new public getter), the plot goes WIDGET ->
+ref (before `rgbToRef`) + .5 = TAN-grid FITS pixels -> `mosaicTanRef()`'s
+TAN WCS (inverted back to base = pixels). That TAN WCS is exactly the sky
+the tiles are placed on. Any other system (an alternate `wcsa`..., or
+image/physical/...) keeps the old path; FITS and other non-TAN mosaics are
+unchanged code-wise.
+
+Checked on the Roman L2 f213 mosaic: point regions at the 0.05° grid's sky
+crossings (regions go through the warp, already verified) against the drawn
+crossings, 240 px views at zoom 1, grid lines found by RANSAC
+(`scratchpad/grid/meas.py`).
+- Before: 1.0–3.5 px near tile 1's centre, 6–30 px elsewhere.
+- After: every on-data crossing at the same (0.2, 0.5) px offset, which is
+  the marker's own rendering bias. Zoom-to-fit and a galactic grid with
+  galactic markers also cross through every marker.
+- Gotcha: a view entirely off the data draws no grid lines at all — tile 1
+  loaded alone does the same, so it is ordinary DS9/AST behaviour. And the
+  grid colour reverted to white between runs: white lines on the white
+  off-data background look like missing lines. Set `grid grid color`.
+`mosaicwcs.sh` 24/24 after the change. Not automated (needs image analysis).
+Not done: `Grid25d` (3-D frames) uses `refToImage` the same way, but 3-D
+frames don't honour warps at all (§2.5).
 
 ### 2.4 Side bug found while reading
 

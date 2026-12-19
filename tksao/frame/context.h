@@ -54,6 +54,12 @@ class Context {
   Base::MosaicType mosaicType;
   Coord::CoordSystem mosaicSystem;
 
+ public:
+  // the WCS system a WCS mosaic is placed in (Grid2d, on a D-2a TAN grid)
+  Coord::CoordSystem getMosaicSystem() {return mosaicSystem;}
+
+ protected:
+
   FitsHist::Function binFunction_;
   Vector binFactor_;
   int binBufferSize_;

@@ -331,44 +331,31 @@ unsigned char* Frame::fillImage(int width, int height,
   }
   CLEARSIGBUS
 
+  // masks: blend the visible ones together in load order, the first as
+  // the backdrop, then composite the result onto the image once
   if (img) {
-    switch (mask.count()) {
-    case 0:
-      break;
-    case 1:
-      {
-	FitsMask* mptr = mask.head();
-	unsigned char* msk = fillMask(mptr, width, height, sys);
-	alphaCompositeMask(img,msk,width,height);
-	delete [] msk;
+    unsigned char* msk = NULL;
+    for (FitsMask* mptr = mask.begin(); mptr; mptr = mptr->next()) {
+      if (!mptr->view())
+	continue;
+
+      unsigned char* src = fillMask(mptr, width, height, sys);
+      if (!msk) {
+	msk = src;
+	continue;
       }
-      break;
-    default:
-      {
-	FitsMask* mptr = mask.head();
-	unsigned char* src =NULL;
-	unsigned char* bg = fillMask(mptr, width, height, sys);
-	unsigned char* msk =NULL;
 
-	mptr = mptr->next();
-	while (mptr) {
-	  msk = new unsigned char[width*height*4];
-	  memset(msk,0,width*height*4);
-	  src = fillMask(mptr, width, height, sys);
-	
-	  blendMask(msk,src,bg,width,height,maskBlend);
+      unsigned char* dest = new unsigned char[width*height*4];
+      memset(dest,0,width*height*4);
+      blendMask(dest,src,msk,width,height,maskBlend);
+      delete [] msk;
+      delete [] src;
+      msk = dest;
+    }
 
-	  delete [] bg;
-	  delete [] src;
-
-	  bg = msk;
-	  mptr = mptr->next();
-	}
-
-	alphaCompositeMask(img,msk,width,height);
-	delete [] msk;
-      }
-      break;
+    if (msk) {
+      alphaCompositeMask(img,msk,width,height);
+      delete [] msk;
     }
   }
 
@@ -716,9 +703,9 @@ void Frame::getMaskColorCmd()
   Tcl_AppendResult(interp, maskColorName, NULL);
 }
 
-void Frame::getMaskMarkCmd()
+void Frame::printMaskMark(FitsMask::MaskType mm)
 {
-  switch (maskMark) {
+  switch (mm) {
   case FitsMask::ZERO:
     Tcl_AppendResult(interp, "zero", NULL);
     break;
@@ -735,6 +722,11 @@ void Frame::getMaskMarkCmd()
     Tcl_AppendResult(interp, "range", NULL);
     break;
   }
+}
+
+void Frame::getMaskMarkCmd()
+{
+  printMaskMark(maskMark);
 }
 
 void Frame::getMaskRangeCmd()
@@ -794,6 +786,124 @@ void Frame::maskTransparencyCmd(float tt)
 void Frame::maskBlendCmd(FitsMask::MaskBlend bl)
 {
   maskBlend =bl;
+  update(BASE);
+}
+
+// Per-mask commands. Masks are numbered 1..count in load order, which is
+// also blend order (mask 1 is the first backdrop). An index out of range
+// is an error rather than clamped, so a script's typo can't edit the wrong
+// mask. The unindexed mask color/mark/range commands above are unchanged:
+// they set the defaults for the next mask loaded.
+
+FitsMask* Frame::findMask(int nn)
+{
+  // begin()/next() on the mask itself, not List::head()/next(), which
+  // move the list's shared cursor
+  if (nn < 1)
+    return NULL;
+
+  FitsMask* mptr = mask.begin();
+  for (int ii=1; mptr && ii<nn; ii++)
+    mptr = mptr->next();
+
+  return mptr;
+}
+
+void Frame::getMaskColorCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  Tcl_AppendResult(interp, mptr->colorName(), NULL);
+}
+
+void Frame::getMaskMarkCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  printMaskMark(mptr->mark());
+}
+
+void Frame::getMaskRangeCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  ostringstream str;
+  str << mptr->low() << ' ' << mptr->high() << ends;
+  Tcl_AppendResult(interp, str.str().c_str(), NULL);
+}
+
+void Frame::getMaskViewCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  printInteger(mptr->view() ? 1 : 0);
+}
+
+void Frame::getMaskFileNameCmd(int nn, FileNameType type)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  FitsImage* ptr = mptr->context()->fits;
+  if (ptr)
+    Tcl_AppendResult(interp, ptr->getFileName(type), NULL);
+}
+
+void Frame::maskColorCmd(int nn, const char* color)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr || !getXColor(color)) {
+    result = TCL_ERROR;
+    return;
+  }
+  mptr->setColorName(color);
+  update(BASE);
+}
+
+void Frame::maskMarkCmd(int nn, FitsMask::MaskType mm)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  mptr->setMark(mm);
+  update(BASE);
+}
+
+void Frame::maskRangeCmd(int nn, double ll, double hh)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  mptr->setRange(ll,hh);
+  update(BASE);
+}
+
+void Frame::maskViewCmd(int nn, int vv)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  mptr->setView(vv);
   update(BASE);
 }
 

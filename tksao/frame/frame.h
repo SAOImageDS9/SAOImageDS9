@@ -50,6 +50,8 @@ class Frame : public FrameBase {
   void reset();
   void unloadFits();
   Context* loadMask();
+  FitsMask* findMask(int);
+  void printMaskMark(FitsMask::MaskType);
 
  protected:
   int isFrame() {return 1;}
@@ -85,6 +87,16 @@ class Frame : public FrameBase {
   void maskSystemCmd(Coord::CoordSystem);
   void maskTransparencyCmd(float);
   void maskBlendCmd(FitsMask::MaskBlend bb);
+
+  void getMaskColorCmd(int);
+  void getMaskMarkCmd(int);
+  void getMaskRangeCmd(int);
+  void getMaskViewCmd(int);
+  void getMaskFileNameCmd(int, FileNameType);
+  void maskColorCmd(int, const char*);
+  void maskMarkCmd(int, FitsMask::MaskType);
+  void maskRangeCmd(int, double, double);
+  void maskViewCmd(int, int);
 
   void colormapCmd(int, float, float, int, int);
   

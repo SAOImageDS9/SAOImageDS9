@@ -10,11 +10,15 @@
 blend       {return $BLEND_}
 color	    {return $COLOR_}
 colour	    {return $COLOR_}
+count	    {return $COUNT_}
+file	    {return $FILE_}
 mark	    {return $MARK_}
 range	    {return $RANGE_}
 system	    {return $SYSTEM_}
 transparency {return $TRANSPARENCY_}
+view	    {return $VIEW_}
 
+#include numeric.fin
 #include ws.fin
 
 %%

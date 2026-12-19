@@ -170,7 +170,7 @@ const char* FitsMask::blendName(MaskBlend blend)
 }
 
 FitsMask::FitsMask(Base* pp, char* clr, MaskType mm, double ll, double hh)
-  : mark_(mm), low_(ll), high_(hh)
+  : mark_(mm), low_(ll), high_(hh), view_(1)
 {
   context_ = new Context();
   context_->parent(pp);
@@ -179,6 +179,13 @@ FitsMask::FitsMask(Base* pp, char* clr, MaskType mm, double ll, double hh)
 
   next_ = NULL;
   previous_ = NULL;
+}
+
+void FitsMask::setColorName(const char* clr)
+{
+  if (colorName_)
+    delete [] colorName_;
+  colorName_ = dupstr(clr);
 }
 
 FitsMask::~FitsMask()

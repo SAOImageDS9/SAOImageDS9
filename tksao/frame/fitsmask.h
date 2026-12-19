@@ -32,6 +32,7 @@ class FitsMask {
   MaskType mark_;
   double low_;
   double high_;
+  int view_;
 
  protected:
   FitsMask* previous_;
@@ -47,6 +48,12 @@ class FitsMask {
   MaskType mark() {return mark_;}
   double low() {return low_;}
   double high() {return high_;}
+  int view() {return view_;}
+
+  void setColorName(const char*);
+  void setMark(MaskType mm) {mark_ = mm;}
+  void setRange(double ll, double hh) {low_ = ll; high_ = hh;}
+  void setView(int vv) {view_ = vv;}
 
   FitsMask* previous() {return previous_;}
   void setPrevious(FitsMask* m) {previous_ = m;}

@@ -1443,6 +1443,13 @@ getMask	: COLOR_ {fr->getMaskColorCmd();}
 	| TRANSPARENCY_ {fr->getMaskTransparencyCmd();}
 	| COUNT_ {fr->getMaskCountCmd();}
 	| BLEND_ {fr->getMaskBlendCmd();}
+	/* one loaded mask, 1-based in load order */
+	| COLOR_ INT {fr->getMaskColorCmd($2);}
+	| MARK_ INT {fr->getMaskMarkCmd($2);}
+	| RANGE_ INT {fr->getMaskRangeCmd($2);}
+	| VIEW_ INT {fr->getMaskViewCmd($2);}
+	| FILE_ NAME_ fileNameType INT
+	  {fr->getMaskFileNameCmd($4, (Base::FileNameType)$3);}
 	;
 
 layerRef : /* empty */ {$$ = 0;}
@@ -2968,6 +2975,11 @@ mask	: CLEAR_ {fr->maskClearCmd();}
 	  // backward compatibility
 	  fr->maskMarkCmd((FitsMask::MaskType)$2);
 	}
+	/* one loaded mask, 1-based in load order */
+	| INT COLOR_ STRING {fr->maskColorCmd($1,$3);}
+	| INT MARK_ maskType {fr->maskMarkCmd($1,(FitsMask::MaskType)$3);}
+	| INT RANGE_ numeric numeric {fr->maskRangeCmd($1,$3,$4);}
+	| INT VIEW_ yesno {fr->maskViewCmd($1,$3);}
 	;
 
 orient	: 'X' {fr->orientCmd(Coord::XX);}

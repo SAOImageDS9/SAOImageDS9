@@ -19,6 +19,8 @@ proc MaskDef {} {
 
     set imask(top) .msk
     set imask(mb) .mskmb
+    set imask(rowcount) 0
+    set imask(updating) 0
 
     set mask(transparency) 0
     set mask(system) physical
@@ -93,6 +95,78 @@ proc MaskClear {} {
 
     if {$current(frame) != {}} {
 	$current(frame) mask clear
+    }
+    UpdateMaskDialog
+}
+
+# Per-mask properties. Masks are numbered 1..count in load order, which
+# is also blend order. The unindexed mask color/mark/range set the
+# defaults for the next mask loaded; these change one already loaded.
+
+proc MaskCurrentFrame {} {
+    global current
+
+    if {$current(frame) == {}} {
+	return {}
+    }
+    if {[$current(frame) get type] != {base}} {
+	return {}
+    }
+    return $current(frame)
+}
+
+proc MaskCheckIndex {which nn} {
+    if {$which == {}} {
+	Error [msgcat::mc {Current frame has no masks}]
+	return 0
+    }
+    set cnt [$which get mask count]
+    if {![string is integer -strict $nn] || $nn < 1 || $nn > $cnt} {
+	Error "[msgcat::mc {No such mask}]: $nn ($cnt [msgcat::mc {loaded}])"
+	return 0
+    }
+    return 1
+}
+
+# command line, XPA and SAMP: mask <n> color|mark|range|view ...
+proc MaskIndexedCmd {nn key value} {
+    set which [MaskCurrentFrame]
+    if {![MaskCheckIndex $which $nn]} {
+	return
+    }
+
+    switch -- $key {
+	range {$which mask $nn range [lindex $value 0] [lindex $value 1]}
+	view {$which mask $nn view [expr {$value ? {yes} : {no}}]}
+	default {$which mask $nn $key $value}
+    }
+    UpdateMaskDialog
+}
+
+# xpaget/SAMP get: mask count, mask color|mark|range|view|file <n>
+proc ProcessSendMaskIndexed {key nn} {
+    global parse
+
+    set which [MaskCurrentFrame]
+    if {$key == {count}} {
+	if {$which == {}} {
+	    $parse(proc) $parse(id) "0\n"
+	} else {
+	    $parse(proc) $parse(id) "[$which get mask count]\n"
+	}
+	return
+    }
+
+    if {![MaskCheckIndex $which $nn]} {
+	return
+    }
+
+    switch -- $key {
+	view {$parse(proc) $parse(id) [ToYesNo [$which get mask view $nn]]}
+	file {
+	    $parse(proc) $parse(id) "[$which get mask file name full $nn]\n"
+	}
+	default {$parse(proc) $parse(id) "[$which get mask $key $nn]\n"}
     }
 }
 
@@ -185,13 +259,207 @@ proc MaskDialog {} {
     ttk::button $f.close -text [msgcat::mc {Close}] -command MaskDestroyDialog
     pack $f.apply $f.clear $f.close -side left -expand true -padx 2 -pady 4
 
+    # Masks: one row per loaded mask, see MaskMakeRow
+    set f [ttk::labelframe $w.masks -text [msgcat::mc {Masks}]]
+
+    ttk::label $f.tnum -text {#}
+    ttk::label $f.tfile -text [msgcat::mc {File}]
+    ttk::label $f.tview -text [msgcat::mc {View}]
+    ttk::label $f.tcolor -text [msgcat::mc {Color}]
+    ttk::label $f.tmark -text [msgcat::mc {Block Pixel}]
+    ttk::label $f.tlow -text [msgcat::mc {Low}]
+    ttk::label $f.thigh -text [msgcat::mc {High}]
+    ttk::label $f.none -text [msgcat::mc {No masks loaded}]
+
+    grid $f.tnum $f.tfile $f.tview $f.tcolor $f.tmark $f.tlow $f.thigh \
+	-padx 2 -pady 2 -sticky w
+    grid $f.none -columnspan 7 -padx 2 -pady 2 -sticky w
+    grid columnconfigure $f 1 -weight 1
+
     # Fini
     ttk::separator $w.sep -orient horizontal
     pack $w.buttons $w.sep -side bottom -fill x
-    pack $w.param -side top -fill both -expand true
+    pack $w.param -side top -fill x
+    pack $w.masks -side top -fill both -expand true -padx 2 -pady 2
 
     bind $w <<Open>> [list OpenDialog fits mask]
     bind $w <<Close>> MaskDestroyDialog
+
+    UpdateMaskDialog
+}
+
+proc MaskMakeRow {f nn} {
+    global maskrow
+
+    ttk::label $f.num$nn -text $nn
+    ttk::label $f.file$nn -textvariable maskrow(file,$nn)
+
+    ttk::checkbutton $f.view$nn -variable maskrow(view,$nn) \
+	-command [list MaskRowView $nn]
+
+    ColorMenuButton $f.color$nn maskrow color,$nn [list MaskRowColor $nn]
+
+    ttk::combobox $f.mark$nn -textvariable maskrow(mark,$nn) \
+	-values {zero nonzero nan nonnan range} -state readonly -width 8
+    bind $f.mark$nn <<ComboboxSelected>> [list MaskRowMark $nn]
+
+    ttk::entry $f.low$nn -textvariable maskrow(low,$nn) -width 10
+    ttk::entry $f.high$nn -textvariable maskrow(high,$nn) -width 10
+    foreach ww [list $f.low$nn $f.high$nn] {
+	bind $ww <Return> [list MaskRowRange $nn]
+	bind $ww <FocusOut> [list MaskRowRange $nn]
+    }
+
+    grid $f.num$nn $f.file$nn $f.view$nn $f.color$nn $f.mark$nn \
+	$f.low$nn $f.high$nn -padx 2 -pady 2 -sticky w
+}
+
+proc MaskClearRows {f} {
+    foreach child [winfo children $f] {
+	if {[regexp {^(num|file|view|color|mark|low|high)[0-9]+$} \
+		 [winfo name $child]]} {
+	    destroy $child
+	}
+    }
+}
+
+proc MaskRowRangeState {nn} {
+    global imask
+    global maskrow
+
+    set f $imask(top).masks
+    if {![winfo exists $f.low$nn]} {
+	return
+    }
+    if {$maskrow(mark,$nn) == {range}} {
+	set state normal
+    } else {
+	set state disabled
+    }
+    $f.low$nn configure -state $state
+    $f.high$nn configure -state $state
+}
+
+proc MaskRowView {nn} {
+    global imask
+    global maskrow
+
+    if {$imask(updating)} {
+	return
+    }
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	return
+    }
+    $which mask $nn view [expr {$maskrow(view,$nn) ? {yes} : {no}}]
+}
+
+proc MaskRowColor {nn} {
+    global imask
+    global maskrow
+
+    if {$imask(updating)} {
+	return
+    }
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	return
+    }
+    set color [string tolower $maskrow(color,$nn)]
+    if {[catch {$which mask $nn color $color}]} {
+	Error "[msgcat::mc {Invalid color}]: $color"
+	set maskrow(color,$nn) [$which get mask color $nn]
+    }
+}
+
+proc MaskRowMark {nn} {
+    global imask
+    global maskrow
+
+    if {$imask(updating)} {
+	return
+    }
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	return
+    }
+    $which mask $nn mark $maskrow(mark,$nn)
+    MaskRowRangeState $nn
+}
+
+proc MaskRowRange {nn} {
+    global imask
+    global maskrow
+
+    if {$imask(updating)} {
+	return
+    }
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	return
+    }
+    # nothing to do if the row went away with its mask (FocusOut)
+    if {$nn > [$which get mask count]} {
+	return
+    }
+
+    set cur [$which get mask range $nn]
+    if {![string is double -strict $maskrow(low,$nn)] ||
+	![string is double -strict $maskrow(high,$nn)]} {
+	set maskrow(low,$nn) [lindex $cur 0]
+	set maskrow(high,$nn) [lindex $cur 1]
+	return
+    }
+    if {$maskrow(low,$nn) == [lindex $cur 0] &&
+	$maskrow(high,$nn) == [lindex $cur 1]} {
+	return
+    }
+    $which mask $nn range $maskrow(low,$nn) $maskrow(high,$nn)
+}
+
+proc UpdateMaskDialog {} {
+    global imask
+    global maskrow
+
+    if {![winfo exists $imask(top)]} {
+	return
+    }
+
+    set f $imask(top).masks
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	set count 0
+    } else {
+	set count [$which get mask count]
+    }
+
+    if {$imask(rowcount) != $count} {
+	MaskClearRows $f
+	array unset maskrow
+	for {set ii 1} {$ii <= $count} {incr ii} {
+	    MaskMakeRow $f $ii
+	}
+	set imask(rowcount) $count
+    }
+
+    if {$count == 0} {
+	grid $f.none
+    } else {
+	grid remove $f.none
+    }
+
+    set imask(updating) 1
+    for {set ii 1} {$ii <= $count} {incr ii} {
+	set maskrow(file,$ii) [$which get mask file name $ii]
+	set maskrow(view,$ii) [$which get mask view $ii]
+	set maskrow(color,$ii) [$which get mask color $ii]
+	set maskrow(mark,$ii) [$which get mask mark $ii]
+	set range [$which get mask range $ii]
+	set maskrow(low,$ii) [lindex $range 0]
+	set maskrow(high,$ii) [lindex $range 1]
+	MaskRowRangeState $ii
+    }
+    set imask(updating) 0
 }
 
 proc MaskApplyDialog {} {
@@ -207,6 +475,7 @@ proc MaskDestroyDialog {} {
 	destroy $imask(top)
 	destroy $imask(mb)
     }
+    set imask(rowcount) 0
 }
 
 proc UpdateMaskMenu {} {

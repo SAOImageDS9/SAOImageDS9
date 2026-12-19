@@ -7,6 +7,7 @@
 #include numeric.tin
 #include string.tin
 #include blend.tin
+#include yesno.tin
 
 %start command
 
@@ -22,6 +23,7 @@
 %token RANGE_
 %token SYSTEM_
 %token TRANSPARENCY_
+%token VIEW_
 %token ZERO_
 
 %%
@@ -30,6 +32,7 @@
 #include wcssys.trl
 #include numeric.trl
 #include blend.trl
+#include yesno.trl
 
 command : mask 
  | mask {global ds9; if {!$ds9(init)} {YYERROR} else {yyclearin; YYACCEPT}} STRING_
@@ -48,6 +51,11 @@ mask : {global parse; set parse(result) mask}
 # backward compatibility
  | MARK_ INT_ {ProcessCmdSet mask mark $2 MaskMark}
  | BLEND_ blend {ProcessCmdSet mask blend $2 MaskBlend}
+# one loaded mask, 1-based in load order
+ | INT_ COLOR_ STRING_ {MaskIndexedCmd $1 color $3}
+ | INT_ MARK_ mark {MaskIndexedCmd $1 mark $3}
+ | INT_ RANGE_ numeric numeric {MaskIndexedCmd $1 range [list $3 $4]}
+ | INT_ VIEW_ yesno {MaskIndexedCmd $1 view $3}
  ;
 
 mark : ZERO_ {set _ zero}

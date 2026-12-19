@@ -1775,6 +1775,17 @@ public:
   virtual void maskBlendCmd(FitsMask::MaskBlend) {};
   virtual void maskSystemCmd(Coord::CoordSystem) {};
 
+  // one loaded mask, 1-based in load order; only a Frame has masks
+  virtual void getMaskColorCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskMarkCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskRangeCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskViewCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskFileNameCmd(int, FileNameType) {result = TCL_ERROR;}
+  virtual void maskColorCmd(int, const char*) {result = TCL_ERROR;}
+  virtual void maskMarkCmd(int, FitsMask::MaskType) {result = TCL_ERROR;}
+  virtual void maskRangeCmd(int, double, double) {result = TCL_ERROR;}
+  virtual void maskViewCmd(int, int) {result = TCL_ERROR;}
+
   // Multi-color Layer Commands
   virtual void getLayerCountCmd() {};
   virtual void getLayerNoCmd() {};

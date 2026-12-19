@@ -1098,5 +1098,14 @@ void Frame::loadDone(int rr)
 {
   if (rr)
     updateMaskMatrices();
+  else {
+    // loadMask() appends the mask before its load runs, and a failed load
+    // unloads the context; drop that empty mask, or it lingers in
+    // `get mask count' and the per-mask commands. Only the mask being
+    // loaded can be empty: every other mask loaded successfully.
+    FitsMask* mptr = mask.end();
+    if (mptr && !mptr->context()->fits)
+      delete mask.pop();
+  }
   Base::loadDone(rr);
 }

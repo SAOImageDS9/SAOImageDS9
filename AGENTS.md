@@ -229,7 +229,12 @@ match exactly and `lex.C` differs only by the characterized churn). The
 clean recipe, used for `load xisf`:
 `cd scratch/frame && bison -d -p fr -o parser.C parser.Y && flex -Pfr -olex.C lex.L`,
 once on `HEAD`'s sources (the no-op) and once on the edited ones. Copy
-`parser.C`/`.H` in as they are. Apply `diff -u noop/lex.C new/lex.C` to
+`parser.C`/`.H` in as they are. **Check which form the checked-in file
+uses before regenerating:** as of `c767263c0` (2026-12) `frame/parser.C`
+carries `#line ... "frame/parser.Y"`, i.e. it was generated from `tksao/`,
+so today the byte-identical no-op is `cd scratch && bison -d -p fr -o
+frame/parser.C frame/parser.Y` with `scratch/frame/parser.Y`. Run the
+no-op both ways and use whichever `cmp`s clean. Apply `diff -u noop/lex.C new/lex.C` to
 the checked-in `lex.C`. Then check that what remains between the result
 and the fresh `lex.C` is exactly the no-op churn.
 

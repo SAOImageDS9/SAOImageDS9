@@ -440,10 +440,25 @@ proc BackupFrameLoad {ch which fdir rdir channel} {
 	global $varname
 	if {[info exists $varname]} {
 	    BackupFrameLoadParam $varname $ch $which $fdir $rdir {}
+	    BackupMaskProps $ch $which $ii
 	} else {
 	    break
 	}
     }
+}
+
+# A mask reloads with the properties it was loaded with (the defaults
+# BackupFrameLoadParam sets first); bring it up to date with any change
+# made since, and its view. Guarded, so a mask that fails to reload
+# doesn't stop the rest of the restore.
+proc BackupMaskProps {ch which nn} {
+    set view [expr {[$which get mask view $nn] ? {yes} : {no}}]
+    puts $ch "if \{\[$which get mask count\] >= $nn\} \{"
+    puts $ch "    $which mask $nn color [$which get mask color $nn]"
+    puts $ch "    $which mask $nn mark [$which get mask mark $nn]"
+    puts $ch "    $which mask $nn range [$which get mask range $nn]"
+    puts $ch "    $which mask $nn view $view"
+    puts $ch "\}"
 }
 
 proc BackupFrameLoadParam {varname ch which fdir rdir channel} {

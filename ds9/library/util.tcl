@@ -263,6 +263,7 @@ proc UpdateDS9 {} {
     UpdateCubeDialog
     UpdateRGBDialog
     UpdateMultiColorDialog
+    UpdateMaskDialog
     UpdateHSVDialog
     UpdateHLSDialog
     Update3DDialog

@@ -2980,6 +2980,9 @@ mask	: CLEAR_ {fr->maskClearCmd();}
 	| INT MARK_ maskType {fr->maskMarkCmd($1,(FitsMask::MaskType)$3);}
 	| INT RANGE_ numeric numeric {fr->maskRangeCmd($1,$3,$4);}
 	| INT VIEW_ yesno {fr->maskViewCmd($1,$3);}
+	| INT DELETE_ {fr->maskDeleteCmd($1);}
+	| INT UP_ {fr->maskUpCmd($1);}
+	| INT DOWN_ {fr->maskDownCmd($1);}
 	;
 
 orient	: 'X' {fr->orientCmd(Coord::XX);}

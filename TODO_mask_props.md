@@ -1,12 +1,21 @@
 # TODO: per-mask properties table in the Mask Parameters dialog
 
-Status (2026-12-19): **phase 1 implemented** on branch `mask_props`,
-uncommitted. `Tests/mask.sh` (43 checks) passes: per-mask get/set over XPA
-and the command line, view on/off verified by saveimage hashes (all hidden =
-no masks; mask 1 alone = a fresh single-mask load), the dialog table,
-backup/restore of changed properties and view, and the failed-load fix.
-Phase 2 (§4) is not started. Deviations from the design below:
-- No `mask N delete|up|down` (phase 2), so no `.mN` renumbering yet.
+Status (2026-12-19): **phases 1 and 2 implemented** on branch `mask_props`.
+Phase 1 is committed (`1b3398f90`); phase 2 is uncommitted. `Tests/mask.sh`
+(66 checks) passes: per-mask get/set over XPA and the command line, view
+on/off verified by saveimage hashes (all hidden = no masks; mask 1 alone =
+a fresh single-mask load), the dialog table, backup/restore of changed
+properties and view, the failed-load fix, and delete/up/down (by command
+and by the table's buttons) with the `.mN` records renumbered to match,
+checked through backup/restore.
+Phase 2 decisions (2026-12-19, user): mosaic mask tiles **stay one mask
+(one row) per tile**, and transparency/blend **stay frame-wide**; neither
+is planned any more. Phase 2 was therefore delete/up/down only.
+Deviations from the design below:
+- `mask N up` moves toward mask 1, `down` away, matching multicolor
+  `layer N up|down`; a move past either end is a silent no-op. The table
+  uses the same `<` `>` and `-` buttons as the multicolor layer rows.
+- `mask clear` now also removes the frame's `.mN` records (gotcha 4).
 - Per-mask row state lives in its own `maskrow` array, kept out of `mask`
   so prefs/backup's `array get mask` don't pick it up.
 - `xpaget mask file N` returns the full path; the dialog shows the root
@@ -338,13 +347,10 @@ it must get its **current** ones, including view.
    sha256 against a one-mask render; backup/restore round trip preserves
    color+view; bad index errors; `get mask count` after a failed load.
 
-**Phase 2**
-- Per-mask delete / up / down (C++ + table buttons + loadParam renumbering).
-- Mosaic-mask-as-one-mask (gotcha 1).
-- Optionally per-mask transparency/blend (move `maskAlpha`/`maskBlend` into
-  `FitsMask`; the render loop would composite each visible mask separately
-  instead of blend-then-composite once — visible behavior change, needs a
-  decision).
+**Phase 2** (done)
+- Per-mask delete / up / down (C++ + table buttons + `.mN` renumbering).
+- Not doing (user, 2026-12-19): mosaic-mask-as-one-mask (gotcha 1 stays:
+  one row per tile), and per-mask transparency/blend (frame-wide stays).
 
 ---
 

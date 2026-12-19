@@ -97,6 +97,9 @@ class Frame : public FrameBase {
   void maskMarkCmd(int, FitsMask::MaskType);
   void maskRangeCmd(int, double, double);
   void maskViewCmd(int, int);
+  void maskDeleteCmd(int);
+  void maskUpCmd(int);
+  void maskDownCmd(int);
 
   void colormapCmd(int, float, float, int, int);
   

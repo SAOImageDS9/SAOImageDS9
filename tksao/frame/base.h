@@ -1785,6 +1785,9 @@ public:
   virtual void maskMarkCmd(int, FitsMask::MaskType) {result = TCL_ERROR;}
   virtual void maskRangeCmd(int, double, double) {result = TCL_ERROR;}
   virtual void maskViewCmd(int, int) {result = TCL_ERROR;}
+  virtual void maskDeleteCmd(int) {result = TCL_ERROR;}
+  virtual void maskUpCmd(int) {result = TCL_ERROR;}
+  virtual void maskDownCmd(int) {result = TCL_ERROR;}
 
   // Multi-color Layer Commands
   virtual void getLayerCountCmd() {};

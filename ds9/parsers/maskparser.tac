@@ -14,6 +14,8 @@
 %token BLEND_
 %token CLEAR_
 %token CLOSE_
+%token DELETE_
+%token DOWN_
 %token LOAD_
 %token MARK_
 %token NAN_
@@ -23,6 +25,7 @@
 %token RANGE_
 %token SYSTEM_
 %token TRANSPARENCY_
+%token UP_
 %token VIEW_
 %token ZERO_
 
@@ -56,6 +59,9 @@ mask : {global parse; set parse(result) mask}
  | INT_ MARK_ mark {MaskIndexedCmd $1 mark $3}
  | INT_ RANGE_ numeric numeric {MaskIndexedCmd $1 range [list $3 $4]}
  | INT_ VIEW_ yesno {MaskIndexedCmd $1 view $3}
+ | INT_ DELETE_ {MaskIndexedCmd $1 delete {}}
+ | INT_ UP_ {MaskIndexedCmd $1 up {}}
+ | INT_ DOWN_ {MaskIndexedCmd $1 down {}}
  ;
 
 mark : ZERO_ {set _ zero}

@@ -10,6 +10,8 @@
 blend       {return $BLEND_}
 close	    {return $CLOSE_}
 clear	    {return $CLEAR_}
+delete	    {return $DELETE_}
+down	    {return $DOWN_}
 load	    {return $LOAD_}
 mark	    {return $MARK_}
 nan	    {return $NAN_}
@@ -19,6 +21,7 @@ open	    {return $OPEN_}
 range	    {return $RANGE_}
 system	    {return $SYSTEM_}
 transparency {return $TRANSPARENCY_}
+up	    {return $UP_}
 view	    {return $VIEW_}
 zero	    {return $ZERO_}
 

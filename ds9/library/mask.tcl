@@ -95,8 +95,60 @@ proc MaskClear {} {
 
     if {$current(frame) != {}} {
 	$current(frame) mask clear
+	MaskRecordsClear $current(frame)
     }
     UpdateMaskDialog
+}
+
+# Each mask's loadParam record is the global array ${frame}.m<n>
+# (ProcessLoadSaveParams), which backup walks 1..count. Keep the records
+# numbered like the masks when masks are cleared, deleted or moved.
+
+proc MaskRecordsClear {which} {
+    foreach vv [info globals "$which.m\[0-9\]*"] {
+	global $vv
+	unset $vv
+    }
+}
+
+# copy record $from to $to; a missing $from leaves no $to
+proc MaskRecordCopy {which from to} {
+    upvar #0 $which.m$from src
+    upvar #0 $which.m$to dst
+
+    if {[info exists dst]} {
+	unset dst
+    }
+    if {[info exists src]} {
+	array set dst [array get src]
+    }
+}
+
+proc MaskRecordsDelete {which nn cnt} {
+    for {set ii $nn} {$ii < $cnt} {incr ii} {
+	MaskRecordCopy $which [expr {$ii+1}] $ii
+    }
+    upvar #0 $which.m$cnt last
+    if {[info exists last]} {
+	unset last
+    }
+}
+
+proc MaskRecordsSwap {which aa bb} {
+    upvar #0 $which.m$aa ra
+    set tmp {}
+    set had [info exists ra]
+    if {$had} {
+	set tmp [array get ra]
+    }
+    MaskRecordCopy $which $bb $aa
+    upvar #0 $which.m$bb rb
+    if {[info exists rb]} {
+	unset rb
+    }
+    if {$had} {
+	array set rb $tmp
+    }
 }
 
 # Per-mask properties. Masks are numbered 1..count in load order, which
@@ -128,16 +180,34 @@ proc MaskCheckIndex {which nn} {
     return 1
 }
 
-# command line, XPA and SAMP: mask <n> color|mark|range|view ...
+# command line, XPA and SAMP: mask <n> color|mark|range|view ...,
+# mask <n> delete|up|down
 proc MaskIndexedCmd {nn key value} {
     set which [MaskCurrentFrame]
     if {![MaskCheckIndex $which $nn]} {
 	return
     }
 
+    set cnt [$which get mask count]
     switch -- $key {
 	range {$which mask $nn range [lindex $value 0] [lindex $value 1]}
 	view {$which mask $nn view [expr {$value ? {yes} : {no}}]}
+	delete {
+	    $which mask $nn delete
+	    MaskRecordsDelete $which $nn $cnt
+	}
+	up {
+	    if {$nn > 1} {
+		$which mask $nn up
+		MaskRecordsSwap $which $nn [expr {$nn-1}]
+	    }
+	}
+	down {
+	    if {$nn < $cnt} {
+		$which mask $nn down
+		MaskRecordsSwap $which $nn [expr {$nn+1}]
+	    }
+	}
 	default {$which mask $nn $key $value}
     }
     UpdateMaskDialog
@@ -269,11 +339,13 @@ proc MaskDialog {} {
     ttk::label $f.tmark -text [msgcat::mc {Block Pixel}]
     ttk::label $f.tlow -text [msgcat::mc {Low}]
     ttk::label $f.thigh -text [msgcat::mc {High}]
+    ttk::label $f.tmove -text [msgcat::mc {Move}]
+    ttk::label $f.tdelete -text [msgcat::mc {Delete}]
     ttk::label $f.none -text [msgcat::mc {No masks loaded}]
 
     grid $f.tnum $f.tfile $f.tview $f.tcolor $f.tmark $f.tlow $f.thigh \
-	-padx 2 -pady 2 -sticky w
-    grid $f.none -columnspan 7 -padx 2 -pady 2 -sticky w
+	$f.tmove $f.tdelete -padx 2 -pady 2 -sticky w
+    grid $f.none -columnspan 9 -padx 2 -pady 2 -sticky w
     grid columnconfigure $f 1 -weight 1
 
     # Fini
@@ -310,13 +382,24 @@ proc MaskMakeRow {f nn} {
 	bind $ww <FocusOut> [list MaskRowRange $nn]
     }
 
+    # as the multicolor layer rows: < toward mask 1, > away from it
+    ttk::frame $f.move$nn
+    ttk::button $f.move$nn.up -text {<} -width 2 \
+	-command [list MaskIndexedCmd $nn up {}]
+    ttk::button $f.move$nn.down -text {>} -width 2 \
+	-command [list MaskIndexedCmd $nn down {}]
+    pack $f.move$nn.up $f.move$nn.down -side left
+
+    ttk::button $f.delete$nn -text {-} -width 2 \
+	-command [list MaskIndexedCmd $nn delete {}]
+
     grid $f.num$nn $f.file$nn $f.view$nn $f.color$nn $f.mark$nn \
-	$f.low$nn $f.high$nn -padx 2 -pady 2 -sticky w
+	$f.low$nn $f.high$nn $f.move$nn $f.delete$nn -padx 2 -pady 2 -sticky w
 }
 
 proc MaskClearRows {f} {
     foreach child [winfo children $f] {
-	if {[regexp {^(num|file|view|color|mark|low|high)[0-9]+$} \
+	if {[regexp {^(num|file|view|color|mark|low|high|move|delete)[0-9]+$} \
 		 [winfo name $child]]} {
 	    destroy $child
 	}
@@ -399,7 +482,7 @@ proc MaskRowRange {nn} {
 	return
     }
     # nothing to do if the row went away with its mask (FocusOut)
-    if {$nn > [$which get mask count]} {
+    if {$nn > [$which get mask count] || ![info exists maskrow(low,$nn)]} {
 	return
     }
 

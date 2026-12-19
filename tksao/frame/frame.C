@@ -907,6 +907,53 @@ void Frame::maskViewCmd(int nn, int vv)
   update(BASE);
 }
 
+// Delete one mask; the ones after it move down a number.
+void Frame::maskDeleteCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  mask.extractNext(mptr);
+  delete mptr;
+  update(BASE);
+}
+
+// Up/down swap a mask with its neighbour, toward mask 1 (the first
+// backdrop) or away from it; as FrameMultiColor's layer up/down, a move
+// past either end does nothing. Each mask keeps its own alignment matrix,
+// so only the blend order changes.
+void Frame::maskUpCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  FitsMask* prev = mptr->previous();
+  if (!prev)
+    return;
+  mask.extractNext(mptr);
+  mask.insertPrev(prev, mptr);
+  update(BASE);
+}
+
+void Frame::maskDownCmd(int nn)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  FitsMask* next = mptr->next();
+  if (!next)
+    return;
+  mask.extractNext(mptr);
+  mask.insertNext(next, mptr);
+  update(BASE);
+}
+
 void Frame::colormapCmd(int id, float b, float c, int i, int cnt)
 {
   cmapID = id;

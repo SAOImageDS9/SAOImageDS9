@@ -1955,7 +1955,7 @@ magnifier zoom 2<br>
 magnifier cursor no<br>
 magnifier region no<br></tt>
 <p><b><a name="mask" id="mask"></a>mask<br></b></p>
-<p>Controls mask parameters. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults for the next mask loaded. With one, they change a mask already loaded: masks are numbered from 1 in the order they were loaded, which is also the order they are blended in. <tt>view</tt> shows or hides one mask. Transparency, blend and system apply to all the masks in the frame. Each loaded mask can also be changed in the table in <b>Analysis&nbsp;&#8594;&nbsp;Mask Parameters</b>.</p>
+<p>Controls mask parameters. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults for the next mask loaded. With one, they change a mask already loaded: masks are numbered from 1 in the order they were loaded, which is also the order they are blended in. <tt>view</tt> shows or hides one mask, <tt>delete</tt> removes it, and <tt>up</tt> and <tt>down</tt> move it one place toward or away from mask 1, which changes the blend order. Transparency, blend and system apply to all the masks in the frame. Each loaded mask can also be changed in the table in <b>Analysis&nbsp;&#8594;&nbsp;Mask Parameters</b>.</p>
 <tt>Syntax:<br>
 mask [color &lt;color&gt;]<br>
 &nbsp;&nbsp;&nbsp; [mark zero|nonzero|nan|nonnan|range]<br>
@@ -1970,6 +1970,7 @@ mask [color &lt;color&gt;]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; mark zero|nonzero|nan|nonnan|range]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; range &lt;low&gt; &lt;high&gt;]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; view yes|no]<br>
+&nbsp;&nbsp;&nbsp; [&lt;n&gt; delete|up|down]<br>
 &nbsp;&nbsp;&nbsp; [count]<br>
 &nbsp;&nbsp;&nbsp; [color|mark|range|view|file &lt;n&gt;]<br>
 &nbsp;<br>
@@ -1999,6 +2000,8 @@ mask 2 color blue<br>
 mask 2 mark range<br>
 mask 2 range 1 10<br>
 mask 1 view no<br>
+mask 2 up<br>
+mask 1 delete<br>
 mask open<br>
 mask close<br></tt>
 <p><b><a name="match" id="match"></a>match</b></p>

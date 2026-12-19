@@ -11,6 +11,7 @@ proc Open {fn format layer mode sys} {
 
     switch -- $format {
 	fits {LoadFitsFile $fn $layer $mode}
+	auto {LoadFileAuto $fn $layer $mode}
 	asdf {LoadAsdfFile $fn $layer $mode}
 	xisf {LoadXisfFile $fn $layer $mode}
 	mosaicimagewcs {LoadMosaicImageWCSFile $fn $layer $sys}
@@ -28,6 +29,79 @@ proc Open {fn format layer mode sys} {
 	hsvcube {LoadHSVCubeFile $fn}
     }
     FinishLoad
+}
+
+# The format of a file from its first bytes: asdf, xisf, tiff, png, jpeg,
+# gif or fits. FITS is the default, and covers anything that is not a
+# plain readable file - FITS's own file[ext] syntax, stdin, a URL - and
+# anything unrecognized, gzipped FITS included. ASDF and XISF names may
+# carry a `:<array>' or `:<image>' selector (AsdfSplitPath); the split is
+# taken only when the part before the colon is an existing file, so
+# Windows drive letters are safe.
+proc FileSniffType {fn} {
+    if {![file isfile $fn]} {
+	lassign [AsdfSplitPath $fn] base key
+	if {$key eq {} || ![file isfile $base]} {
+	    return fits
+	}
+	set fn $base
+    }
+    if {[catch {open $fn rb} ch]} {
+	return fits
+    }
+    set magic [read $ch 8]
+    close $ch
+
+    if {[string range $magic 0 4] eq {#ASDF}} {
+	return asdf
+    }
+    if {$magic eq {XISF0100}} {
+	return xisf
+    }
+    set m4 [string range $magic 0 3]
+    if {$m4 eq "II*\x00" || $m4 eq "MM\x00*"} {
+	return tiff
+    }
+    if {$m4 eq "\x89PNG"} {
+	return png
+    }
+    if {[string range $magic 0 1] eq "\xff\xd8"} {
+	return jpeg
+    }
+    if {$m4 eq {GIF8}} {
+	return gif
+    }
+    return fits
+}
+
+# Loads fn by what its first bytes say it is (FileSniffType), for the
+# places where no format was given: a bare file name on the command line,
+# a file opened from the Finder, a dropped file with no known extension,
+# File > Open. Returns the type it used.
+proc LoadFileAuto {fn layer mode} {
+    set type [FileSniffType $fn]
+    switch -- $type {
+	asdf {
+	    # ask which array if there is no default one; {} is a cancel
+	    set item [AsdfCommandLineName $fn]
+	    if {$item ne {}} {
+		LoadAsdfFile $item $layer $mode
+	    }
+	}
+	xisf {LoadXisfFile $fn $layer $mode}
+	tiff {ImportTIFFFile $fn $mode $layer}
+	png -
+	jpeg -
+	gif {
+	    if {$layer == {mask}} {
+		Error "[msgcat::mc {Unable to load}] $fn: [msgcat::mc {a photo cannot be a mask}]"
+	    } else {
+		ImportPhotoFile $fn $mode
+	    }
+	}
+	default {LoadFitsFile $fn $layer $mode}
+    }
+    return $type
 }
 
 # Support
@@ -50,6 +124,13 @@ proc OpenDialog {format {layer {}} {mode {}}} {
     # just in case (could be invoked via a menu keyshortcut)
     if {$current(frame) == {}} {
 	CreateFrame
+    }
+
+    # File > Open (format fits) takes whatever the file turns out to be:
+    # an ASDF, XISF, TIFF or photo file picked there goes to its own
+    # loader rather than failing as FITS
+    if {$format == {fits} && $fn != {} && [FileSniffType $fn] ne {fits}} {
+	set format auto
     }
 
     set sys wcs

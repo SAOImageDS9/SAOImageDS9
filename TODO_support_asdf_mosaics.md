@@ -998,6 +998,41 @@ All Tcl (`ds9/library`), no C++.
 Not checked: the old build's restore of an AVM mosaic, to show tiles 2+
 losing their WCS. That rests on reading `WCSBackup`.
 
+### 3.7 Loading by content for single loads (2026-12-19)
+
+The `mosaic wcs` sniffer is now `FileSniffType` (`ds9/library/open.tcl`;
+`MosaicWCSFileType` wraps it, folding png/jpeg/gif into `photo`), and
+`LoadFileAuto` dispatches on it. Used only where no format was named:
+- **bare command-line names**: `file(type)` starts as `auto`; while it is,
+  each bare name is sniffed for that one load (`CommandLineLoad`). Any
+  type option (`-fits`, `-asdf`, ...) sets the type as before, and it
+  sticks for later names, as before.
+- **Finder open** (`MacOSOpenDocEvent`/`MacOSPrintDocEvent`).
+- **drag and drop** of a file whose extension `LoadDrop` does not know
+  (known extensions keep their mapping).
+- **File > Open** (`OpenDialog fits`): a non-FITS pick goes to
+  `LoadFileAuto` (format `auto`), skipping the HEALPix dialog. The FITS
+  file-box filter also lists ASDF, XISF, TIFF, PNG, JPEG and GIF.
+- **explicit FITS** (`LoadFitsFile`: `-fits`, `xpaset fits`, Open's FITS
+  path): a file that sniffs as something else is refused with "this is
+  ASDF data, not FITS; load it as asdf" instead of a FITS-reader error.
+
+Non-files (`foo.fits[1]`, `-`, URLs) and anything unrecognised stay FITS;
+a FITS name with a colon is not split (the `:<array>` split needs the part
+before the colon to be a file). Gzipped ASDF/PNG still go to FITS and fail
+as before. Not covered: BMP/PPM and other tkimg formats, ENVI, NRRD, raw
+arrays (no magic) - they still need their option. SAMP and XPA loads name
+their type, so they are unchanged.
+
+The drop and Finder cases call `LoadDrop`/`MacOSOpenDocEvent` directly, so
+they test the routing only: this macOS X11 build has no drag and drop
+(XQuartz sends no drop events), so a real drop is untested here.
+
+`Tests/autoload.sh` (18 checks): every type copied without an extension and
+loaded as a bare name, a FITS name with a colon, `foo.fits[0]`, `-asdf`
+still explicit, drops of four types, a Finder open, and the explicit-FITS
+message. Docs: `command.html` (intro and `fits`), release notes.
+
 ## 4. Tests (`Tests/`: separate git repo, commit there separately)
 
 - [x] Baseline first: D-0 numbers recorded (`utils/mosaic_align_probe/`); the

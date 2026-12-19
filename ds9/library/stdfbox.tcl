@@ -31,6 +31,12 @@ proc InitDialogBox {} {
 			     [list {FITS} {*.FTZ}] \
 			     [list {FITS} {*.fz}] \
 			     [list {FITS} {*.FZ}] \
+			     [list {ASDF} {*.asdf}] \
+			     [list {XISF} {*.xisf}] \
+			     [list {TIFF} {*.tif *.tiff}] \
+			     [list {PNG} {*.png}] \
+			     [list {JPEG} {*.jpg *.jpeg}] \
+			     [list {GIF} {*.gif}] \
 			    ]
 
     # Native ASDF loading (ASDF_NATIVE_SUPPORT_DESIGN.md). Roman products

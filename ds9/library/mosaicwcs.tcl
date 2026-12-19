@@ -79,41 +79,14 @@ proc LoadMosaicMode {mode} {
     return {}
 }
 
-# The format of a file named as a WCS mosaic tile, from its first bytes:
-# asdf, xisf, tiff, photo (PNG, JPEG, GIF) or fits. FITS is the default,
-# and covers anything that is not a plain readable file - FITS's own
-# file[ext] syntax, stdin, a URL - since that is what `mosaic wcs' has
-# always read. ASDF and XISF names may carry a `:<array>' or `:<image>'
-# selector (AsdfSplitPath).
+# The format of a file named as a WCS mosaic tile (FileSniffType), with
+# PNG, JPEG and GIF folded into photo.
 proc MosaicWCSFileType {fn} {
-    if {![file isfile $fn]} {
-	lassign [AsdfSplitPath $fn] base key
-	if {$key eq {} || ![file isfile $base]} {
-	    return fits
-	}
-	set fn $base
+    set type [FileSniffType $fn]
+    switch -- $type {
+	png - jpeg - gif {return photo}
     }
-    if {[catch {open $fn rb} ch]} {
-	return fits
-    }
-    set magic [read $ch 8]
-    close $ch
-
-    if {[string range $magic 0 4] eq {#ASDF}} {
-	return asdf
-    }
-    if {$magic eq {XISF0100}} {
-	return xisf
-    }
-    set m4 [string range $magic 0 3]
-    if {$m4 eq "II*\x00" || $m4 eq "MM\x00*"} {
-	return tiff
-    }
-    if {$m4 eq "\x89PNG" || [string range $magic 0 1] eq "\xff\xd8" ||
-	[string range $magic 0 3] eq {GIF8}} {
-	return photo
-    }
-    return fits
+    return $type
 }
 
 # Loads a WCS mosaic tile that is not FITS through its own format's

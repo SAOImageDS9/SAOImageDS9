@@ -390,6 +390,13 @@ supports, including regions (<code>*.reg</code>), contours
 (<code>*.ctr</code>), color maps (<code>*.lut</code>) and catalogs
 (<code>*.vot</code>). Not available on macOS X11. Building from source
 on Linux now requires <code>libXcursor</code>.</li>
+<li><strong>Loading by content:</strong> A file name given with no
+type option (<code>ds9 foo.asdf</code>), a file opened from the Finder,
+a dropped file with an unknown extension, and File → Open all pick the
+loader from the file's first bytes: ASDF, XISF, TIFF, PNG, JPEG and GIF
+load with their own readers, anything else as FITS. An explicit
+<code>-fits</code> or <code>fits</code> load of one of those formats
+now says what the file is instead of failing in the FITS reader.</li>
 <li><strong>Native TIFF:</strong> TIFF images are read at their full
 native data depth, including 16-bit integers.</li>
 <li><strong>XISF:</strong> (Experimental) Images in XISF, the native

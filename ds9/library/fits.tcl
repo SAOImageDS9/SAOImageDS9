@@ -10,6 +10,14 @@ proc LoadFitsFile {fn layer mode} {
     global pds9
     global marker
 
+    # a file named as FITS that is plainly something else: say so,
+    # rather than failing in the FITS reader
+    set type [FileSniffType $fn]
+    if {$type ne {fits}} {
+	Error "[msgcat::mc {Unable to load}] fits $fn: [msgcat::mc {this is}] [string toupper $type] [msgcat::mc {data, not FITS; load it as}] $type"
+	return
+    }
+
     set loadParam(file,type) fits
     set loadParam(file,mode) $mode
     set loadParam(load,type) mmapincr

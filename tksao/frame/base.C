@@ -1034,9 +1034,10 @@ TileWarp* Base::calcAlignWarp(FitsImage* fits1, FitsImage* fits2,
 // *** D-2a: an undistorted TAN reference grid for a WCS mosaic ***
 //
 // A gnomonic (TAN) pixel grid with no distortion, tangent at the sky
-// position of fits1's centre and matching fits1's pixel scale and
-// orientation there, so near that centre the grid agrees with fits1's own
-// pixels to first order. Aligning every tile (fits1 included) to it means
+// position of fits1's centre, with square, orthogonal pixels of the same
+// area as fits1's there and +y along fits1's +y, so near that centre the
+// grid agrees with fits1's own pixels to first order, less fits1's skew.
+// Aligning every tile (fits1 included) to it means
 // no tile is placed through fits1's distortion polynomial extrapolated
 // beyond fits1's edges (TODO_support_asdf_mosaics.md D-0, D-2a).
 //
@@ -1098,11 +1099,32 @@ void* Base::mosaicTanRef(FitsImage* fits1, Coord::CoordSystem sys,
 	eta[ii] = (cos(d0)*sin(dd) - sin(d0)*cos(dd)*cos(aa-a0))/cc * 180/M_PI;
       }
 
-      double cd11 = (xi[2]-xi[1])/(2*hh);
-      double cd12 = (xi[4]-xi[3])/(2*hh);
-      double cd21 = (eta[2]-eta[1])/(2*hh);
-      double cd22 = (eta[4]-eta[3])/(2*hh);
-      double det = cd11*cd22 - cd12*cd21;
+      // fits1's local Jacobian at its centre
+      double j11 = (xi[2]-xi[1])/(2*hh);
+      double j12 = (xi[4]-xi[3])/(2*hh);
+      double j21 = (eta[2]-eta[1])/(2*hh);
+      double j22 = (eta[4]-eta[3])/(2*hh);
+      double det = j11*j22 - j12*j21;
+
+      // The grid gets square, orthogonal pixels, not that Jacobian: region
+      // shapes, grids and lengths assume orthogonal pixels, and a distorted
+      // fits1 is usually a little skewed (Roman WFI: axes at 91.4 deg), which
+      // would otherwise carry into every tile. Same area per pixel, same
+      // parity, and +y along fits1's own +y at its centre, so the north angle
+      // getWCSRotation() measures on fits1 (from its +y) still holds on the
+      // grid.
+      double cd11=0, cd12=0, cd21=0, cd22=0;
+      double ylen = sqrt(j12*j12 + j22*j22);
+      if (det != 0 && isfinite(det) && ylen > 0) {
+	double ss = sqrt(fabs(det));
+	double ux = j12/ylen;
+	double uy = j22/ylen;
+	double kk = det > 0 ? 1 : -1;
+	cd12 = ss*ux;
+	cd22 = ss*uy;
+	cd11 = ss*kk*uy;
+	cd21 = -ss*kk*ux;
+      }
 
       // one TAN projection is only sensible over a modest field: keep
       // fits1's own grid as the reference for anything wider than ~10 deg

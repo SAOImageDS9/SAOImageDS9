@@ -47,6 +47,9 @@ Plus TODO-only commits; the panner needed no change (§2.8). In the separate
 - `fitsy asdf coefficients` (tclfitsy) has no callers since T-A (§1.6).
 - Coordinate grid on a TAN mosaic was misplaced by up to ~3"; fixed (§2.9),
   not automated in `Tests/`; 3-D frames' grid not addressed.
+- Regions on a TAN mosaic: image-coordinate export of tiles other than
+  tile 1 has length/angle approximations (§2.10). (The ~1 px box/ellipse
+  skew error is fixed there.)
 
 ---
 
@@ -480,9 +483,12 @@ looks like a hang. Use about 0.00002.
 ### 2.6 D-2a as implemented (2026-12-18; `44316d770`, fixes `9497b08b1`)
 
 - `Base::mosaicTanRef` (`base.C`) builds an undistorted TAN grid: tangent at
-  the sky position of tile 1's centre (FITS pixel w/2+.5, h/2+.5), CD = tile
-  1's local Jacobian there (±1 px central differences in gnomonic standard
-  coordinates), RADESYS ICRS. It is a FITS-WCS header read through a
+  the sky position of tile 1's centre (FITS pixel w/2+.5, h/2+.5), CD from
+  tile 1's local Jacobian there (±1 px central differences in gnomonic
+  standard coordinates), RADESYS ICRS. Since §2.10's fix the CD is made
+  square and orthogonal: scale sqrt(|det J|), J's parity, +y along J's +y
+  column (the Jacobian itself carried tile 1's 1.36° skew; the 2026-12-18
+  table below was measured with it). It is a FITS-WCS header read through a
   `FitsChan`, returned as an opaque inverted `AstFrameSet`. NULL when tile 1
   has no 2-D celestial WCS or spans more than ~10° (one TAN projection is no
   good there).
@@ -665,6 +671,45 @@ crossings, 240 px views at zoom 1, grid lines found by RANSAC
 `mosaicwcs.sh` 24/24 after the change. Not automated (needs image analysis).
 Not done: `Grid25d` (3-D frames) uses `refToImage` the same way, but 3-D
 frames don't honour warps at all (§2.5).
+
+### 2.10 Regions and catalog symbols in TAN mode (checked 2026-12-18)
+
+Method: on the 6-tile Roman L2 f213 mosaic, circle (10"), box (20"x10",
+angle 30), ellipse (15"x6", angle 60), polygon and catalog circles (10") at
+tile 1's centre and on wfi18 and wfi09, with red point regions at where each
+outline, corner, axis end or vertex falls on the sky, computed independently
+(exact spherical/gnomonic offsets; `scratchpad/reg/gen.py`). Distance from
+each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
+
+| Shape | Mosaic, all 3 tiles (max / median, ref px) | wfi18 alone |
+|---|---|---|
+| circle | 1.03 / 0.90 | 3.72 / 1.25 |
+| box | 2.25 / 1.58 | 3.75 / 3.38 |
+| ellipse | 1.68 / 1.21 | 1.35 / 0.97 |
+| polygon | 1.03 / 0.90 | 1.68 / 0.90 |
+| catalog circle | 1.25 / 0.75 | 3.36 / 1.25 |
+
+- Positions (polygon vertices, centres) are exact: 0.9 px is the method's
+  floor (marker and outline drawing). Results are identical on every tile.
+- Box and ellipse were ~1 px above the floor because the TAN grid inherited
+  tile 1's skew: its pixel axes meet at 91.36° at its centre (GWCS), and DS9
+  draws shapes as if pixels were orthogonal. **Fixed (uncommitted):**
+  `Base::mosaicTanRef` now builds square, orthogonal pixels — scale
+  sqrt(|det J|), J's parity, +y along tile 1's +y so `getWCSRotation` still
+  agrees. After: every shape on every tile at the floor (max 1.03, median
+  0.56–0.65 px; box 0.90, ellipse 0.75 max); `fk5` listing byte-identical;
+  grid crossings (§2.9) all at the 0.5 px marker offset; `mosaicwcs.sh`
+  24/24.
+- `fk5` save/load round trip exact to the printed digits.
+- `image` export: each shape is written against the tile under its centre
+  (`# tile n`), positions in that tile's pixels, correct. But lengths go
+  through `Scale(refToImage)`, which keeps only the matrix diagonal, and
+  angles are not rotated into the tile's frame: the wfi18 box lists 186.5 px
+  wide (191.4 px when wfi18 is loaded alone), angle 0.5° different. Same
+  code path as FITS mosaics; open.
+- Side note: `xpaset ds9 catalog symbol units arcsec` failed to parse
+  ("expecting ... CIRCLE ..., found arcsec"); set via
+  `CatalogCmdSymbol units arcsec` instead. Not investigated.
 
 ### 2.4 Side bug found while reading
 

@@ -425,10 +425,7 @@ proc MaskMakeRow {f nn} {
 
     ColorMenuButton $f.color$nn maskrow color,$nn [list MaskRowColor $nn]
 
-    ttk::combobox $f.mark$nn -textvariable maskrow(mark,$nn) \
-	-values {zero nonzero nan nonnan range logicaland} -state readonly \
-	-width 10
-    bind $f.mark$nn <<ComboboxSelected>> [list MaskRowMark $nn]
+    MaskMarkMenuButton $f.mark$nn maskrow mark,$nn [list MaskRowMark $nn]
 
     ttk::entry $f.low$nn -textvariable maskrow(low,$nn) -width 10
     ttk::entry $f.high$nn -textvariable maskrow(high,$nn) -width 10
@@ -454,6 +451,21 @@ proc MaskMakeRow {f nn} {
     grid $f.num$nn $f.file$nn $f.view$nn $f.color$nn $f.mark$nn \
 	$f.low$nn $f.high$nn $f.bits$nn $f.move$nn $f.delete$nn \
 	-padx 2 -pady 2 -sticky w
+}
+
+# block-pixel mark menu, built like ColorMenuButton
+proc MaskMarkMenuButton {w varname key cmd} {
+    global $varname
+
+    ttk::menubutton $w -textvariable ${varname}($key) -menu $w.menu
+    ThemeMenu $w.menu
+    foreach {label value} {
+	{Zero} zero {Non-Zero} nonzero {NAN} nan {Non-NAN} nonnan
+	{Range} range {Logical AND} logicaland
+    } {
+	$w.menu add radiobutton -label [msgcat::mc $label] \
+	    -variable ${varname}($key) -value $value -command $cmd
+    }
 }
 
 proc MaskClearRows {f} {
@@ -750,21 +762,7 @@ proc MaskParamsDialog {} {
     ColorMenuButton $f.colorbutton ed2 color {}
 
     ttk::label $f.marktitle -text [msgcat::mc {Block Pixel}]
-    set mb $f.markbutton.menu
-    ttk::menubutton $f.markbutton -textvariable ed2(mark) -menu $mb
-    ThemeMenu $mb
-    $mb add radiobutton -label [msgcat::mc {Zero}] \
-	-variable ed2(mark) -value zero
-    $mb add radiobutton -label [msgcat::mc {Non-Zero}] \
-	-variable ed2(mark) -value nonzero
-    $mb add radiobutton -label [msgcat::mc {NAN}] \
-	-variable ed2(mark) -value nan
-    $mb add radiobutton -label [msgcat::mc {Non-NAN}] \
-	-variable ed2(mark) -value nonnan
-    $mb add radiobutton -label [msgcat::mc {Range}] \
-	-variable ed2(mark) -value range
-    $mb add radiobutton -label [msgcat::mc {Logical AND}] \
-	-variable ed2(mark) -value logicaland
+    MaskMarkMenuButton $f.markbutton ed2 mark {}
 
     ttk::label $f.rangetitle -text [msgcat::mc {Range}]
     ttk::entry $f.low -textvariable ed2(low) -width 13

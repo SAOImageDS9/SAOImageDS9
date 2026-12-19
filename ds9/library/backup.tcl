@@ -423,8 +423,9 @@ proc BackupFrameLoad {ch which fdir rdir channel} {
     global $varname
     BackupFrameLoadParam $varname $ch $which $fdir $rdir $channel
 
-    set cnt [$which get fits count]
-    for {set ii 2} {$ii<=$cnt} {incr ii} {
+    # every slice/tile record, in load order (ProcessLoadSaveParams
+    # numbers them 2, 3, ... with no gaps)
+    for {set ii 2} {1} {incr ii} {
 	set varname "$base.$ii"
 	global $varname
 	if {[info exists $varname]} {
@@ -514,9 +515,12 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 		    puts $ch "$which mask range $param(mask,low) $param(mask,high)"
 		}
 	    }
+	    # a WCS mosaic tile is restored as one, appended to the tiles
+	    # restored before it (BackupFrameLoad walks them in order)
 	    puts $ch [list LoadAsdfFile \
 			  "$param(asdf,file):$param(asdf,path)" \
-			  $param(load,layer) {}]
+			  $param(load,layer) \
+			  [BackupMosaicMode param]]
 	    return
 	}
 	# source file is gone - fall through to the FITS conversion so the
@@ -537,7 +541,8 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 	    if {$param(xisf,key) ne {}} {
 		append spec ":$param(xisf,key)"
 	    }
-	    puts $ch [list LoadXisfFile $spec $param(load,layer) {}]
+	    puts $ch [list LoadXisfFile $spec $param(load,layer) \
+			  [BackupMosaicMode param]]
 	    return
 	}
 	# source file is gone - fall through to the FITS conversion, which
@@ -557,6 +562,15 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 	    } elseif {$param(file,type) == {tiff}} {
 		# a native TIFF is read from file,fn: point it at the copy
 		set param(file,fn) $param(file,name)
+		# and reloaded through its importer, as a photo is below, so
+		# its AVM tags are read again - WCSBackup only restores tile
+		# 1's WCS, so a mosaic's other tiles would otherwise lose
+		# theirs
+		if {$param(load,layer) == {} && [lsearch {base 3d} $type] >= 0} {
+		    puts $ch [list TIFFLoadNative $param(file,fn) \
+				  $param(file,name) [BackupPhotoMode param] {}]
+		    return
+		}
 	    }
 	}
 	channel -
@@ -564,7 +578,17 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 	socketgz -
 	var {BackupFrameLoadAlloc $which param $fdir $rdir}
 	photo {
-	    if {[BackupFrameLoadMMap param $fdir $rdir]} {
+	    set ok [BackupFrameLoadMMap param $fdir $rdir]
+	    if {$ok && [lsearch {base 3d} $type] >= 0} {
+		# Reload through the photo importer, not ProcessLoad alone,
+		# so the file's AVM tags are read again: WCSBackup restores
+		# only tile 1's WCS (as cards), so a mosaic's other tiles
+		# would lose theirs, and the header's AVM tags were lost for
+		# every tile. A WCS mosaic tile is restored as one.
+		puts $ch [list ImportPhotoAlloc $param(file,name) \
+			      $param(file,name) [BackupPhotoMode param]]
+		return
+	    } elseif {$ok} {
 		puts $ch "global bcktmp"
 		puts $ch "if {\[catch {image create photo -file $param(file,name)} bcktmp\]} {"
 		puts $ch "Error \[msgcat::mc {An error has occurred during restore}\]"
@@ -618,6 +642,32 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 	    puts $ch "image delete \$bcktmp"
 	}
     }
+}
+
+# A saved load's WCS mosaic mode ({mosaic <sys>}), or {} for anything
+# else - what the ASDF, XISF and photo loaders take as their mode.
+proc BackupMosaicMode {varname} {
+    upvar $varname param
+
+    if {![info exists param(file,mode)]} {
+	return {}
+    }
+    return [LoadMosaicMode $param(file,mode)]
+}
+
+# The same for the photo and TIFF importers, which also take `slice':
+# a slice restored without it would replace the frame instead of adding
+# to it.
+proc BackupPhotoMode {varname} {
+    upvar $varname param
+
+    if {![info exists param(file,mode)]} {
+	return {}
+    }
+    if {$param(file,mode) == {slice}} {
+	return slice
+    }
+    return [LoadMosaicMode $param(file,mode)]
 }
 
 # Puts a frame's source ASDF file into the backup and rewrites

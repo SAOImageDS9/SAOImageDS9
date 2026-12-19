@@ -10,8 +10,7 @@ proc MacOSOpenDocEvent {} {
     if {$ds9(event,opendoc) != {}} {
 	foreach ff $ds9(event,opendoc) {
 	    MultiLoad
-	    LoadFitsFile $ff {} {}
-	    FileLast fitsfbox $ff
+	    SetFileLast [LoadFileAuto $ff {} {}] $ff
 	}
 	FinishLoad
     }
@@ -25,8 +24,7 @@ proc MacOSPrintDocEvent {bye} {
 	    RealizeDS9
 	    
 	    MultiLoad
-	    LoadFitsFile $ff {} {}
-	    FileLast fitsfbox $ff
+	    SetFileLast [LoadFileAuto $ff {} {}] $ff
 
 	    FinishLoad
 	    PostScript

@@ -34,6 +34,7 @@ public:
 
   void loadPhotoCmd(const char*, const char*) {}
   void loadSlicePhotoCmd(const char*, const char*) {}
+  void loadMosaicPhotoCmd(MosaicType, Coord::CoordSystem, const char*, const char*) {}
   void savePhotoCmd(const char*);
 };
 

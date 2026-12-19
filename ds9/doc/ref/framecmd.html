@@ -612,11 +612,13 @@ has wcs equatorial &lt;coordSystem&gt;<br>
 has wcs linear &lt;coordSystem&gt;<br>
 has wcs alt<br>
 has wcs 3d &lt;coordSystem&gt;<br>
+has wcs mosaic<br>
 &nbsp;<br>
 Example:<br>
 set ok [$::current(frame) has fits]<br>
 set ok [$::current(frame) has wcs wcs]<br>
 set ok [$::current(frame) has marker select]</tt>
+<p><tt>has wcs mosaic</tt> is true only for a WCS mosaic whose segments are all aligned. It is false while any segment is still waiting for a WCS and is drawn unaligned (see <a href="file.html#MosaicOtherFormats">WCS mosaics</a>), and for a frame that is not a WCS mosaic.</p>
 
 <h4><a name="hide" id="hide"></a>hide</h4>
 <p>Hides the frame (removes it from the tiled/single display without deleting it).</p>
@@ -739,6 +741,7 @@ $::current(frame) layer 2 top</tt>
 <tr><td><tt>load array rgb|hls|hsv cube &lt;source&gt;</tt></td><td>all, minus <tt>smmap</tt>/<tt>mmapincr</tt>-with-incrLoad</td><td>a raw 3-plane RGB/HLS/HSV data cube</td></tr>
 <tr><td><tt>load asdf &lt;name&gt; &lt;filename&gt; &lt;path&gt;</tt></td><td>none &mdash; it reads the file itself</td><td>one array out of an ASDF file (like <tt>-asdf</tt>)</td></tr>
 <tr><td><tt>load xisf &lt;name&gt; &lt;filename&gt; &lt;image&gt;</tt></td><td>none &mdash; it reads the file itself</td><td>one image out of an XISF file (like <tt>-xisf</tt>)</td></tr>
+<tr><td><tt>load asdf mosaic &lt;wcsSystem&gt; &lt;name&gt; &lt;filename&gt; &lt;path&gt;</tt><br><tt>load xisf mosaic &lt;wcsSystem&gt; &lt;name&gt; &lt;filename&gt; &lt;image&gt;</tt></td><td>none</td><td>the same, as one segment of a WCS mosaic</td></tr>
 <tr><td><tt>load envi &lt;hdrfile&gt; &lt;datafile&gt; smmap</tt></td><td><tt>smmap</tt> only</td><td>an ENVI image (paired header + data file)</td></tr>
 <tr><td><tt>load fits &lt;source&gt;</tt></td><td>all, plus a two-file <tt>smmap</tt> form</td><td>a FITS image (like <tt>-fits</tt>)</td></tr>
 <tr><td><tt>load fits slice &lt;source&gt;</tt></td><td>all, plus two-file <tt>smmap</tt></td><td>one slice of a FITS cube</td></tr>
@@ -750,6 +753,8 @@ $::current(frame) layer 2 top</tt>
 <tr><td><tt>load nrrd &lt;source&gt;</tt></td><td>all except <tt>smmap</tt>/<tt>sshared</tt>/<tt>mmapincr</tt> load hint</td><td>an NRRD-format volume</td></tr>
 <tr><td><tt>load photo &lt;filename&gt; &lt;format&gt;</tt></td><td>a Tk photo image format name (e.g. <tt>gif</tt>, <tt>png</tt>) &mdash; no source suffix</td><td>like <tt>-jpeg</tt>/<tt>-png</tt>/<tt>-tiff</tt>/<tt>-gif</tt></td></tr>
 <tr><td><tt>load photo slice &lt;filename&gt; &lt;format&gt;</tt></td><td>same</td><td>load a photo image as one cube slice</td></tr>
+<tr><td><tt>load photo mosaic &lt;wcsSystem&gt; &lt;filename&gt; &lt;format&gt;</tt></td><td>same</td><td>load a photo image as one segment of a WCS mosaic</td></tr>
+<tr><td><tt>load tiff &lt;name&gt; alloc &lt;filename&gt;</tt><br><tt>load tiff slice &lt;name&gt; alloc &lt;filename&gt;</tt><br><tt>load tiff mosaic &lt;wcsSystem&gt; &lt;name&gt; alloc &lt;filename&gt;</tt></td><td><tt>alloc</tt> only, or the file name alone for the first form</td><td>a TIFF image at its full data depth (like <tt>-tiff</tt>): the whole image, one cube slice, or one segment of a WCS mosaic</td></tr>
 <tr><td><tt>load incr data &lt;x1&gt; &lt;y1&gt; &lt;x2&gt; &lt;y2&gt; &lt;n&gt;</tt></td><td>&mdash;</td><td>notify the frame that new data has arrived in a region of an incrementally-mapped file</td></tr>
 <tr><td><tt>load incr minmax &lt;x1&gt; &lt;y1&gt; &lt;x2&gt; &lt;y2&gt; &lt;n&gt;</tt></td><td>&mdash;</td><td>same, also rescanning min/max over that region</td></tr>
 <tr><td><tt>load incr end</tt></td><td>&mdash;</td><td>mark an incremental load as complete</td></tr>
@@ -772,6 +777,7 @@ must reach the frame literally, as the Tcl library passes them.</p>
 $::current(frame) load fits myvar var somevar image<br>
 $::current(frame) load asdf {r0001_cal.asdf:data} {/data/r0001_cal.asdf} {roman/data} image<br>
 $::current(frame) load xisf {m31.xisf} {/data/m31.xisf} \{\} image<br>
+$::current(frame) load asdf mosaic wcs {r0002_cal.asdf} {/data/r0002_cal.asdf} {roman/data} image<br>
 $::current(frame) load array foo.arr alloc "foo.arr" image<br>
 $::current(frame) load fits mosaic wcs wcs foo.fits mmap {} image<br>
 $::current(frame) load photo foo.png png</tt>

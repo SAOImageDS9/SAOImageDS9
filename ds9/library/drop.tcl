@@ -302,6 +302,37 @@ proc LoadDrop { filenames } {
             .xisf {DropCmd ProcessXisfCmd [list $infile] {{} {}}}
 
             default {
+                # no known extension: an ASDF, XISF, TIFF or photo file
+                # is recognized by its first bytes
+                switch [FileSniffType $infile] {
+                    asdf {
+                        set item [AsdfCommandLineName $infile]
+                        if {$item ne {}} {
+                            DropCmd ProcessAsdfCmd [list $item] {{} {}}
+                        }
+                        continue
+                    }
+                    xisf {
+                        DropCmd ProcessXisfCmd [list $infile] {{} {}}
+                        continue
+                    }
+                    tiff {
+                        DropCmd ProcessTIFFCmd [list $infile] {{} {}}
+                        continue
+                    }
+                    png {
+                        DropCmd ProcessPNGCmd [list $infile] {{} {}}
+                        continue
+                    }
+                    jpeg {
+                        DropCmd ProcessJPEGCmd [list $infile] {{} {}}
+                        continue
+                    }
+                    gif {
+                        DropCmd ProcessGIFCmd [list $infile] {{} {}}
+                        continue
+                    }
+                }
                 switch [GuessFITSType $infile] {
                     "image" {
                         DropCmd ProcessFileCmd [list $infile] {{} {} {}}

@@ -10,6 +10,7 @@
 
 #include "vector.h"
 #include "vector3d.h"
+#include "tilewarp.h"
 #include "vectorstr.h"
 #include "fitsdata.h"
 #include "coord.h"
@@ -168,6 +169,36 @@ class FitsImage {
   FitsHead* wcs0Header_;
 
   Matrix wcsToRef_;          // iraf/wcs matrix
+  // exact WCS mosaic placement, when wcsToRef_ alone is not good enough
+  // (distortion); NULL otherwise. wcsToRef_ is then its footprint affine.
+  TileWarp* warp_;
+  Matrix refToWarp_;         // ref -> the warp's ref (undoes rgbToRef)
+  // how this tile was placed (Placement), and the mesh's measured error
+  // in ref px (0 if no mesh): see Context::processMosaicKeywords
+  int placement_;
+  double placementErr_;
+  Matrix warpToRef_;
+
+  // A hash of what initWCS() built ast_ from (the GWCS YAML text, else
+  // the header cards), so the same WCS gives the same key: the mosaic
+  // alignment cache below is keyed on it. Content, not identity, because
+  // Context::block() rebuilds every tile's ast_ on every tile load. Not a
+  // hash of ast_ itself: serializing a Roman GWCS FrameSet costs seconds.
+  // 0 means no WCS. Blocking changes ast_ but not the key; the cache
+  // keys on the tile's size as well, which blocking does change.
+  unsigned long wcsKey_;
+
+  // What wcsToRef_ and warp_ were last computed from (D-2 cache).
+  // processMosaicKeywords() re-runs for every tile on every tile load
+  // and every `wcs' command; this lets it skip tiles whose inputs have
+  // not changed. warpOK_ is 0 until a computation is stored.
+  int warpOK_;
+  unsigned long warpRefSerial_;
+  unsigned long warpOwnSerial_;
+  int warpSys_;
+  double warpTol_;
+  int warpW_;
+  int warpH_;
 
  public:
   AstFrameSet* ast_;  // ast frameset;
@@ -246,6 +277,7 @@ class FitsImage {
   void ast2Fits();
 
   Vector mapLen(const Vector& v, const Matrix& mx);
+  int wcsTileToImage(double* ratio, double* rot);
 
   void setWCSSystem(Coord::CoordSystem);
   void setWCSSysSkyFrame(Coord::CoordSystem, Coord::SkyFrame);
@@ -478,6 +510,8 @@ class FitsImage {
   int hasDTMV() {return keyDTMV;}
 
   FitsHead* wcsAltHeader() {return wcsAltHeader_;}
+  const char* wcsYaml() {return wcsYaml_;}
+  const char* wcsCards() {return wcsCards_;}
 
   int isIIS() {return iisMode_;}
   Vector& iisz() {return iisz_;}
@@ -649,6 +683,72 @@ class FitsImage {
 
   const Matrix& wcsToRef() {return wcsToRef_;}
   void setwcsToRef(Matrix mm) {wcsToRef_ = mm;}
+
+  // How a WCS mosaic tile is placed. PENDING: no WCS yet, shown
+  // unaligned. REFERENCE: the reference tile, the mosaic's own pixels.
+  // AFFINE: one affine, measured within tolerance. WARPED: affine plus a
+  // mesh within tolerance. APPROX: a mesh kept above tolerance (size cap
+  // reached). FALLBACK: no mesh could be built, or the TAN grid could not
+  // be reached; placed by one affine whose error is not bounded.
+  enum Placement {PENDING, REFERENCE, AFFINE, WARPED, APPROX, FALLBACK};
+  int placement() {return placement_;}
+  double placementError() {return placementErr_;}
+  void setPlacement(int pp, double ee =0) {placement_ = pp; placementErr_ = ee;}
+  Matrix warpToRef() {return warpToRef_;}
+
+  // WCS mosaic warp (TODO_support_asdf_mosaics.md D-2). Takes ownership.
+  TileWarp* warp() {return warp_;}
+  // Bound the tile's DATA footprint (params, edge to edge) carried through
+  // wcsToRef() and then post. A warped tile's edges are not straight under
+  // its affine, so they are sampled along their length through the warp.
+  void boundFootprint(BBox& rr, int& first, FitsBound* params,
+		      const Matrix& post);
+  void setWarp(TileWarp* ww) {if (warp_) delete warp_; warp_ = ww;}
+
+  unsigned long wcsKey() {return wcsKey_;}
+  // 1 if wcsToRef_/warp_ were computed from exactly these inputs.
+  int warpCached(unsigned long ref, int sys, double tol)
+  {return warpOK_ && warpRefSerial_==ref && warpOwnSerial_==wcsKey() &&
+      warpSys_==sys && warpTol_==tol &&
+      warpW_==width() && warpH_==height();}
+  void setWarpCached(unsigned long ref, int sys, double tol)
+  {warpOK_=1; warpRefSerial_=ref; warpOwnSerial_=wcsKey();
+    warpSys_=sys; warpTol_=tol; warpW_=width(); warpH_=height();}
+  void clearWarpCached() {warpOK_ =0;}
+
+  // Point maps between ref and DATA/IMAGE that honour the warp. Use these,
+  // not the refToData/refToImage matrices, wherever a single point has to
+  // land on the right pixel of a distorted mosaic tile; the matrices stay
+  // the tile's best global affine, which is what bounds and lengths want.
+  Vector refToDataV(const Vector& rr)
+  {return warp_ ? warp_->toData(rr*refToWarp_) : rr*refToData;}
+  Vector dataToRefV(const Vector& dd)
+  {return warp_ ? warp_->toRef(dd)*warpToRef_ : dd*dataToRef;}
+  Vector refToImageV(const Vector& rr)
+  {return warp_ ? refToDataV(rr)*dataToImage : rr*refToImage;}
+  Vector imageToRefV(const Vector& ii)
+  {return warp_ ? dataToRefV(ii*imageToData) : ii*imageToRef;}
+  Vector widgetToDataV(const Vector& ww)
+  {return warp_ ? refToDataV(ww*widgetToData*dataToRef) : ww*widgetToData;}
+
+  // D-2a: a WCS mosaic placed on an undistorted TAN grid (the reference
+  // tile has a warp too). Then a tile's warp, and its WCS polynomial, are
+  // only good over the tile itself, so a sky <-> ref conversion for a
+  // point off this tile is handed to the tile that covers it
+  // (fitsmap.C). Everywhere else these return this tile.
+  int mosaicOnTan();
+  int mosaicHolds(const Vector& data);
+  FitsImage* mosaicTileAtRef(const Vector& ref, Coord::CoordSystem);
+  Vector mosaicWcsToRef(const Vector& sky, Coord::CoordSystem, Coord::SkyFrame);
+
+  // A ref-space box as the DATA pixel range to walk for it, ll floored
+  // and ur ceiled - what the region statistics loops have always done
+  // with ll*refToData and ur*refToData. With a warp, all four corners go
+  // through the mesh and the range is padded by the warp's margin, since
+  // a box's edges are curves in DATA. Callers still clip to the tile.
+  BBox refBoxToData(const BBox&);
+  // render loops: the warp's own ref of a ref point is rx,ry * refToWarp_
+  const Matrix& refToWarp() {return refToWarp_;}
 };
 
 // Fits
@@ -912,7 +1012,7 @@ public:
 
 class FitsImageAsdfNext : public FitsImage {
 public:
-  FitsImageAsdfNext(Context*, Tcl_Interp*, const char*, FitsFile*, int);
+  FitsImageAsdfNext(Context*, Tcl_Interp*, const char*, FitsImage*, int);
 };
 
 // XISF

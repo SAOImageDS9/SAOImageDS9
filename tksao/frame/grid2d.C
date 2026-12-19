@@ -41,9 +41,40 @@ void Grid2d::doit(RenderMode rm)
   astClearStatus; // just to make sure
   astBegin; // start memory management
 
-  // map from Widget to Image
+  // D-2a: a WCS mosaic drawn on an undistorted TAN grid. There the frame's
+  // ref is that TAN grid, not fits's own pixels: fits is placed on it by a
+  // footprint affine plus a warp, and so is every other tile. A grid
+  // drawn through fits's affine and fits's own (distorted) WCS is then off
+  // by fits's distortion, and by much more over the other tiles, where
+  // fits's distortion polynomial is extrapolated. So in the mosaic's own
+  // system, draw it through the TAN grid itself, which is exactly the sky
+  // the tiles are placed on: widget -> ref -> TAN pixels -> sky.
+  AstFrameSet* tan = NULL;
+  if (system_ >= Coord::WCS && fits->mosaicOnTan() &&
+      system_ == context->getMosaicSystem()) {
+    AstFrameSet* ref = (AstFrameSet*)pp->mosaicTanRef(fits, system_,
+							Coord::ICRS);
+    if (ref) {
+      tan = (AstFrameSet*)astCopy(ref);
+      pp->mosaicTanFree(ref);
+      astInvert(tan); // base = TAN pixels, current = sky
+      if (!astOK) {
+	astClearStatus;
+	tan = NULL;
+      }
+    }
+  }
+
+  // map from Widget to Image (or, on a TAN grid, to its FITS pixels: the
+  // ref before rgbToRef is the grid's DATA, so +.5 makes it IMAGE)
   AstFrameSet* frameSet = astFrameSet(astFrame(2,"Domain=WIDGET"),"");
-  matrixMap(frameSet,fits->widgetToImage,"Domain=IMAGE");
+  if (tan) {
+    Matrix wt = fits->widgetToImage * fits->imageToRef * fits->refToWarp() *
+      Translate(.5,.5);
+    matrixMap(frameSet,wt,"Domain=IMAGE");
+  }
+  else
+    matrixMap(frameSet,fits->widgetToImage,"Domain=IMAGE");
 
   switch (system_) {
   case Coord::IMAGE:
@@ -71,8 +102,13 @@ void Grid2d::doit(RenderMode rm)
 	return;
       }
 
-      AstFrameSet* ast = (AstFrameSet*)astCopy(fits->ast_);
-      wcsSystem(ast,system_);
+      AstFrameSet* ast;
+      if (tan)
+	ast = tan; // already current = sky, in system_
+      else {
+	ast = (AstFrameSet*)astCopy(fits->ast_);
+	wcsSystem(ast,system_);
+      }
       if (fits->hasWCSEqu(system_))
 	wcsSkyFrame(ast,sky_);
       

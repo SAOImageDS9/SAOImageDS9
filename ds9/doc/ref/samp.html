@@ -2066,9 +2066,10 @@ mode<br>
 ds9.set(string cmd)<br>
 mode crosshair</tt><br>
 <p><b><a name="mosaic" id="mosaic"></a>mosaic</b></p>
-<p>Load FITS mosaic segment into current frame.</p>
+<p>Load mosaic segment into current frame. A <tt>wcs</tt> segment may also be an ASDF or XISF file, or a TIFF, PNG, JPEG or GIF image with AVM tags. See <a href="file.html#MosaicOtherFormats">WCS mosaics of ASDF, XISF and AVM images</a>.</p>
 <tt>Syntax:<br>
-mosaic [wcs|wcsa...wcsz|iraf] [new|mask] [&lt;filename&gt;]<br>
+mosaic [new|mask] [wcs|wcsa...wcsz] [&lt;filename&gt;]<br>
+mosaic iraf [new|mask] [&lt;filename&gt;]<br>
 &nbsp;<br>
 Example:<br>
 string value = ds9.get(string cmd)<br>
@@ -2077,12 +2078,15 @@ mosaic<br>
 ds9.set(string cmd)<br>
 mosaic foo.fits<br>
 mosaic wcs foo.fits<br>
-mosaic wcs new foo.fits<br>
-mosaic wcs mask foo.fits<br></tt>
+mosaic new wcs foo.fits<br>
+mosaic mask wcs foo.fits<br>
+mosaic iraf mask foo.fits<br>
+mosaic wcs foo.asdf<br></tt>
 <p><b><a name="mosaicimage" id="mosaicimage"></a>mosaicimage</b></p>
 <p>Load FITS mosaic image into current frame.</p>
 <tt>Syntax:<br>
-mosaicimage [wcs|wcsa...wcsz|iraf|wfpc2] [new|mask] [&lt;filename&gt;]<br>
+mosaicimage [new|mask] [wcs|wcsa...wcsz] [&lt;filename&gt;]<br>
+mosaicimage [iraf|wfpc2] [new|mask] [&lt;filename&gt;]<br>
 &nbsp;<br>
 Example:<br>
 string value = ds9.get(string cmd)<br>
@@ -2090,8 +2094,8 @@ mosaicimage<br>
 ds9.set(string cmd)<br>
 mosaicimage foo.fits<br>
 mosaicimage wcs foo.fits<br>
-mosaicimage wcs new foo.fits<br>
-mosaicimage wcs mask foo.fits<br></tt>
+mosaicimage new wcs foo.fits<br>
+mosaicimage mask wcs foo.fits<br></tt>
 <p><b><a name="movie" id="movie"></a>movie</b></p>
 <p>Create a movie from snap shots of the DS9 window. A <tt>slice</tt> movie cycles though all slices of a cube. A <tt>frame</tt> movie cycles through all active frames. A <tt>3d</tt> movie cycles through specified viewing angles.
 A <tt>script</tt> movie takes a snap shot of the DS9 window after executing each command in user supplied script.

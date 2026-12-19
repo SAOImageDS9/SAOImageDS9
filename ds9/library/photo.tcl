@@ -6,6 +6,7 @@ package provide DS9 1.0
 
 proc ImportPhotoFile {fn mode} {
     global loadParam
+    global current
 
     set loadParam(file,type) photo
     set loadParam(file,mode) $mode
@@ -38,6 +39,7 @@ proc ImportPhotoFile {fn mode} {
 
     if {[ProcessLoad]} {
 	AVMLoadPhoto $data
+	MosaicWCSCheckPending $current(frame) $mode
 	RecentAdd photo $fn mode $mode
     }
 
@@ -46,6 +48,7 @@ proc ImportPhotoFile {fn mode} {
 
 proc ImportPhotoAlloc {path fn mode} {
     global loadParam
+    global current
 
     set loadParam(file,type) photo
     set loadParam(file,mode) $mode
@@ -63,6 +66,7 @@ proc ImportPhotoAlloc {path fn mode} {
 
     if {[ProcessLoad]} {
 	AVMLoadPhoto [AVMReadFile $path]
+	MosaicWCSCheckPending $current(frame) $mode
     }
 
     image delete $ph
@@ -70,6 +74,7 @@ proc ImportPhotoAlloc {path fn mode} {
 
 proc ImportPhotoSocket {ch fn mode} {
     global loadParam
+    global current
 
     set loadParam(file,type) photo
     set loadParam(file,mode) $mode
@@ -90,6 +95,7 @@ proc ImportPhotoSocket {ch fn mode} {
     set rr [ProcessLoad 0]
     if {$rr} {
 	AVMLoadPhoto $data
+	MosaicWCSCheckPending $current(frame) $mode
     }
 
     image delete $ph

@@ -7,7 +7,7 @@
 #include "fitsimage.h"
 
 double Base::mapAngleFromRef(double angle, Coord::CoordSystem sys, 
-			     Coord::SkyFrame sky)
+			     Coord::SkyFrame sky, FitsImage* tile)
 {
   double rr = angle;
   FitsImage* ptr = currentContext->cfits;
@@ -19,6 +19,11 @@ double Base::mapAngleFromRef(double angle, Coord::CoordSystem sys,
   case Coord::PHYSICAL:
   case Coord::DETECTOR:
   case Coord::AMPLIFIER:
+    {
+      double rot;
+      if (tile && tile->wcsTileToImage(NULL,&rot))
+	rr += rot;
+    }
     break;
   default:
     switch (keyContext->fits->getWCSOrientation(sys,sky)) {
@@ -37,7 +42,7 @@ double Base::mapAngleFromRef(double angle, Coord::CoordSystem sys,
 }
 
 double Base::mapAngleToRef(double angle, Coord::CoordSystem sys, 
-			   Coord::SkyFrame sky)
+			   Coord::SkyFrame sky, FitsImage* tile)
 {
   double rr = angle;
   FitsImage* ptr = currentContext->cfits;
@@ -49,6 +54,11 @@ double Base::mapAngleToRef(double angle, Coord::CoordSystem sys,
   case Coord::PHYSICAL:
   case Coord::DETECTOR:
   case Coord::AMPLIFIER:
+    {
+      double rot;
+      if (tile && tile->wcsTileToImage(NULL,&rot))
+	rr -= rot;
+    }
     break;
   default:
     switch (keyContext->fits->getWCSOrientation(sys,sky)) {
@@ -67,16 +77,19 @@ double Base::mapAngleToRef(double angle, Coord::CoordSystem sys,
 }
 
 void Base::listAngleFromRef(ostream& str, double angle,
-			    Coord::CoordSystem sys, Coord::SkyFrame sky)
+			    Coord::CoordSystem sys, Coord::SkyFrame sky,
+			    FitsImage* tile)
 {
-  str << setprecision(precAngle_) << radToDeg(mapAngleFromRef(angle,sys,sky));
+  str << setprecision(precAngle_)
+      << radToDeg(mapAngleFromRef(angle,sys,sky,tile));
 }
 
 void Base::listAngleFromRef(ostream& str, double angle, double first,
-			    Coord::CoordSystem sys, Coord::SkyFrame sky)
+			    Coord::CoordSystem sys, Coord::SkyFrame sky,
+			    FitsImage* tile)
 {
-  double fir = radToDeg(mapAngleFromRef(first,sys,sky));
-  double ang = radToDeg(mapAngleFromRef(angle,sys,sky));
+  double fir = radToDeg(mapAngleFromRef(first,sys,sky,tile));
+  double ang = radToDeg(mapAngleFromRef(angle,sys,sky,tile));
   if (ang<=fir+FLT_EPSILON)
     ang += 360;
   str << setprecision(precAngle_) << ang;

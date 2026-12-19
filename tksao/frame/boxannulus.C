@@ -322,7 +322,7 @@ void BoxAnnulus::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
     ptr->listLenFromRef(str,annuli_[ii],sys,Coord::ARCSEC);
   }
   str << ',';
-  parent->listAngleFromRef(str,angle,sys,sky);
+  parent->listAngleFromRef(str,angle,sys,sky,ptr);
   str << ')';
 
   listPost(str, conj, strip);

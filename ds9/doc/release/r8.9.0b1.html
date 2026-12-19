@@ -59,6 +59,10 @@ the WCS.</li>
 <li><strong>AVM metadata:</strong> DS9 reads Astronomy Visualization
 Metadata from PNG, JPEG, TIFF and GIF images and rebuilds the WCS when
 it is present.</li>
+<li><strong>Mosaics beyond FITS:</strong> WCS mosaics can be built
+from ASDF, XISF and AVM-tagged images as well as FITS, and strongly
+distorted detectors, such as the Roman WFI level 2 products, are placed
+to within a tenth of a pixel.</li>
 <li><strong>Faster:</strong> Multi-threaded blocking, much faster
 HEALPix loading, and a 2–5× overall speed-up from compiler
 optimization.</li>
@@ -72,8 +76,7 @@ improvements</h2>
 <h3 id="asdf-experimental">ASDF (<strong>EXPERIMENTAL</strong>)</h3>
 <p>Support for the ASDF format is still experimental. On a file by file
 basis, the coordinates and pixel values match established baselines
-however, the user interface is subject to change. There is also more
-work involved to provide support to create mosaics.</p>
+however, the user interface is subject to change.</p>
 <ul>
 <li><strong>Native ASDF reading:</strong> ASDF files, the format of the
 <em>Roman</em> Space Telescope’s data products, load directly. Open one
@@ -112,7 +115,32 @@ whole into memory.</li>
 <code>Header</code> shows the file’s YAML tree; this is adapted from
 @embray 's implementation. Backups copy the ASDF
 file, so the WCS is preserved and the save set stays portable.</li>
-<li></li>
+<li><strong>Mosaics:</strong> ASDF arrays can be the segments of a WCS
+mosaic, for example neighboring Roman level 3 skycells, or the detectors
+of a level 2 exposure (see Mosaics below).</li>
+</ul>
+<h3 id="mosaics">Mosaics</h3>
+<ul>
+<li><strong>More formats:</strong> <code>mosaic wcs</code> accepts ASDF
+and XISF files, and TIFF, PNG, JPEG and GIF images with AVM tags, as
+well as FITS. The format is recognized from the file itself, and the
+segments of one mosaic may mix formats, for example
+<code>-mosaic wcs r0001.asdf r0002.asdf</code>.</li>
+<li><strong>Distorted segments:</strong> Each segment is placed by its
+full WCS, distortion included. A segment that one linear transformation
+cannot place to within 0.1 pixel is divided into cells that are placed
+separately. When the first segment is itself distorted, the mosaic is
+drawn on an undistorted tangent-plane grid, so no one detector’s
+distortion is imposed on the others. Pixel values, regions, contours,
+crop, masks and RGB channels follow this placement.</li>
+<li><strong>Segments without a WCS:</strong> A segment with no WCS is
+now drawn unaligned, with a warning, instead of unloading the whole
+mosaic. It moves into place when it is given a WCS with
+<code>wcs replace</code> or <code>wcs append</code>.</li>
+<li><strong>Header and backups:</strong> <code>File</code> →
+<code>Header</code> lists every segment in its own form (ASDF tree, XISF
+header, AVM tags), and backups restore every segment with its
+WCS.</li>
 </ul>
 <h3 id="frames-and-layout">Frames and layout</h3>
 <ul>
@@ -362,6 +390,13 @@ supports, including regions (<code>*.reg</code>), contours
 (<code>*.ctr</code>), color maps (<code>*.lut</code>) and catalogs
 (<code>*.vot</code>). Not available on macOS X11. Building from source
 on Linux now requires <code>libXcursor</code>.</li>
+<li><strong>Loading by content:</strong> A file name given with no
+type option (<code>ds9 foo.asdf</code>), a file opened from the Finder,
+a dropped file with an unknown extension, and File → Open all pick the
+loader from the file's first bytes: ASDF, XISF, TIFF, PNG, JPEG and GIF
+load with their own readers, anything else as FITS. An explicit
+<code>-fits</code> or <code>fits</code> load of one of those formats
+now says what the file is instead of failing in the FITS reader.</li>
 <li><strong>Native TIFF:</strong> TIFF images are read at their full
 native data depth, including 16-bit integers.</li>
 <li><strong>XISF:</strong> (Experimental) Images in XISF, the native
@@ -483,6 +518,11 @@ projections.</li>
 <li>The <code>filename[ext,hpx]</code> form (for example
 <code>foo.fits[1,order=nested]</code>) now applies the HEALPix options.
 They were silently ignored before.</li>
+<li><code>wcs replace</code> and <code>wcs append</code> no longer
+ignore the cards that follow a card filling all 80 columns, as pasted
+header text with long comments often does.</li>
+<li>Fixed aligning images when only one of them has a celestial
+WCS.</li>
 </ul>
 <h3 id="files-contours-and-pdf-output">Files, contours and PDF
 output</h3>

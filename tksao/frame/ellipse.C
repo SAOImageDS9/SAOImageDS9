@@ -262,7 +262,7 @@ void Ellipse::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
     str << setunit('"');
   ptr->listLenFromRef(str,annuli_[0],sys,Coord::ARCSEC);
   str << ',';
-  parent->listAngleFromRef(str,angle,sys,sky);
+  parent->listAngleFromRef(str,angle,sys,sky,ptr);
   str << ')';
   
   listPost(str, conj, strip);

@@ -3,6 +3,7 @@
 // For conditions of distribution and use, see copyright notice in "copyright"
 
 #include <pthread.h>
+#include <functional>
 
 #include "util.h"
 #include "fitsimage.h"
@@ -92,6 +93,14 @@ FitsImage::FitsImage(Context* cx, Tcl_Interp* pp)
   manageWCS_ =1;
   ast_ =NULL;
   encoding_ =NULL;
+  wcsKey_ =0;
+  warpOK_ =0;
+  warpRefSerial_ =0;
+  warpOwnSerial_ =0;
+  warpSys_ =0;
+  warpTol_ =0;
+  warpW_ =0;
+  warpH_ =0;
   wcs_ =NULL;
   wcsNaxes_ =NULL;
 
@@ -112,6 +121,10 @@ FitsImage::FitsImage(Context* cx, Tcl_Interp* pp)
   wcsCards_ =NULL;
   wfpc2Header_ =NULL;
   wcs0Header_ =NULL;
+
+  warp_ =NULL;
+  placement_ =0;
+  placementErr_ =0;
 
   iisMode_ =0;
   iiszt_ =0;
@@ -176,6 +189,8 @@ FitsImage::~FitsImage()
     delete [] wcsYaml_;
   if (wcsCards_)
     delete [] wcsCards_;
+  if (warp_)
+    delete warp_;
   if (wfpc2Header_)
     delete wfpc2Header_;
   if (wcs0Header_)
@@ -638,15 +653,48 @@ FitsImageAsdf::FitsImageAsdf(Context* cx, Tcl_Interp* pp,
   // for FitsImageXisf below.
   if (!af->isValid() && af->errorMessage())
     Tcl_AppendResult(pp, "ASDF: ", af->errorMessage(), NULL);
+
+  // The GWCS, set before process(): process() -> load() -> block() ->
+  // resetWCS() builds the WCS from wcsYaml_/wcsCards_, so the image has
+  // it from the first build, keeps it through `block', and a WCS mosaic
+  // can place the tile as it loads. Anything worth telling the user goes
+  // to the global asdf(wcsnote) for ds9/library/asdf.tcl to report: the
+  // load itself has succeeded either way. (T-A, see
+  // TODO_support_asdf_mosaics.md 1.6.)
+  string out, note;
+  int wcs = ASDF_WCS_NONE;
+  if (af->isValid() && af->asdfFile())
+    wcs = asdfWcs(af->asdfFile(),
+		  af->asdfFile()->find(path && *path ? path : "roman/data"),
+		  out, note);
+  if (wcs == ASDF_WCS_YAML)
+    wcsYaml_ = dupstr(out.c_str());
+  else if (wcs == ASDF_WCS_CARDS)
+    wcsCards_ = dupstr(out.c_str());
+
   fits_ = af;
   process(name, id);
+
+  // Whether AST could read it is not known yet - the WCS is built later
+  // in the load - so asdf.tcl checks that afterwards, when wcskind says
+  // there was one to read.
+  Tcl_SetVar2(pp, "asdf", "wcsnote", note.c_str(), TCL_GLOBAL_ONLY);
+  Tcl_SetVar2(pp, "asdf", "wcskind",
+	      wcs == ASDF_WCS_YAML || wcs == ASDF_WCS_CARDS ? "1" : "0",
+	      TCL_GLOBAL_ONLY);
 }
 
 FitsImageAsdfNext::FitsImageAsdfNext(Context* cx, Tcl_Interp* pp,
-				     const char* name, FitsFile* prev, int id)
+				     const char* name, FitsImage* prev, int id)
   : FitsImage(cx, pp)
 {
-  fits_ = new FitsAsdfNext(prev);
+  // every plane of a cube carries the first plane's GWCS, its own copy
+  if (prev->wcsYaml())
+    wcsYaml_ = dupstr(prev->wcsYaml());
+  if (prev->wcsCards())
+    wcsCards_ = dupstr(prev->wcsCards());
+
+  fits_ = new FitsAsdfNext(prev->fitsFile());
   process(name, id);
 }
 
@@ -1032,6 +1080,7 @@ void FitsImage::clearWCS()
   if (ast_)
     astAnnul(ast_);
   ast_ =NULL;
+  wcsKey_ =0;
 
   if (encoding_)
     delete [] encoding_;
@@ -1190,6 +1239,7 @@ void FitsImage::initWCS(FitsHead* hd, const char* yamltext)
       while (sptr) {
 	if (sptr == this) {
 	  ast_ = ptr->ast_;
+	  wcsKey_ = ptr->wcsKey_;
 	  encoding_ = ptr->encoding_;
 
 	  wcs_ = ptr->wcs_;
@@ -1271,6 +1321,12 @@ void FitsImage::initWCS(FitsHead* hd, const char* yamltext)
     clearWCS();
     return;
   }
+
+  if (yamltext)
+    wcsKey_ = std::hash<std::string>()(std::string(yamltext)) | 1;
+  else if (hd && hd->cards())
+    wcsKey_ = std::hash<std::string>()(std::string(hd->cards(),
+						   size_t(hd->ncard())*80)) | 1;
 
   // special case
   if (astGetI(ast_,"Naxes") == 2 &&
@@ -1765,9 +1821,18 @@ FitsHead* FitsImage::parseWCS(istream& str)
       }
 
       if (strlen(buf) <= 80) {
-	// eat the \n
+	// eat the \n - or, for a full card, its 80th column, since get()
+	// above stops at 79
 	char b;
 	str.get(b);
+	// A newline-terminated card that fills all 80 columns (a long
+	// comment) still has its \n waiting: eat that too, or the next
+	// get() reads an empty line and everything after this card is
+	// silently dropped. Only when the buffer filled, so a short line
+	// followed by a blank one still ends the header, and an
+	// unterminated FITS header (no \n anywhere) reads as before.
+	if (strlen(buf) == 79 && b != '\n' && str.peek() == '\n')
+	  str.get(b);
       }
     }
     else
@@ -2220,8 +2285,11 @@ void FitsImage::replaceWCS(istream& str)
   // Note the order: "#ASDF-FITS-WCS" also starts with "#ASDF", so the
   // longer sentinel has to be tested first. This one means "FITS WCS cards
   // synthesized from the file's own WCS" rather than a user override - see
-  // replaceWCSCards.
-  if (firstLine.compare(0,14,"#ASDF-FITS-WCS") == 0) {
+  // replaceWCSCards. "#FILE-FITS-WCS" means the same thing for any other
+  // format whose WCS ds9/library builds from the file - AVM tags in a
+  // photo or TIFF - and is the same length, so the step-over below fits it.
+  if (firstLine.compare(0,14,"#ASDF-FITS-WCS") == 0 ||
+      firstLine.compare(0,14,"#FILE-FITS-WCS") == 0) {
     // Step over the sentinel itself. It is a marker for this function, not
     // a card: parseWCS would take "#ASDF-FITS-WCS" as a keyword, find
     // neither '=' nor a quoted value, and append a junk real under it -
@@ -2826,6 +2894,9 @@ void FitsImage::updateMatrices(Matrix& rgbToRef,
 {
   dataToRef = wcsToRef_ * rgbToRef;
   refToData = dataToRef.invert();
+
+  warpToRef_ = rgbToRef;
+  refToWarp_ = rgbToRef.invert();
 
   dataToUser = dataToRef * refToUser;
   userToData = dataToUser.invert();
@@ -4038,8 +4109,8 @@ AstFrameSet* FitsImage::yaml2ast(const char* yamltext)
   //
   // The FITS-card path cannot reach this. replaceWCS() sends anything
   // starting "#ASDF-FITS-WCS" to replaceWCSCards() instead, and those
-  // cards already carry the correction as CRPIX+1 (AsdfFitsWcsImagingCards
-  // in ds9/library/asdf.tcl).
+  // cards already carry the correction as CRPIX+1 (asdfFitsWcsImagingCards
+  // in fitsy/asdf.C).
   {
     int nin = astGetI(frameSet, "Nin");
     if (astOK && nin > 0) {
@@ -4126,3 +4197,42 @@ void FitsImage::ast2Fits()
   barfoo =NULL;
   Tcl_AppendResult(interp_, str.str().c_str(), NULL);
 }
+
+BBox FitsImage::refBoxToData(const BBox& bb)
+{
+  // all four corners: a rotated or flipped affine moves the box's extent
+  // to the other diagonal
+  BBox in = bb;
+  Vector cc[4];
+  if (!warp_) {
+    cc[0] = in.ll*refToData;
+    cc[1] = in.ur*refToData;
+    cc[2] = in.lr()*refToData;
+    cc[3] = in.ul()*refToData;
+  }
+  else {
+    cc[0] = refToDataV(in.ll);
+    cc[1] = refToDataV(in.ur);
+    cc[2] = refToDataV(in.lr());
+    cc[3] = refToDataV(in.ul());
+  }
+  Vector ll = cc[0];
+  Vector ur = cc[0];
+  for (int ii=1; ii<4; ii++) {
+    if (cc[ii][0] < ll[0]) ll[0] = cc[ii][0];
+    if (cc[ii][1] < ll[1]) ll[1] = cc[ii][1];
+    if (cc[ii][0] > ur[0]) ur[0] = cc[ii][0];
+    if (cc[ii][1] > ur[1]) ur[1] = cc[ii][1];
+  }
+  if (!warp_)
+    return BBox(ll.floor(), ur.ceil());
+
+  // the mesh is exact to well under a pixel; the bow of an edge between
+  // two corners is bounded by the affine's worst error, scaled along the
+  // affine's longest axis
+  double pad = warp_->margin()*matrixMaxScale(refToData) + 1;
+  ll -= Vector(pad,pad);
+  ur += Vector(pad,pad);
+  return BBox(ll.floor(), ur.ceil());
+}
+

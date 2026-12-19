@@ -30,6 +30,8 @@ class FitsZBound {
 };
 ostream& operator<<(ostream&, const FitsZBound&);
 
+class TileWarp;
+
 class Context {
   friend class FitsImage;
   
@@ -53,6 +55,12 @@ class Context {
   int mosaicCount_;
   Base::MosaicType mosaicType;
   Coord::CoordSystem mosaicSystem;
+
+ public:
+  // the WCS system a WCS mosaic is placed in (Grid2d, on a D-2a TAN grid)
+  Coord::CoordSystem getMosaicSystem() {return mosaicSystem;}
+
+ protected:
 
   FitsHist::Function binFunction_;
   Vector binFactor_;
@@ -96,6 +104,12 @@ class Context {
   int nhdu();
   void loadFinishMosaic(FitsImage*);
   int processMosaicKeywords(FitsImage*);
+  int processMosaicKeywordsWalk(FitsImage*, void**);
+  int mosaicUseTan(double tol, void** tan);
+  void setPlacement(FitsImage*, TileWarp*, int st);
+ public:
+  static double mosaicWarpTol();
+ protected:
   void updateClip(FrScale*);
   void updateClipGlobal(FrScale*);
   void updateClipLocal(FrScale*);
@@ -202,6 +216,9 @@ class Context {
   Coord::Orientation IRAFOrientation(Coord::Orientation oo) 
     {return parent_->IRAFOrientation(oo);}
   int isMosaic() {return mosaicCount_>1 ? 1 : 0;}
+  int isWCSMosaic() {return mosaicType == Base::WCSMOSAIC;}
+  int mosaicPending();
+  int realignMosaic() {return processMosaicKeywords(fits);}
   int isCube() {return nhdu()>1 ? 1 : 0;}
 
   int load(Base::MemType, const char*, FitsImage*);

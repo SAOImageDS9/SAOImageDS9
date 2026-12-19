@@ -6346,6 +6346,7 @@ frame/fitshealpix.C
 frame/fitshpxreproj.C
 frame/fitsimage.C
 frame/fitsmap.C
+frame/tilewarp.C
 frame/fitsmask.C
 frame/fitsnrrd.C
 frame/fr3dcommand.C

@@ -11,6 +11,7 @@
 #include "inversescale.h"
 
 class FVContour;
+class FitsImage;
 
 // per level style override, unset fields fall back to the FVContour global
 typedef struct {
@@ -31,7 +32,11 @@ typedef struct {
   int width;
   int height;
   int r;
-  Matrix mm;
+  Matrix mm;        // contour grid -> ref, affine
+  // A WCS mosaic tile with a warp (TileWarp) places its vertices through
+  // the mesh instead: ref = fits->dataToRefV(grid * pre).
+  FitsImage* fits;
+  Matrix pre;       // contour grid -> DATA
   Base* parent;
   int numcontour;
   double* contour;

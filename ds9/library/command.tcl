@@ -105,7 +105,9 @@ proc ProcessCommand {argv argc} {
     global iis
     global file
 
-    set file(type) fits
+    # auto: a bare file name is loaded as whatever its first bytes say
+    # (FileSniffType) until an option such as -fits or -asdf names a type
+    set file(type) auto
     set file(mode) {}
     set file(layer) {}
     set file(tiff) {}
@@ -646,6 +648,11 @@ proc CommandLineLoad {item argvname iname} {
     global file
     global current
 
+    set auto [expr {$file(type) eq {auto}}]
+    if {$auto} {
+	set file(type) [FileSniffType $item]
+    }
+
     if {$current(frame) != {}} {
 	switch -- [$current(frame) get type] {
 	    base {CommandLineLoadBase $item $argvname $iname}
@@ -660,6 +667,9 @@ proc CommandLineLoad {item argvname iname} {
     }
 
     SetFileLast $file(type) $item
+    if {$auto} {
+	set file(type) auto
+    }
 }
 
 proc ProcessLayerCmd {varname iname} {

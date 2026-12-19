@@ -67,7 +67,7 @@ void Vect::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
       str << ',';
       ptr->listLenFromRef(str,(p2-p1).length(),sys);
       str << ',';
-      parent->listAngleFromRef(str,(p2-p1).angle(),sys);
+      parent->listAngleFromRef(str,(p2-p1).angle(),sys,sky,ptr);
       break;
     default:
       ptr->listFromRef(str,p1,sys,sky,format);
@@ -76,7 +76,7 @@ void Vect::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
       if (ptr->hasWCSCel(sys))
 	str << '"';
       str << ',';
-      parent->listAngleFromRef(str,(p2-p1).angle(),sys,sky);
+      parent->listAngleFromRef(str,(p2-p1).angle(),sys,sky,ptr);
       break;
     }
     str << ')';

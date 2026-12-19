@@ -455,7 +455,7 @@ void Base::cropCmd(const Vector& aa, const Vector& bb,
   currentContext->setSecMode(FrScale::CROPSEC);
   FitsImage* sptr = ptr;
   while (sptr) {
-    sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+    sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			currentContext->datasec());
     sptr = sptr->nextSlice();
   }
@@ -479,7 +479,7 @@ void Base::cropCenterCmd(const Vector& vv,
   if (!ptr)
     return;
 
-  Vector cc = ptr->mapToRef(vv,sys,sky)*ptr->refToData;
+  Vector cc = ptr->refToDataV(ptr->mapToRef(vv,sys,sky));
   Vector dd = ptr->mapLenToRef(wh,dsys,dist)*ptr->refToData;
   Vector ll = (cc-dd/2).round();
   Vector ur = (cc+dd/2).round();
@@ -526,7 +526,7 @@ void Base::cropEndCmd(const Vector& vv)
       currentContext->setSecMode(FrScale::CROPSEC);
       FitsImage* sptr = currentContext->fits;
       while (sptr) {
-	sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+	sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			    currentContext->datasec());
 	sptr = sptr->nextSlice();
       }
@@ -552,7 +552,7 @@ void Base::cropEndCmd(const Vector& vv)
 
       FitsImage* sptr = ptr1;
       while (sptr) {
-	sptr->setCropParams(ss*sptr->refToData, tt*sptr->refToData,
+	sptr->setCropParams(sptr->refToDataV(ss), sptr->refToDataV(tt),
 			    currentContext->datasec());
 	sptr = sptr->nextSlice();
       }
@@ -1875,9 +1875,9 @@ void Base::getCropCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
   Vector ll = Vector(params->xmin,params->ymin);
   Vector ur = Vector(params->xmax,params->ymax);
 
-  printFromRef(ptr, ll*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(ll), sys, sky, format);
   Tcl_AppendResult(interp, " ", NULL);
-  printFromRef(ptr, ur*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(ur), sys, sky, format);
 }
 
 void Base::getCropCenterCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
@@ -1895,7 +1895,7 @@ void Base::getCropCenterCmd(Coord::CoordSystem sys, Coord::SkyFrame sky,
   Vector cc = (ur-ll)/2.+ll;
   Vector dd = ur-ll;
 
-  printFromRef(ptr, cc*ptr->dataToRef, sys, sky, format);
+  printFromRef(ptr, ptr->dataToRefV(cc), sys, sky, format);
   Tcl_AppendResult(interp, " ", NULL);
   printLenFromRef(ptr, dd*ptr->dataToRef, dcoord, dist);
 }
@@ -1970,7 +1970,7 @@ void Base::getDataValuesCmd(const Vector& vv, Coord::InternalSystem ref,
   SETSIGBUS
   for (int jj=0; jj<((Vector&)ss)[1]; jj++) {
     for (int ii=0; ii<((Vector&)ss)[0]; ii++) {
-      Vector dd = (ll+Vector(ii,jj)) * ptr->refToData;
+      Vector dd = ptr->refToDataV(ll+Vector(ii,jj));
       FitsBound* params =
 	ptr->getDataParams(currentContext->secMode());
 
@@ -2020,7 +2020,7 @@ void Base::getDataValuesCmd(int which, const Vector& vv,
       // slice 1 (fits), so cube data follow the current plane
       FitsImage* ptr = currentContext->cfits;
       while (ptr) {
-	Vector ss = rr * ptr->refToData;
+	Vector ss = ptr->refToDataV(rr);
 	FitsBound* params =
 	  ptr->getDataParams(currentContext->secMode());
 
@@ -2919,6 +2919,34 @@ void Base::hasWCSCmd(Coord::CoordSystem sys)
 void Base::hasWCSAltCmd()
 {
   Tcl_AppendResult(interp, (currentContext->cfits && currentContext->cfits->wcsAltHeader() ? "1" : "0"), NULL);
+}
+
+// 1 when the frame is a WCS mosaic and every tile is aligned by its WCS,
+// 0 otherwise - including a WCS mosaic with a tile still pending, which is
+// what Tcl checks after loading one (Context::mosaicPending).
+void Base::hasWCSMosaicCmd()
+{
+  Tcl_AppendResult(interp, (currentContext->isWCSMosaic() && currentContext->fits && !currentContext->mosaicPending() ? "1" : "0"), NULL);
+}
+
+// One element per tile of a WCS mosaic, in load order: {placement error},
+// placement being pending, reference, affine, warped, approx or fallback
+// (FitsImage::Placement), error the mesh's measured error in ref pixels
+// (0 without a mesh). Empty for any other frame.
+void Base::getWCSMosaicCmd()
+{
+  if (!currentContext->isWCSMosaic())
+    return;
+  static const char* names[] =
+    {"pending", "reference", "affine", "warped", "approx", "fallback"};
+  for (FitsImage* ptr = currentContext->fits; ptr; ptr = ptr->nextMosaic()) {
+    int pp = ptr->placement();
+    if (pp < 0 || pp > 5)
+      pp = 0;
+    ostringstream str;
+    str << names[pp] << ' ' << ptr->placementError() << ends;
+    Tcl_AppendElement(interp, str.str().c_str());
+  }
 }
 
 void Base::hasWCSCelCmd(Coord::CoordSystem sys)
@@ -4291,38 +4319,76 @@ void Base::wcsAlignPointerClearCmd() {
   fitsimageparentptr_ =NULL;
 }
 
+// The WCS text is read once, into a string each slice then gets its own
+// stream over: the loop in wcsApply() hands the text to every slice of the
+// tile, and replaceWCS() seeks back over the line it sniffs for ASDF/YAML
+// and then drains the rest with rdbuf(). One shared stream gave the first
+// slice everything and the rest nothing. A socket can't be rewound at all,
+// and before fdstream learned to recv() on Windows it gave them all
+// nothing.
+void Base::wcsApply(int which, const string& text, int append)
+{
+  FitsImage* rr = findAllFits(which);
+  if (!rr) {
+    result = TCL_ERROR;
+    return;
+  }
+
+  while (rr) {
+    istringstream str(text);
+    if (append)
+      rr->appendWCS(str);
+    else
+      rr->replaceWCS(str);
+    rr=rr->nextSlice();
+  }
+
+  wcsChanged();
+}
+
+// Called after any tile's WCS has been replaced, appended to or reset.
+// A WCS mosaic places each tile by its WCS (Context::processMosaicKeywords),
+// so a changed WCS has to re-place the tiles: this is also how a tile left
+// pending at load time - ASDF and AVM attach their WCS only after the load
+// has returned - gets aligned. Re-running the whole walk, rather than just
+// the one tile, covers the reference tile itself arriving late.
+void Base::wcsChanged()
+{
+  regionStatsImageInvalidated();
+
+  if (currentContext->isWCSMosaic())
+    currentContext->realignMosaic();
+
+  // any frame: WCS alignment, and in subclasses the RGB channel and mask
+  // alignment, depend on the WCS too, and an image whose WCS arrived after
+  // the load (ASDF, AVM) was aligned without one
+  alignWCS();
+  update(MATRIX);
+}
+
+static int wcsReadAll(istream& in, string& text)
+{
+  if (!in)
+    return 0;
+  ostringstream ss;
+  ss << in.rdbuf();
+  text = ss.str();
+  return 1;
+}
+
 void Base::wcsAppendCmd(int which, int fd)
 {
   if (!currentContext->cfits)
     return;
 
-  // The socket is read once, into a string each slice then gets its own
-  // stream over: it cannot be rewound, and the loop below hands the same
-  // stream to every slice -- while replaceWCS() seeks back over the line
-  // it sniffs for ASDF/YAML. Reading straight from the socket gave the
-  // first slice everything and the rest nothing, or, before fdstream
-  // learned to recv() on Windows, gave them all nothing.
   boost::fdistream in(fd);
-  if (!in) {
+  string text;
+  if (!wcsReadAll(in, text)) {
     Tcl_AppendResult(interp, " unable to read wcs infomation", NULL);
     result = TCL_ERROR;
     return;
   }
-  ostringstream ss;
-  ss << in.rdbuf();
-  string text = ss.str();
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      istringstream str(text);
-      rr->appendWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, text, 1);
 }
 
 void Base::wcsAppendCmd(int which, const char* fn)
@@ -4330,23 +4396,14 @@ void Base::wcsAppendCmd(int which, const char* fn)
   if (!currentContext->cfits)
     return;
 
-  ifstream str(fn);
-  if (!str) {
+  ifstream in(fn);
+  string text;
+  if (!wcsReadAll(in, text)) {
     Tcl_AppendResult(interp, " unable to load wcs file ", fn, NULL);
     result = TCL_ERROR;
     return;
   }
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      rr->appendWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, text, 1);
 }
 
 void Base::wcsAppendTxtCmd(int which, const char* txt)
@@ -4354,23 +4411,7 @@ void Base::wcsAppendTxtCmd(int which, const char* txt)
   if (!currentContext->cfits)
     return;
 
-  istringstream str(txt);
-  if (!str) {
-    Tcl_AppendResult(interp, " unable to process text", NULL);
-    result = TCL_ERROR;
-    return;
-  }
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      rr->appendWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, txt ? txt : "", 1);
 }
 
 void Base::wcsResetCmd(int which)
@@ -4379,15 +4420,17 @@ void Base::wcsResetCmd(int which)
     return;
 
   FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      rr->resetWCS();
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
+  if (!rr) {
     result = TCL_ERROR;
+    return;
+  }
+
+  while (rr) {
+    rr->resetWCS();
+    rr=rr->nextSlice();
+  }
+
+  wcsChanged();
 }
 
 void Base::wcsReplaceCmd(int which, int fd)
@@ -4395,33 +4438,14 @@ void Base::wcsReplaceCmd(int which, int fd)
   if (!currentContext->cfits)
     return;
 
-  // The socket is read once, into a string each slice then gets its own
-  // stream over: it cannot be rewound, and the loop below hands the same
-  // stream to every slice -- while replaceWCS() seeks back over the line
-  // it sniffs for ASDF/YAML. Reading straight from the socket gave the
-  // first slice everything and the rest nothing, or, before fdstream
-  // learned to recv() on Windows, gave them all nothing.
   boost::fdistream in(fd);
-  if (!in) {
+  string text;
+  if (!wcsReadAll(in, text)) {
     Tcl_AppendResult(interp, " unable to read wcs infomation", NULL);
     result = TCL_ERROR;
     return;
   }
-  ostringstream ss;
-  ss << in.rdbuf();
-  string text = ss.str();
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      istringstream str(text);
-      rr->replaceWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, text, 0);
 }
 
 void Base::wcsReplaceCmd(int which, const char* fn)
@@ -4429,23 +4453,14 @@ void Base::wcsReplaceCmd(int which, const char* fn)
   if (!currentContext->cfits)
     return;
 
-  ifstream str(fn);
-  if (!str) {
+  ifstream in(fn);
+  string text;
+  if (!wcsReadAll(in, text)) {
     Tcl_AppendResult(interp, " unable to load wcs file ", fn, NULL);
     result = TCL_ERROR;
     return;
   }
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      rr->replaceWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, text, 0);
 }
 
 void Base::wcsReplaceTxtCmd(int which, const char* txt)
@@ -4453,23 +4468,7 @@ void Base::wcsReplaceTxtCmd(int which, const char* txt)
   if (!currentContext->cfits)
     return;
 
-  istringstream str(txt);
-  if (!str) {
-    Tcl_AppendResult(interp, " unable to process text", NULL);
-    result = TCL_ERROR;
-    return;
-  }
-
-  FitsImage* rr = findAllFits(which);
-  if (rr) {
-    while (rr) {
-      rr->replaceWCS(str);
-      rr=rr->nextSlice();
-    }
-    regionStatsImageInvalidated();
-  }
-  else
-    result = TCL_ERROR;
+  wcsApply(which, txt ? txt : "", 0);
 }
 
 void Base::zoomCmd(const Vector& z)

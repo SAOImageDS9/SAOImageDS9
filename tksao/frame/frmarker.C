@@ -1048,7 +1048,7 @@ Vector Base::centroid(const Vector& vv)
 {
   FitsImage* ptr = currentContext->cfits;
   while (ptr) {
-    Vector img = vv * ptr->refToData;
+    Vector img = ptr->refToDataV(vv);
     FitsBound* params = ptr->getDataParams(currentContext->secMode());
 
     if (img[0]>=params->xmin && img[0]<params->xmax && 
@@ -1064,7 +1064,7 @@ Vector Base::centroid(const Vector& vv)
   FitsBound* params = ptr->getDataParams(currentContext->secMode());
   //  int srcw = ptr->width();
 
-  Vector cd = vv * ptr->refToData;
+  Vector cd = ptr->refToDataV(vv);
   float rr = centroidRadius;
   float rr2 = rr*rr;
 
@@ -1102,7 +1102,7 @@ Vector Base::centroid(const Vector& vv)
     }
   CLEARSIGBUS
 
-    return cd * ptr->dataToRef;
+    return ptr->dataToRefV(cd);
 }
 
 void Base::getMarkerAnalysisHistogramCmd(int id, char* xname, char* yname,
@@ -1752,7 +1752,8 @@ void Base::getMarkerAngleCmd(int id, Coord::CoordSystem sys,
   Marker* mm=markers->head();
   while (mm) {
     if (mm->getId() == id) {
-      printAngleFromRef(mm->getAngle(), sys, sky);
+      printAngleFromRef(mm->getAngle(), sys, sky,
+			findFits(sys,mm->getCenter()));
       return;
     }
     mm=mm->next();
@@ -1853,9 +1854,9 @@ void Base::getMarkerBpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Bpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;
@@ -1954,9 +1955,9 @@ void Base::getMarkerCpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Cpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;
@@ -2226,9 +2227,9 @@ void Base::getMarkerEpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Cpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;

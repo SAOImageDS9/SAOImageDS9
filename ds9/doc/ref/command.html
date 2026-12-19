@@ -12,6 +12,7 @@
 <p>DS9 will process each command line option, one at a time, as the last step in the initialization process. Therefore, it is possible to use command line options as a little script. For example, the following command line option is used:</p>
 <tt>$ds9 -tile foo.fits -cmap Heat -zscale bar.fits -cmap I8</tt>
 <p>First DS9 is put in tile mode, then <tt>foo.fits</tt> is loaded. Then the colormap for <tt>foo.fits</tt> is changed to <tt>Heat</tt> and the scale changed to <tt>zscale</tt>. Next, <tt>bar.fits</tt> is loaded and the colormap for <tt>bar.fits</tt> is changed to <tt>I8.</tt></p>
+<p>A file name with no option in front of it is loaded as whatever the file turns out to be: DS9 reads its first bytes and loads ASDF, XISF, TIFF, PNG, JPEG and GIF files with their own loaders, whatever the file is called, and anything else as FITS (gzipped and tile-compressed FITS included). Once an option such as <tt>-fits</tt> or <tt>-asdf</tt> names a type, the file names after it are loaded as that type, as before. Names that are not plain files, such as <tt>foo.fits[1]</tt>, <tt>-</tt> (stdin) or a URL, are always FITS. The same applies to a file dropped on DS9 whose extension it does not know, a file opened from the Finder, and File, Open.</p>
 <tt><a href="#twomass">2mass</a><br>
 <a href="#threed">3d</a><br>
 <a href="#about">about</a><br>
@@ -943,7 +944,7 @@ $ds9 -fifo /dev/imt1</tt>
 Example:<br>
 $ds9 -fifo_only<br></tt>
 <p><b><a name="fits" id="fits"></a>fits</b></p>
-<p>Load a FITS image into the current frame.<br></p>
+<p>Load a FITS image into the current frame. A file that is plainly something else (ASDF, XISF, TIFF, PNG, JPEG or GIF) is not loaded; the error says what it is. Leave <tt>-fits</tt> out to have DS9 pick the loader itself.<br></p>
 <tt>Syntax:<br>
 -fits&lt;filename&gt;<br>
 &nbsp;<br>
@@ -1236,7 +1237,7 @@ $ds9 -grid save foo.grd<br>
 $ds9 -grid open<br>
 $ds9 -grid close<br></tt>
 <p><b><a name="header" id="header"></a>header</b></p>
-<p>Display current fits header dialog. Optional extension number may be specified.</p>
+<p>Display current fits header dialog. Optional extension number may be specified; for a mosaic, it selects the segment.</p>
 <tt>Syntax:<br>
 -header [&lt;ext&gt;]<br>
 &nbsp;&nbsp;&nbsp; [close [&lt;ext&gt;]]<br>
@@ -1671,13 +1672,15 @@ press Escape to leave the mode.</p>
 Example:<br>
 $ds9 -mode crosshair</tt><br>
 <p><b><a name="mosaic" id="mosaic"></a>mosaic</b></p>
-<p>Load FITS mosaic segment into current frame.</p>
+<p>Load mosaic segment into current frame. A <tt>wcs</tt> segment may also be an ASDF or XISF file, or a TIFF, PNG, JPEG or GIF image with AVM tags; see <a href="file.html#MosaicOtherFormats">WCS mosaics of ASDF, XISF and AVM images</a>.</p>
 <tt>Syntax:<br>
 -mosaic [wcs|wcsa...wcsz|iraf] &lt;filename&gt;<br>
 &nbsp;<br>
 Example:<br>
 $ds9 -mosaic foo.fits<br>
 $ds9 -mosaic wcs foo.fits<br>
+$ds9 -mosaic wcs foo.asdf bar.asdf<br>
+$ds9 -mosaic wcs foo.xisf bar.png<br>
 $cat foo.fits | ds9 -mosaic -<br>
 $cat foo.fits | ds9 -mosaic wcs -<br></tt>
 <p><b><a name="mosaicimage" id="mosaicimage"></a>mosaicimage</b></p>

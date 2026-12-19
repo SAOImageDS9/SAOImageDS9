@@ -55,6 +55,7 @@ class Contour;
 class ContourLevel;
 class Filter;
 class FitsImage;
+class TileWarp;
 class FitsMask;
 class FVContour;
 class Grid;
@@ -480,7 +481,8 @@ public:
   void printLenFromRef(FitsImage*, double, Coord::CoordSystem, Coord::DistFormat);
   void printLenFromRef(FitsImage*, const Vector&, Coord::CoordSystem, Coord::DistFormat);
   void printDistFromRef(FitsImage*, const Vector&, const Vector&, Coord::CoordSystem, Coord::DistFormat);
-  void printAngleFromRef(double, Coord::CoordSystem, Coord::SkyFrame);
+  void printAngleFromRef(double, Coord::CoordSystem, Coord::SkyFrame,
+			 FitsImage* =NULL);
 
   void ps();
   int pdfCmd(Tcl_Obj*, Tcl_Size, Tcl_Obj *const []);
@@ -582,6 +584,8 @@ public:
   void regionStatsRegionDeleted(int);
   void regionStatsRegionsReset();
   void regionStatsImageInvalidated();
+  void wcsApply(int, const std::string&, int);
+  void wcsChanged();
   void regionStatsInteractiveBegin();
   void regionStatsInteractiveEnd();
   void regionStatsCallbackCmd(const char*);
@@ -593,6 +597,15 @@ public:
   void calcAlignWCS(FitsImage*, Coord::CoordSystem, Coord::SkyFrame,
 		    Coord::Orientation*, Matrix*, double*);
   Matrix calcAlignWCS(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
+  // *st, if given, gets TileWarp::build's status; *aff, if given and the
+  // map could be sampled, the footprint affine (DATA -> fits1 DATA) that
+  // the returned mesh refines, or that was found within tol on its own
+  TileWarp* calcAlignWarp(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame, double tol, int* st =NULL, Matrix* aff =NULL);
+  // D-2a: undistorted TAN mosaic reference (opaque AstFrameSet)
+  void* mosaicTanRef(FitsImage*, Coord::CoordSystem, Coord::SkyFrame);
+  void mosaicTanFree(void*);
+  Matrix calcAlignRef(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
+  int calcAlignWarpTan(void*, FitsImage*, Coord::CoordSystem, Coord::SkyFrame, double tol, Matrix*, TileWarp**, int* st =NULL);
   Vector centroid(const Vector&);
 
   FitsImage* findFits();
@@ -610,12 +623,17 @@ public:
 
   virtual Vector mapFromRef(const Vector&, Coord::InternalSystem) =0;
   virtual Vector mapToRef(const Vector&, Coord::InternalSystem) =0;
-  double mapAngleFromRef(double,Coord::CoordSystem,Coord::SkyFrame =Coord::ICRS);
-  double mapAngleToRef(double, Coord::CoordSystem, Coord::SkyFrame =Coord::ICRS);
+  // The FitsImage* is the tile the angle belongs to, for IMAGE/PHYSICAL/
+  // ...: its own pixel axes may be rotated against the frame's ref (a WCS
+  // mosaic tile other than the first). NULL keeps the ref angle as is.
+  double mapAngleFromRef(double,Coord::CoordSystem,Coord::SkyFrame =Coord::ICRS,
+			 FitsImage* =NULL);
+  double mapAngleToRef(double, Coord::CoordSystem, Coord::SkyFrame =Coord::ICRS,
+		       FitsImage* =NULL);
   void listAngleFromRef(ostream&, double, Coord::CoordSystem,
-			Coord::SkyFrame =Coord::ICRS);
+			Coord::SkyFrame =Coord::ICRS, FitsImage* =NULL);
   void listAngleFromRef(ostream&, double, double, Coord::CoordSystem,
-			Coord::SkyFrame =Coord::ICRS);
+			Coord::SkyFrame =Coord::ICRS, FitsImage* =NULL);
 
   int parse(istringstream&);
 
@@ -797,6 +815,8 @@ public:
   void hasPhysicalCmd();
   void hasImageCmd();
   void hasWCSAltCmd();
+  void hasWCSMosaicCmd();
+  void getWCSMosaicCmd();
   void hasWCSCmd(Coord::CoordSystem);
   void hasWCSCelCmd(Coord::CoordSystem);
   void hasWCSEquCmd(Coord::CoordSystem);
@@ -913,6 +933,12 @@ public:
   // *** TIFF ***
   virtual void loadTiffCmd(const char*, const char*, LayerType);
   virtual void loadSliceTiffCmd(const char*, const char*);
+
+  // *** Mosaic of non-FITS tiles: ASDF, XISF, photo, TIFF ***
+  virtual void loadMosaicAsdfCmd(MosaicType, Coord::CoordSystem, const char*, const char*, const char*, LayerType);
+  virtual void loadMosaicXisfCmd(MosaicType, Coord::CoordSystem, const char*, const char*, const char*, LayerType);
+  virtual void loadMosaicPhotoCmd(MosaicType, Coord::CoordSystem, const char*, const char*);
+  virtual void loadMosaicTiffCmd(MosaicType, Coord::CoordSystem, const char*, const char*, LayerType);
 
   void loadExtCubeAllocCmd(const char*, const char*);
   void loadExtCubeAllocGZCmd(const char*, const char*);

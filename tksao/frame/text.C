@@ -205,7 +205,7 @@ void Text::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
 
     if (angle != 0) {
       str << " textangle=";
-      parent->listAngleFromRef(str,angle,sys,sky);
+      parent->listAngleFromRef(str,angle,sys,sky,ptr);
     }
   
     if (!rotate)

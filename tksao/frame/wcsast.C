@@ -656,8 +656,16 @@ AstWinMap* wcsWinMap(AstFrameSet* ast, Vector& ll, Vector& ur, Vector& rr)
 
 AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
 {
-  AstMatrixMap* mm =NULL;
+  AstMapping* mm =NULL;
   AstShiftMap* sm =NULL;
+
+  // An identity linear part (zoom 1, no rotation) goes in as a UnitMap,
+  // not a MatrixMap: AST simplifies a unit MatrixMap + ShiftMap in front
+  // of a TAN projection with a diagonal CD wrongly, and the FITS header
+  // written from the result is garbage (CDELT ~1e8, CRPIX at the shift).
+  // Seen saving any north-up image at zoom 1 (save fits resample).
+  int unit = mx.matrix(0,0)==1 && mx.matrix(1,1)==1 &&
+    mx.matrix(0,1)==0 && mx.matrix(1,0)==0;
 
   int naxes = astGetI(ast,"Naxes");
   switch (naxes) {
@@ -667,7 +675,8 @@ AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
 		     0,mx.matrix(1,1),0,
 		     0,0,1};
       double tt[] = {mx.matrix(2,0),0,0};
-      mm = astMatrixMap(2, 2, 0, ss, "");
+      mm = unit ? (AstMapping*)astUnitMap(2, "") :
+	(AstMapping*)astMatrixMap(2, 2, 0, ss, "");
       sm = astShiftMap(2, tt, "");
     }
   case 2:
@@ -675,7 +684,8 @@ AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
       double ss[] = {mx.matrix(0,0),mx.matrix(1,0),
 		     mx.matrix(0,1),mx.matrix(1,1)};
       double tt[] = {mx.matrix(2,0),mx.matrix(2,1)};
-      mm = astMatrixMap(2, 2, 0, ss, "");
+      mm = unit ? (AstMapping*)astUnitMap(2, "") :
+	(AstMapping*)astMatrixMap(2, 2, 0, ss, "");
       sm = astShiftMap(2, tt, "");
     }
     break;
@@ -685,7 +695,8 @@ AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
 		     mx.matrix(0,1),mx.matrix(1,1),0,
 		     0,0,1};
       double tt[] = {mx.matrix(2,0),mx.matrix(2,1),0};
-      mm = astMatrixMap(3, 3, 0, ss, "");
+      mm = unit ? (AstMapping*)astUnitMap(3, "") :
+	(AstMapping*)astMatrixMap(3, 3, 0, ss, "");
       sm = astShiftMap(3, tt, "");
     }
     break;
@@ -696,7 +707,8 @@ AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
 		     0,0,1,0,
 		     0,0,0,1};
       double tt[] = {mx.matrix(2,0),mx.matrix(2,1),0,0};
-      mm = astMatrixMap(4, 4, 0, ss, "");
+      mm = unit ? (AstMapping*)astUnitMap(4, "") :
+	(AstMapping*)astMatrixMap(4, 4, 0, ss, "");
       sm = astShiftMap(4, tt, "");
     }
   case 5:
@@ -707,7 +719,8 @@ AstCmpMap* wcsMatrixMap(AstFrameSet* ast, Matrix& mx)
 		     0,0,0,1,0,
 		     0,0,0,0,1};
       double tt[] = {mx.matrix(2,0),mx.matrix(2,1),0,0,0};
-      mm = astMatrixMap(5, 5, 0, ss, "");
+      mm = unit ? (AstMapping*)astUnitMap(5, "") :
+	(AstMapping*)astMatrixMap(5, 5, 0, ss, "");
       sm = astShiftMap(5, tt, "");
     }
     break;

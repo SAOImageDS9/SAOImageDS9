@@ -12,6 +12,20 @@ package provide DS9 1.0
 
 # Called after a photo has been loaded into the current frame
 # data is the raw bytes of the image file
+# NAXIS1/NAXIS2 of tile which, from its header; falls back to the frame's
+# size (tile 1) if the header cannot be read
+proc AVMTileSize {frame which} {
+    set dims [$frame get fits size]
+    if {[catch {$frame get fits header $which} hh]} {
+	return $dims
+    }
+    if {[regexp {(?:^|\s)NAXIS1 *= *([0-9]+)} $hh -> ww] &&
+	[regexp {(?:^|\s)NAXIS2 *= *([0-9]+)} $hh -> hh2]} {
+	return [list $ww $hh2]
+    }
+    return $dims
+}
+
 proc AVMLoadPhoto {data} {
     global current
     global debug
@@ -31,7 +45,10 @@ proc AVMLoadPhoto {data} {
 	return
     }
 
-    set dims [$current(frame) get fits size]
+    # the size of the tile just loaded, which in a WCS mosaic is not
+    # tile 1 (get fits size answers for tile 1)
+    set which [LoadedTileWhich $current(frame)]
+    set dims [AVMTileSize $current(frame) $which]
     set hdr [AVMToWCS $varname [lindex $dims 0] [lindex $dims 1]]
     if {$hdr == {}} {
 	return
@@ -41,7 +58,11 @@ proc AVMLoadPhoto {data} {
 	puts stderr "AVMLoadPhoto\n$hdr"
     }
 
-    set cmd "$current(frame) wcs replace text 1 \{\{$hdr\}\}"
+    # The sentinel marks these cards as the file's own WCS, not a user
+    # override, so FitsImage::resetWCS() re-applies them instead of
+    # dropping them: without it a `block' loses the WCS. They go to the
+    # tile just loaded, which in a WCS mosaic is not tile 1.
+    set cmd "$current(frame) wcs replace text $which \{\{#FILE-FITS-WCS\n$hdr\}\}"
     if {[catch {
 	switch [$current(frame) get type] {
 	    rgb {
@@ -66,15 +87,17 @@ proc AVMLoadPhoto {data} {
     FPUpdateWCS
 }
 
-# avmframe($frame) is {filename tags} for the photo last loaded
+# avmframe($frame,$id) is {filename tags} for the photo loaded as tile
+# `id' (LoadedTileWhich; 1 for a plain frame), so each tile of a WCS
+# mosaic keeps its own tags
 proc AVMStoreFrame {frame varname} {
     upvar #0 $varname var
     global avmframe
 
-    unset -nocomplain avmframe($frame)
+    set id [LoadedTileWhich $frame]
+    unset -nocomplain avmframe($frame,$id)
     if {[array size var]} {
-	set id [$frame get fits count]
-	set avmframe($frame) \
+	set avmframe($frame,$id) \
 	    [list [$frame get fits file name $id] [array get var]]
     }
 }
@@ -82,7 +105,7 @@ proc AVMStoreFrame {frame varname} {
 proc AVMClearFrame {frame} {
     global avmframe
 
-    unset -nocomplain avmframe($frame)
+    array unset avmframe "$frame,*"
 }
 
 # AVM tags shown after the FITS header, in AVM order:
@@ -151,10 +174,10 @@ proc AVMHeaderTags {} {
 proc AVMHeaderInsert {frame id txt} {
     global avmframe
 
-    if {![info exists avmframe($frame)]} {
+    if {![info exists avmframe($frame,$id)]} {
 	return
     }
-    lassign $avmframe($frame) fn tags
+    lassign $avmframe($frame,$id) fn tags
     if {$fn != [$frame get fits file name $id]} {
 	return
     }

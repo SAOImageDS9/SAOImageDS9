@@ -11,6 +11,8 @@
 
 #include "sigbus.h"
 
+#include "tilelocate.h"
+
 // defined in tcliis
 // used to pass pointers
 extern void* iisptr_;
@@ -278,17 +280,10 @@ unsigned char* Frame::fillImage(int width, int height,
   int length = colorScale->size() - 1;
   const unsigned char* table = colorScale->psColors();
 
-  FitsImage* sptr = context->cfits;
-  int mosaic = isMosaic();
-
-  // variable
-  double* mm = sptr->matrixToData(sys).mm();
-  FitsBound* params = sptr->getDataParams(context->secMode());
-  int srcw = sptr->width();
-
-  double ll = sptr->low();
-  double hh = sptr->high();
-  double diff = hh - ll;
+  // Per tile, gathered once rather than per pixel; see tilelocate.h.
+  std::vector<TileLocator> tiles;
+  tileLocators(tiles, context->cfits, isMosaic(), sys, context->secMode());
+  int ntiles = tiles.size();
 
   // main loop
   unsigned char* dest = img;
@@ -296,25 +291,14 @@ unsigned char* Frame::fillImage(int width, int height,
   SETSIGBUS
   for (long jj=0; jj<height; jj++) {
     for (long ii=0; ii<width; ii++, dest+=3) {
-      if (mosaic) {
-	sptr = context->cfits;
-
-	mm = sptr->matrixToData(sys).mm();
-	params = sptr->getDataParams(context->secMode());
-	srcw = sptr->width();
-
-	ll = sptr->low();
-	hh = sptr->high();
-	diff = hh - ll;
-      }
-
-      do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
-
-	if (xx>=params->xmin && xx<params->xmax && 
-	    yy>=params->ymin && yy<params->ymax) {
-	  double value = sptr->getValueDouble(long(yy)*srcw + long(xx));
+      for (int kk=0; kk<ntiles; kk++) {
+	const TileLocator& tt = tiles[kk];
+	double xx, yy;
+	if (tt.locate(ii, jj, &xx, &yy)) {
+	  double value = tt.ptr->getValueDouble(long(yy)*tt.srcw + long(xx));
+	  double ll = tt.ll;
+	  double hh = tt.hh;
+	  double diff = tt.diff;
 
 	  if (isfinite(diff) && isfinite(value)) {
 	    if (value <= ll) {
@@ -342,23 +326,7 @@ unsigned char* Frame::fillImage(int width, int height,
 
 	  break;
 	}
-	else {
-	  if (mosaic) {
-	    sptr = sptr->nextMosaic();
-
-	    if (sptr) {
-	      mm = sptr->matrixToData(sys).mm();
-	      params = sptr->getDataParams(context->secMode());
-	      srcw = sptr->width();
-
-	      ll = sptr->low();
-	      hh = sptr->high();
-	      diff = hh - ll;
-	    }
-	  }
-	}
       }
-      while (mosaic && sptr);
     }
   }
   CLEARSIGBUS
@@ -429,14 +397,10 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
   if (!currentMsk)
     return img;
 
-  // basics
-  FitsImage* sptr = currentMsk;
-  int mosaic = cc->isMosaic();
-
-  // variable
-  double* mm = sptr->matrixToData(sys).mm();
-  FitsBound* params = sptr->getDataParams(cc->secMode());
-  int srcw = sptr->width();
+  // per tile; see tilelocate.h
+  std::vector<TileLocator> tiles;
+  tileLocators(tiles, currentMsk, cc->isMosaic(), sys, cc->secMode());
+  int ntiles = tiles.size();
 
   // main loop
   unsigned char* dest = img;
@@ -444,22 +408,11 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
   SETSIGBUS
   for (long jj=0; jj<height; jj++) {
     for (long ii=0; ii<width; ii++, dest+=4) {
-
-      if (mosaic) {
-	sptr = currentMsk;
-
-	mm = sptr->matrixToData(sys).mm();
-	params = sptr->getDataParams(cc->secMode());
-	srcw = sptr->width();
-      }
-
-      do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
-
-	if (xx>=params->xmin && xx<params->xmax && 
-	    yy>=params->ymin && yy<params->ymax) {
-	  float value = sptr->getValueFloat(long(yy)*srcw + long(xx));
+      for (int kk=0; kk<ntiles; kk++) {
+	const TileLocator& tt = tiles[kk];
+	double xx, yy;
+	if (tt.locate(ii, jj, &xx, &yy)) {
+	  float value = tt.ptr->getValueFloat(long(yy)*tt.srcw + long(xx));
 
 	  switch (mark) {
 	  case FitsMask::ZERO:
@@ -506,19 +459,7 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
 
 	  break;
 	}
-	else {
-	  if (mosaic) {
-	    sptr = sptr->nextMosaic();
-
-	    if (sptr) {
-	      mm = sptr->matrixToData(sys).mm();
-	      params = sptr->getDataParams(cc->secMode());
-	      srcw = sptr->width();
-	    }
-	  }
-	}
       }
-      while (mosaic && sptr);
     }
   }
   CLEARSIGBUS
@@ -595,12 +536,16 @@ void Frame::reset()
 
 void Frame::updateMaskMatrices()
 {
+  // A local, as in FrameA::updateAlignmentMatrices(): a mask with no WCS
+  // yet must not downgrade maskSystem for good.
+  Coord::CoordSystem sys = maskSystem;
+
   // image,pysical,amplifier,detector are ok, check for wcs
-  if (maskSystem >= Coord::WCS) {
+  if (sys >= Coord::WCS) {
     FitsMask* mptr = mask.head();
     while (mptr) {
-      if (mptr->context()->fits && !mptr->context()->fits->hasWCS(maskSystem)) {
-	maskSystem = Coord::IMAGE;
+      if (mptr->context()->fits && !mptr->context()->fits->hasWCS(sys)) {
+	sys = Coord::IMAGE;
 	break;
       }
       mptr = mptr->next();
@@ -611,8 +556,44 @@ void Frame::updateMaskMatrices()
   FitsMask* mptr = mask.head();
   while (mptr) {
     mptr->mm().identity();
+
+    // D-2a: over a mosaic on a TAN grid, a single-image mask is placed on
+    // that grid like a mosaic tile - footprint affine plus a warp - so a
+    // distorted mask lines up as exactly as the tiles do. Cached like a
+    // tile's warp; any other mask system clears it.
+    FitsImage* mfits = mptr->context()->fits;
+    if (mfits && !mfits->nextMosaic() && !mfits->nextSlice()) {
+      FitsImage* kfits = keyContext->fits;
+      double tol = Context::mosaicWarpTol();
+      int ontan = sys >= Coord::WCS && kfits &&
+	kfits->mosaicOnTan() && mfits->hasWCS(sys) && tol > 0;
+      if (ontan && mfits->warpCached(kfits->wcsKey(), sys, tol)) {
+	mptr = mptr->next();
+	continue;
+      }
+      if (ontan) {
+	void* tan = mosaicTanRef(kfits, sys, Coord::ICRS);
+	Matrix aff;
+	TileWarp* ww = NULL;
+	int ok = tan && calcAlignWarpTan(tan, mfits, sys, Coord::ICRS,
+					 tol, &aff, &ww);
+	mosaicTanFree(tan);
+	if (ok) {
+	  mfits->setwcsToRef(aff);
+	  mfits->setWarp(ww);
+	  mfits->setWarpCached(kfits->wcsKey(), sys, tol);
+	  mptr = mptr->next();
+	  continue;
+	}
+      }
+      // a single image's wcsToRef_ is the identity otherwise
+      mfits->setwcsToRef(Matrix());
+      mfits->setWarp(NULL);
+      mfits->clearWarpCached();
+    }
+
     if (mptr->context()->fits && keyContext->fits) {
-      switch (maskSystem) {
+      switch (sys) {
       case Coord::IMAGE:
 	// nothing to do here
 	break;
@@ -629,8 +610,8 @@ void Frame::updateMaskMatrices()
 	  keyContext->fits->detectorToImage;
 	break;
       default:
-	mptr->mm() = calcAlignWCS(keyContext->fits, mptr->context()->fits,
-				  maskSystem, maskSystem, Coord::ICRS);
+	mptr->mm() = calcAlignRef(keyContext->fits, mptr->context()->fits,
+				  sys, sys, Coord::ICRS);
 	break;
       }
     }

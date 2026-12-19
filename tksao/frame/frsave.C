@@ -6,6 +6,7 @@
 #include "context.h"
 #include "composite.h"
 #include "framebase.h"
+#include "tilelocate.h"
 #include "framemulticolor.h"
 #include "framergb.h"
 #include "fitsimage.h"
@@ -71,7 +72,7 @@ void Base::savePixelMask(OutFitsStream& str)
 	composite->copyRegionMembers(compositeMembers);
       for (int jj=0; jj<height; jj++) {
 	for (int ii=0; ii<width; ii++) {
-	  Vector pixel = (Vector(ii,jj) + Vector(.5,.5)) * ptr->dataToRef;
+	  Vector pixel = ptr->dataToRefV(Vector(ii,jj) + Vector(.5,.5));
 	  Vector canvas = pixel*refToCanvas;
 	  int inside = composite ?
 	    composite->isInRegion(canvas,compositeMembers) : mk->isIn(canvas);
@@ -448,14 +449,49 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
   astSet (chan, "Card=1, Encoding=%s", encode);
 
   // ast
-  AstFrameSet* ast = (AstFrameSet*)astCopy(currentContext->fits->ast_);
-  Matrix mx = currentContext->fits->imageToRef * refToWidget * cc;
+  // D-2a: on a TAN-reference mosaic the output pixels follow the TAN grid
+  // (every tile, the first included, is placed on it through its warp),
+  // so the header describes that grid: TAN FITS pixels -> ref -> output.
+  // Tile 1's own, distorted, WCS through its footprint affine would put
+  // the saved pixels at the wrong sky positions. Same FrameSet the
+  // coordinate grid is drawn through (grid2d.C).
+  FitsImage* ff = currentContext->fits;
+  AstFrameSet* ast = NULL;
+  Matrix mx;
+  int ontan = 0;
+  if (currentContext->isWCSMosaic() && ff->mosaicOnTan()) {
+    AstFrameSet* ref = (AstFrameSet*)mosaicTanRef(ff,
+				currentContext->getMosaicSystem(), Coord::ICRS);
+    if (ref) {
+      // ref is inverted (base = sky); the FITS writer wants a plain
+      // FrameSet, so build one: TAN pixels -> sky
+      AstFrame* pix = (AstFrame*)astGetFrame(ref, AST__CURRENT);
+      AstFrame* sky = (AstFrame*)astGetFrame(ref, AST__BASE);
+      AstMapping* map = (AstMapping*)astGetMapping(ref, AST__CURRENT,
+						   AST__BASE);
+      ast = astFrameSet(pix, "");
+      astAddFrame(ast, AST__BASE, astSimplify(map), sky);
+      mosaicTanFree(ref);
+      if (astOK) {
+	mx = Translate(-.5,-.5) * ff->warpToRef() * refToWidget * cc;
+	ontan = 1;
+      }
+      else {
+	astClearStatus;
+	ast = NULL;
+      }
+    }
+  }
+  if (!ontan) {
+    ast = (AstFrameSet*)astCopy(ff->ast_);
+    mx = ff->imageToRef * refToWidget * cc;
+  }
   AstCmpMap* cmp = wcsMatrixMap(ast, mx);
   if (cmp)
     astRemapFrame(ast, AST__BASE, cmp);
-
   // order WCS first, (if WCSP is present)
-  wcsSystem(ast,Coord::WCS);
+  if (!ontan)
+    wcsSystem(ast,Coord::WCS);
 
   // write to channel
   if (!astWrite(chan, ast)) {
@@ -479,14 +515,11 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
   int& width = options->width;
   int& height = options->height;
 
-  // basics
-  FitsImage* sptr = currentContext->fits;
-  int mosaic = isMosaic();
-
-  // variable
-  double* mm = sptr->matrixToData(Coord::WIDGET).mm();
-  FitsBound* params = sptr->getDataParams(currentContext->secMode());
-  int srcw = sptr->width();
+  // per tile; see tilelocate.h
+  std::vector<TileLocator> tiles;
+  tileLocators(tiles, currentContext->fits, isMosaic(), Coord::WIDGET,
+	       currentContext->secMode());
+  int ntiles = tiles.size();
 
   // main loop
 
@@ -494,40 +527,16 @@ void FrameBase::saveFitsResampleFits(OutFitsStream& str)
   for (int jj=height-1; jj>=0; jj--) {
     for (int ii=0; ii<width; ii++) {
 
-      if (mosaic) {
-	sptr = currentContext->fits;
-
-	mm = sptr->matrixToData(Coord::WIDGET).mm();
-	params = sptr->getDataParams(currentContext->secMode());
-	srcw = sptr->width();
-      }
-
       float v = NAN;
 
-      do {
-	double xx = ii*mm[0] + jj*mm[3] + mm[6];
-	double yy = ii*mm[1] + jj*mm[4] + mm[7];
-
-	if (xx>=params->xmin && xx<params->xmax && 
-	    yy>=params->ymin && yy<params->ymax) {
-
-	  v = sptr->getValueFloat(long(yy)*srcw + long(xx));
-
+      for (int kk=0; kk<ntiles; kk++) {
+	const TileLocator& tt = tiles[kk];
+	double xx, yy;
+	if (tt.locate(ii, jj, &xx, &yy)) {
+	  v = tt.ptr->getValueFloat(long(yy)*tt.srcw + long(xx));
 	  break;
 	}
-	else {
-	  if (mosaic) {
-	    sptr = sptr->nextMosaic();
-
-	    if (sptr) {
-	      mm = sptr->matrixToData(Coord::WIDGET).mm();
-	      params = sptr->getDataParams(currentContext->secMode());
-	      srcw = sptr->width();
-	    }
-	  }
-	}
       }
-      while (mosaic && sptr);
 
       if (lsb())
 	str.writeSwap((char*)(&v), 4, -32);

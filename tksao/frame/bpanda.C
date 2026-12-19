@@ -554,9 +554,9 @@ void Bpanda::listA(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
   str << type_ << '(';
   ptr->listFromRef(str,center,sys,sky,format);
   str << ',';
-  parent->listAngleFromRef(str,angles_[0],sys,sky);
+  parent->listAngleFromRef(str,angles_[0],sys,sky,ptr);
   str << ',';
-  parent->listAngleFromRef(str,angles_[numAngles_-1],angles_[0],sys,sky);
+  parent->listAngleFromRef(str,angles_[numAngles_-1],angles_[0],sys,sky,ptr);
   str << ',';
   str << numAngles_-1;
   str << ',';
@@ -570,7 +570,7 @@ void Bpanda::listA(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
   str << ',';
   str << numAnnuli_-1;
   str << ',';
-  parent->listAngleFromRef(str,angle,sys,sky);
+  parent->listAngleFromRef(str,angle,sys,sky,ptr);
   str  << ')';
 
   listPost(str, conj, strip);
@@ -590,9 +590,9 @@ void Bpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
       str << type_ << '(';
       ptr->listFromRef(str,center,sys,sky,format);
       str << ',';
-      parent->listAngleFromRef(str,a1,sys,sky);
+      parent->listAngleFromRef(str,a1,sys,sky,ptr);
       str << ',';
-      parent->listAngleFromRef(str,a2,a1,sys,sky);
+      parent->listAngleFromRef(str,a2,a1,sys,sky,ptr);
       str << ",1,";
       if (ptr->hasWCSCel(sys))
 	str << setunit('"');
@@ -602,7 +602,7 @@ void Bpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
 	str << setunit('"');
       ptr->listLenFromRef(str,annuli_[ii],sys,Coord::ARCSEC);
       str << ",1,";
-      parent->listAngleFromRef(str,angle,sys,sky);
+      parent->listAngleFromRef(str,angle,sys,sky,ptr);
       str << ')';
 
       if (!strip) {
@@ -613,7 +613,7 @@ void Bpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
 	if (ii==1 && jj==1 && !strip) {
 	  str << '(';
 	  for (int kk=0; kk<numAngles_; kk++) {
-	    parent->listAngleFromRef(str,angles_[kk],sys,sky);
+	    parent->listAngleFromRef(str,angles_[kk],sys,sky,ptr);
 	    str << ((kk<numAngles_-1) ? ' ' : ')');
 	  }
 	  str << '(';
@@ -626,7 +626,7 @@ void Bpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
 	  }	      
 	  str << setseparator(',');
 	  str << '(';
-	  parent->listAngleFromRef(str,angle,sys,sky);
+	  parent->listAngleFromRef(str,angle,sys,sky,ptr);
 	  str << ')';
 
 	  listProps(str);

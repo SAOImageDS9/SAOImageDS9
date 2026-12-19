@@ -421,15 +421,17 @@ conjunction : /* empty */ {cStatus = 0;}
 	}
 	;
 
-optangle: /* empty */ {$$ = fr->mapAngleToRef(0,localSystem,localSky);}
+optangle: /* empty */ {$$ = fr->mapAngleToRef(0,localSystem,localSky,FITSPTR);}
 	| angle {$$ = $1;}
 	;
 
 angle	: numeric
-        {$$ = fr->mapAngleToRef(zeroTWOPI(degToRad($1)),localSystem,localSky);}
+        {$$ = fr->mapAngleToRef(zeroTWOPI(degToRad($1)),localSystem,localSky,
+				FITSPTR);}
         | ANGDEGREE
-	{$$ = fr->mapAngleToRef(zeroTWOPI(degToRad($1)),localSystem,localSky);}
-	| ANGRADIAN {$$ = fr->mapAngleToRef($1,localSystem,localSky);}
+	{$$ = fr->mapAngleToRef(zeroTWOPI(degToRad($1)),localSystem,localSky,
+				FITSPTR);}
+	| ANGRADIAN {$$ = fr->mapAngleToRef($1,localSystem,localSky,FITSPTR);}
 	;
 
 value	: numeric {$$ = FITSPTR->mapLenToRef($1, localSystem, Coord::DEGREE);}

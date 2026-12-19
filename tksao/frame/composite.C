@@ -475,7 +475,7 @@ void Composite::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
     str << type_ << '(';
     ptr->listFromRef(str,center,sys,sky,format);
     str << ',';
-    parent->listAngleFromRef(str,angle,sys,sky);
+    parent->listAngleFromRef(str,angle,sys,sky,ptr);
     str << ')';
       
     str << ' ' << listConjunction(memberConjunction);

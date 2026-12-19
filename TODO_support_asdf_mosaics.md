@@ -614,10 +614,12 @@ degree; the defaults of 8 and 7 hide sub-pixel differences).
   - Each mask load over XPA (`fits mask`, `mosaic mask wcs`) adds two mask
     layers, one of them empty; release 8.9.0 does the same. Not this
     branch's.
-  - `xpa.html`/`command.html` give `mosaic wcs mask foo.fits`, but the
-    grammar (`mosaicwcsparser.tac`: `opts sys STRING_`) takes `mosaic mask
-    wcs foo.fits`; the documented order is a parse error. Predates the
-    branch.
+  - `xpa.html`/`samp.html` gave `mosaic wcs mask foo.fits` (and `wcs new`,
+    and the same for `mosaicimage`), but the grammar
+    (`mosaicwcsparser.tac`: `opts sys STRING_`) takes `mosaic mask wcs
+    foo.fits`; the documented order was a parse error. For `iraf`/`wfpc2`
+    the keyword comes first (`mosaic iraf mask foo.fits`). Predated the
+    branch; docs fixed 2026-12-19 after trying every order over XPA.
 - **RGB channels.** `FrameA::updateAlignmentMatrices` had the same
   permanent downgrade to IMAGE, so an ASDF RGB frame was never WCS aligned
   (mosaic or not). Fixed the same way. Channel alignment now uses

@@ -50,7 +50,7 @@ class TileLocator {
     if (warp) {
       Matrix toWarp = pp->matrixToData(sys) * pp->dataToRef * pp->refToWarp();
       memcpy(wm, toWarp.mm(), sizeof(wm));
-      slack = warp->margin()*sqrt(fabs(pp->refToData.det()))*1.5 + 2;
+      slack = warp->margin()*matrixMaxScale(pp->refToData)*1.5 + 2;
     }
     else
       memset(wm, 0, sizeof(wm));

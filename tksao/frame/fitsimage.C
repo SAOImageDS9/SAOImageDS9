@@ -123,6 +123,8 @@ FitsImage::FitsImage(Context* cx, Tcl_Interp* pp)
   wcs0Header_ =NULL;
 
   warp_ =NULL;
+  placement_ =0;
+  placementErr_ =0;
 
   iisMode_ =0;
   iiszt_ =0;
@@ -4198,12 +4200,22 @@ void FitsImage::ast2Fits()
 
 BBox FitsImage::refBoxToData(const BBox& bb)
 {
-  if (!warp_)
-    return BBox((bb.ll*refToData).floor(), (bb.ur*refToData).ceil());
-
+  // all four corners: a rotated or flipped affine moves the box's extent
+  // to the other diagonal
   BBox in = bb;
-  Vector cc[4] = {refToDataV(in.ll), refToDataV(in.ur),
-		  refToDataV(in.lr()), refToDataV(in.ul())};
+  Vector cc[4];
+  if (!warp_) {
+    cc[0] = in.ll*refToData;
+    cc[1] = in.ur*refToData;
+    cc[2] = in.lr()*refToData;
+    cc[3] = in.ul()*refToData;
+  }
+  else {
+    cc[0] = refToDataV(in.ll);
+    cc[1] = refToDataV(in.ur);
+    cc[2] = refToDataV(in.lr());
+    cc[3] = refToDataV(in.ul());
+  }
   Vector ll = cc[0];
   Vector ur = cc[0];
   for (int ii=1; ii<4; ii++) {
@@ -4212,9 +4224,13 @@ BBox FitsImage::refBoxToData(const BBox& bb)
     if (cc[ii][0] > ur[0]) ur[0] = cc[ii][0];
     if (cc[ii][1] > ur[1]) ur[1] = cc[ii][1];
   }
+  if (!warp_)
+    return BBox(ll.floor(), ur.ceil());
+
   // the mesh is exact to well under a pixel; the bow of an edge between
-  // two corners is bounded by the affine's worst error
-  double pad = warp_->margin()*sqrt(fabs(refToData.det())) + 1;
+  // two corners is bounded by the affine's worst error, scaled along the
+  // affine's longest axis
+  double pad = warp_->margin()*matrixMaxScale(refToData) + 1;
   ll -= Vector(pad,pad);
   ur += Vector(pad,pad);
   return BBox(ll.floor(), ur.ceil());

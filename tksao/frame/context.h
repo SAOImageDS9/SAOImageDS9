@@ -30,6 +30,8 @@ class FitsZBound {
 };
 ostream& operator<<(ostream&, const FitsZBound&);
 
+class TileWarp;
+
 class Context {
   friend class FitsImage;
   
@@ -104,6 +106,7 @@ class Context {
   int processMosaicKeywords(FitsImage*);
   int processMosaicKeywordsWalk(FitsImage*, void**);
   int mosaicUseTan(double tol, void** tan);
+  void setPlacement(FitsImage*, TileWarp*, int st);
  public:
   static double mosaicWarpTol();
  protected:

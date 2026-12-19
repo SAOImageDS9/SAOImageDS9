@@ -1535,6 +1535,27 @@ int Context::loadMosaic(Base::MemType which, const char* fn,
   // finish up
   img->close();
 
+  // every tile must have as many slices as the first: the slice chains are
+  // linked tile to tile below, and the frame's depth is the first tile's.
+  // A tile with a different depth is refused; the tiles already loaded stay.
+  if (img != bfits_) {
+    int n0=0, n1=0;
+    for (FitsImage* ss=bfits_; ss; ss=ss->nextSlice())
+      n0++;
+    for (FitsImage* ss=img; ss; ss=ss->nextSlice())
+      n1++;
+    if (n0 != n1) {
+      FitsImage* ptr = bfits_;
+      while (ptr->nextMosaic() && ptr->nextMosaic() != img)
+	ptr = ptr->nextMosaic();
+      ptr->setNextMosaic(NULL);
+      mosaicCount_--;
+      deleteFits(img);
+      internalError("Mosaic tile has a different number of slices than the first tile");
+      return 0;
+    }
+  }
+
   loadFinishMosaic(fits);
   if (!loadFinish()) {
     unload();
@@ -2028,7 +2049,7 @@ void Context::loadFinishMosaic(FitsImage* ptr)
       if (sptr->nextMosaic() == NULL) {
 	// ok, let's figure out next inline
 	FitsImage* mptr = ptr->nextMosaic();
-	for (int nn=0; nn<jj; nn++)
+	for (int nn=0; nn<jj && mptr; nn++)
 	  mptr = mptr->nextSlice();
 	sptr->setNextMosaic(mptr);
       }
@@ -2101,6 +2122,18 @@ double Context::mosaicWarpTol()
 }
 #define MOSAIC_WARP_TOL mosaicWarpTol()
 
+// Records how sptr was placed, from TileWarp::build's status.
+void Context::setPlacement(FitsImage* sptr, TileWarp* ww, int st)
+{
+  if (ww)
+    sptr->setPlacement(ww->approximate() ? FitsImage::APPROX :
+		       FitsImage::WARPED, ww->error());
+  else if (st == TileWarp::WARP_NONE)
+    sptr->setPlacement(FitsImage::AFFINE);
+  else
+    sptr->setPlacement(FitsImage::FALLBACK);
+}
+
 // D-2a: which reference a WCS mosaic is placed on. If the reference tile
 // (fits) is itself distorted beyond tol against an undistorted TAN grid
 // tangent at its centre, every tile, fits included, is placed on that TAN
@@ -2126,12 +2159,15 @@ int Context::mosaicUseTan(double tol, void** tan)
     fits->setwcsToRef(aff);
     fits->setWarp(ww);
     fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+    fits->setPlacement(ww->approximate() ? FitsImage::APPROX :
+		       FitsImage::WARPED, ww->error());
     return 1;
   }
 
   fits->setwcsToRef(Matrix());
   fits->setWarp(NULL);
   fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+  fits->setPlacement(FitsImage::REFERENCE);
   return 0;
 }
 
@@ -2168,6 +2204,7 @@ int Context::processMosaicKeywordsWalk(FitsImage* ptr, void** tan)
 	    sptr->setwcsToRef(Matrix());
 	    sptr->setWarp(NULL);
 	    sptr->clearWarpCached();
+	    sptr->setPlacement(FitsImage::PENDING);
 	    break;
 	  }
 
@@ -2187,11 +2224,13 @@ int Context::processMosaicKeywordsWalk(FitsImage* ptr, void** tan)
 						 Coord::ICRS);
 	    Matrix aff;
 	    TileWarp* ww = NULL;
+	    int st;
 	    if (parent_->calcAlignWarpTan(*tan, sptr, mosaicSystem,
-					  Coord::ICRS, tol, &aff, &ww)) {
+					  Coord::ICRS, tol, &aff, &ww, &st)) {
 	      sptr->setwcsToRef(aff);
 	      sptr->setWarp(ww);
 	      sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	      setPlacement(sptr, ww, st);
 	      break;
 	    }
 
@@ -2202,25 +2241,45 @@ int Context::processMosaicKeywordsWalk(FitsImage* ptr, void** tan)
 	    sptr->setwcsToRef(mm * fits->wcsToRef());
 	    sptr->setWarp(NULL);
 	    sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	    sptr->setPlacement(FitsImage::FALLBACK);
+	    break;
+	  }
+
+	  if (sptr == fits) {
+	    // fits's own pixels are the reference
+	    sptr->setwcsToRef(Matrix());
+	    sptr->setWarp(NULL);
+	    sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	    sptr->setPlacement(FitsImage::REFERENCE);
 	    break;
 	  }
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);
 
-	  // A tile with real distortion gets an exact mesh as well, and
-	  // its affine becomes the mesh's footprint fit (D-2).
-	  TileWarp* ww = tol > 0 ?
-	    parent_->calcAlignWarp(fits, sptr, mosaicSystem, mosaicSystem,
-				   Coord::ICRS, tol) : NULL;
-	  if (ww) {
-	    double a, b, c, d, e, f;
-	    ww->affine(&a, &b, &c, &d, &e, &f);
-	    mm = Matrix(a, b, c, d, e, f);
+	  // A tile with real distortion gets an exact mesh as well (D-2).
+	  // Either way, when the map could be sampled, the affine is the
+	  // footprint fit that was measured against tol - not calcAlignWCS's
+	  // centre-based one, which nothing checked.
+	  int st = TileWarp::WARP_FAILED;
+	  Matrix aff;
+	  aff.identity();
+	  int haveAff = 0;
+	  TileWarp* ww = NULL;
+	  if (tol > 0) {
+	    Matrix fa;
+	    fa.identity();
+	    ww = parent_->calcAlignWarp(fits, sptr, mosaicSystem, mosaicSystem,
+					Coord::ICRS, tol, &st, &fa);
+	    if (ww || st == TileWarp::WARP_NONE) {
+	      aff = fa;
+	      haveAff = 1;
+	    }
 	  }
-	  sptr->setwcsToRef(mm);
+	  sptr->setwcsToRef(haveAff ? aff : mm);
 	  sptr->setWarp(ww);
 	  sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	  setPlacement(sptr, ww, tol > 0 ? st : TileWarp::WARP_FAILED);
 	}
 	break;
       default:

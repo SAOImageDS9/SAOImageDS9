@@ -58,6 +58,9 @@ and fixtures, §4.2, §2.10; 32 checks). Still uncommitted there, mixed with the
   celestial WCS, still use the old `refToImage` path (§2.10).
 - `xpaset ds9 catalog symbol units arcsec` fails to parse; not investigated
   (§2.10).
+- Code review (§2.11): cube warps built at slice 1 only (coupled WCS not
+  handled); no `Context`-owned reference projection; gap sky extrapolated
+  from the nearest tile; AST identity-MatrixMap bug not reported upstream.
 - Paths from this machine in this file and `utils/mosaic_align_probe/`
   (`/Users/...`, the scratchpad) — tidy before merging.
 
@@ -787,6 +790,61 @@ each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
 - Side note: `xpaset ds9 catalog symbol units arcsec` failed to parse
   ("expecting ... CIRCLE ..., found arcsec"); set via
   `CatalogCmdSymbol units arcsec` instead. Not investigated.
+
+### 2.11 Code review fixes (2026-12-19, `MOSAIC_CODE_REVIEW.md`)
+
+Another agent reviewed the branch; its numbered findings were each checked
+against the code before changing anything. All twelve held up.
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | a failed inverse mesh could reach the renderer half-built | `TileWarp::build()` returns NULL if the inverse cannot be built, and reports a status (`WARP_NONE/OK/APPROX/FAILED`) and the measured error; `invertPoint` rejects non-finite steps and unconverged points |
+| 2 | resampled FITS save wrote tile 1's distorted WCS through its affine | on a TAN mosaic the header is the TAN grid (`mosaicTanRef`) through `rgbToRef`; see the AST bug below |
+| 3 | an AVM-tagged TIFF mask replaced the science tile's WCS and tags | `TIFFLoadNative` skips `AVMLoadPhoto` for a mask layer |
+| 4 | a tile with a different number of slices dereferenced NULL | `Context::loadMosaic` refuses it ("Mosaic tile has a different number of slices than the first tile"), the tiles already loaded stay; `loadFinishMosaic` NULL-guarded |
+| 5 | AVM scaled later tiles' WCS by tile 1's size | `AVMTileSize` reads NAXIS1/2 of the tile just loaded |
+| 6 | `refBoxToData`'s affine path bounded only two corners | all four, both paths |
+| 7 | margins used `sqrt(det)`, short on anisotropic maps | `matrixMaxScale()` (largest singular value) in `refBoxToData` and `tilelocate.h` |
+| 8 | `imageBBox` (zoom to fit, bounds) was affine-only | `FitsImage::boundFootprint()` samples a warped tile's edges (16 per edge) through the warp; `Base` and `FrameA` use it |
+| 9 | backup matched only the literal `{mosaic wcs}` and numbered by `get fits count` | any `mosaic` mode but `mosaic image`, and `slice`, appends as the next free `$varname.N`; a fresh load clears stale tile records; restore walks `.2, .3, ...` until one is missing |
+| 10 | photo/TIFF restore dropped `slice` | `BackupPhotoMode` keeps it for those two importers |
+| 11 | cube warps ignore slice-dependent spatial WCS | **not fixed, documented**: each tile's warp is built at slice 1 and kept for every slice. Fine for every cube seen so far (spatial WCS independent of the higher axes); a coupled WCS would be placed as slice 1 throughout |
+| 12 | `mosaicOnTan()` needed a second tile | now `tile 1 has a warp && WCS mosaic` |
+
+From the design notes:
+- **Placement quality is recorded per tile** (`FitsImage::placement()`:
+  pending, reference, affine, warped, approx, fallback, plus the error in ref
+  pixels). New `get wcs mosaic` (frame command; one `{kind error}` per tile,
+  empty unless a WCS mosaic) — `parser.Y` rule only, `parser.C` regenerated
+  with bison 2.3 after a byte-identical no-op regen. `MosaicWCSCheckPending`
+  now also warns when a tile is `approx` or `fallback`.
+- **Non-TAN path installs what was validated**: `calcAlignWarp` returns the
+  footprint affine it measured, and that (not the centre-based
+  `calcAlignWCS` result) is used when no mesh is needed. Expect existing FITS
+  mosaics to move by < 0.1 px.
+- **`wcsTileToImage` uses the mosaic's system** (`mosaic wcsa` etc.), not
+  `Coord::WCS`.
+- Not done: a `Context`-owned reference-projection object; sky in detector
+  gaps still extrapolates the nearest tile (`mosaicWcsToRef`); region
+  lengths/angles still use one scale and rotation per tile.
+
+**AST bug found on the way (pre-existing, affects plain images too).** A TAN
+WCS with a diagonal CD (no rotation), remapped by an *identity*
+`MatrixMap` + `ShiftMap`, simplifies wrongly: the FITS-WCS header written
+from it has `CDELT ~1e8` and `CRPIX` at the shift. Any north-up image saved
+at zoom 1 (`saveimage fits`, i.e. `save fits resample`) got that header.
+Reproduced standalone against `lib/libast.a`; a `UnitMap` or `WinMap` in
+place of the identity `MatrixMap` is fine, as is any zoom other than 1.
+Worked around in `wcsMatrixMap()` (`tksao/frame/wcsast.C`): an identity
+linear part goes in as a `UnitMap`. Not reported upstream yet.
+
+Checked: `mosaicwcs.sh` 32/0; synthetic mosaic `get wcs mosaic` →
+`{warped 0.044} {warped 0.062} {warped 0.064}`, ch4+mips24 →
+`{reference 0} {warped 0.014}`; a 3-plane FITS tile after a 2-D one is
+refused and the first tile kept; the TAN resampled save at zoom 1 puts all
+59 on-image expected points on their pixel or its neighbour (max 0.71 px,
+half-pixel rounding), 15/15 exact at zoom 2; a plain north-up save at zoom 1
+correct again.
 
 ### 2.4 Side bug found while reading
 

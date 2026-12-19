@@ -41,6 +41,31 @@ proc MosaicWCSCheckPending {frame mode} {
     }
     if {![$frame has wcs mosaic]} {
 	Warning "[msgcat::mc {Mosaic: a tile has no WCS in}] $sys [msgcat::mc {and is shown unaligned}]"
+	return
+    }
+
+    # A tile placed only approximately: its distortion mesh hit the size
+    # cap above tolerance (approx, error in pixels), or no mesh could be
+    # built and its single best affine is used (fallback).
+    if {[catch {$frame get wcs mosaic} places]} {
+	return
+    }
+    set msg {}
+    set ii 0
+    foreach pp $places {
+	incr ii
+	lassign $pp kind err
+	switch $kind {
+	    approx {
+		lappend msg "[msgcat::mc {tile}] $ii: [msgcat::mc {placed to within}] [format %.2g $err] [msgcat::mc {pixels}]"
+	    }
+	    fallback {
+		lappend msg "[msgcat::mc {tile}] $ii: [msgcat::mc {distortion not modeled, placed by a single affine}]"
+	    }
+	}
+    }
+    if {$msg != {}} {
+	Warning "[msgcat::mc {Mosaic: a tile is placed only approximately}]\n[join $msg \n]"
     }
 }
 

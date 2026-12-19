@@ -449,14 +449,49 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
   astSet (chan, "Card=1, Encoding=%s", encode);
 
   // ast
-  AstFrameSet* ast = (AstFrameSet*)astCopy(currentContext->fits->ast_);
-  Matrix mx = currentContext->fits->imageToRef * refToWidget * cc;
+  // D-2a: on a TAN-reference mosaic the output pixels follow the TAN grid
+  // (every tile, the first included, is placed on it through its warp),
+  // so the header describes that grid: TAN FITS pixels -> ref -> output.
+  // Tile 1's own, distorted, WCS through its footprint affine would put
+  // the saved pixels at the wrong sky positions. Same FrameSet the
+  // coordinate grid is drawn through (grid2d.C).
+  FitsImage* ff = currentContext->fits;
+  AstFrameSet* ast = NULL;
+  Matrix mx;
+  int ontan = 0;
+  if (currentContext->isWCSMosaic() && ff->mosaicOnTan()) {
+    AstFrameSet* ref = (AstFrameSet*)mosaicTanRef(ff,
+				currentContext->getMosaicSystem(), Coord::ICRS);
+    if (ref) {
+      // ref is inverted (base = sky); the FITS writer wants a plain
+      // FrameSet, so build one: TAN pixels -> sky
+      AstFrame* pix = (AstFrame*)astGetFrame(ref, AST__CURRENT);
+      AstFrame* sky = (AstFrame*)astGetFrame(ref, AST__BASE);
+      AstMapping* map = (AstMapping*)astGetMapping(ref, AST__CURRENT,
+						   AST__BASE);
+      ast = astFrameSet(pix, "");
+      astAddFrame(ast, AST__BASE, astSimplify(map), sky);
+      mosaicTanFree(ref);
+      if (astOK) {
+	mx = Translate(-.5,-.5) * ff->warpToRef() * refToWidget * cc;
+	ontan = 1;
+      }
+      else {
+	astClearStatus;
+	ast = NULL;
+      }
+    }
+  }
+  if (!ontan) {
+    ast = (AstFrameSet*)astCopy(ff->ast_);
+    mx = ff->imageToRef * refToWidget * cc;
+  }
   AstCmpMap* cmp = wcsMatrixMap(ast, mx);
   if (cmp)
     astRemapFrame(ast, AST__BASE, cmp);
-
   // order WCS first, (if WCSP is present)
-  wcsSystem(ast,Coord::WCS);
+  if (!ontan)
+    wcsSystem(ast,Coord::WCS);
 
   // write to channel
   if (!astWrite(chan, ast)) {

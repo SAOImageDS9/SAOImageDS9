@@ -144,19 +144,8 @@ BBox FrameA::imageBBox(FrScale::SecMode mode)
       FitsImage* ptr = context[ii].fits;
       while (ptr) {
 	FitsBound* params = ptr->getDataParams(mode);
-	Matrix mm = ptr->wcsToRef() * alignmentMatrix[ii] * Translate(.5, .5);
-
-	Vector aa = Vector(params->xmin,params->ymin) * mm;
-	if (first) {
-	  rr = BBox(aa,aa);
-	  first = 0;
-	}
-	else
-	  rr.bound(aa);
-
-	rr.bound(Vector(params->xmax,params->ymin) * mm);
-	rr.bound(Vector(params->xmax,params->ymax) * mm);
-	rr.bound(Vector(params->xmin,params->ymax) * mm);
+	ptr->boundFootprint(rr, first, params,
+			    alignmentMatrix[ii] * Translate(.5, .5));
 
 	ptr = ptr->nextMosaic();
       }

@@ -87,6 +87,7 @@ TileWarp::TileWarp()
 {
   width_ = height_ = 0;
   err_ = 0;
+  approx_ = 0;
   margin_ = 0;
   for (int ii=0; ii<6; ii++)
     affine_[ii] = 0;
@@ -221,24 +222,37 @@ int TileWarp::invertPoint(double rx, double ry, double* ox, double* oy) const
   double x = ( d*tx - b*ty)/det;
   double y = (-c*tx + a*ty)/det;
 
+  int done = 0;
   for (int it=0; it<30; it++) {
     double fx, fy;
     fwd_.eval(x, y, &fx, &fy);
     fx -= rx;
     fy -= ry;
-    if (fabs(fx) < 1e-9 && fabs(fy) < 1e-9)
+    if (fabs(fx) < 1e-9 && fabs(fy) < 1e-9) {
+      done = 1;
       break;
+    }
     double jj[4];
     fwd_.jacobian(x, y, jj);
     double dj = jj[0]*jj[3] - jj[1]*jj[2];
-    if (dj == 0)
+    if (dj == 0 || !isfinite(dj))
       return 0;
     x -= ( jj[3]*fx - jj[1]*fy)/dj;
     y -= (-jj[2]*fx + jj[0]*fy)/dj;
   }
+  if (!isfinite(x) || !isfinite(y))
+    return 0;
+  // 30 steps without meeting 1e-9: accept only a residual that is still
+  // far below any tolerance in use, never just the last iterate
+  if (!done) {
+    double fx, fy;
+    fwd_.eval(x, y, &fx, &fy);
+    if (hypot(fx-rx, fy-ry) > 1e-6)
+      return 0;
+  }
   *ox = x;
   *oy = y;
-  return isfinite(x) && isfinite(y);
+  return 1;
 }
 
 // A few Newton steps on the forward mesh from (*ox, *oy), which is already
@@ -292,7 +306,7 @@ int TileWarp::buildInverse(int nn, double tol, ExactMap map, void* cd)
     for (int ii=0; ii<nn; ii++) {
       int kk = jj*nn+ii;
       if (!invertPoint(inv_.x0+ii*sx, inv_.y0+jj*sy, inv_.px+kk, inv_.py+kk))
-	return 0;
+	return -1;
     }
 
   // check: inverse mesh at the half-steps, mapped back by the exact map
@@ -315,10 +329,10 @@ int TileWarp::buildInverse(int nn, double tol, ExactMap map, void* cd)
     }
   int nc = rx.size();
   if (!nc)
-    return 0;
+    return -1;
   vector<double> ex(nc), ey(nc);
   if (!map(cd, nc, &dx[0], &dy[0], &ex[0], &ey[0]))
-    return 0;
+    return -1;
   for (int ii=0; ii<nc; ii++) {
     if (!isfinite(ex[ii]) || !isfinite(ey[ii]))
       continue;
@@ -326,14 +340,16 @@ int TileWarp::buildInverse(int nn, double tol, ExactMap map, void* cd)
     if (ee > err_)
       err_ = ee;
   }
-  return err_ <= tol;
+  return err_ <= tol ? 1 : 0;
 }
 
 TileWarp* TileWarp::build(ExactMap map, void* cd, double ww, double hh,
-			  double tol, double* aff, int maxn)
+			  double tol, double* aff, int maxn, WarpStatus* status)
 {
   if (aff)
     aff[6] = 0;
+  if (status)
+    *status = WARP_FAILED;
   if (ww < 2 || hh < 2 || tol <= 0)
     return NULL;
 
@@ -352,6 +368,7 @@ TileWarp* TileWarp::build(ExactMap map, void* cd, double ww, double hh,
       break;
     nn = 2*nn-1;
   }
+  double ferr = rr->err_;
 
   // no warp needed: the footprint affine is already good enough
   rr->fitAffine();
@@ -361,20 +378,33 @@ TileWarp* TileWarp::build(ExactMap map, void* cd, double ww, double hh,
   }
   if (rr->margin_ <= tol) {
     delete rr;
+    if (status)
+      *status = WARP_NONE;
     return NULL;
   }
 
   // inverse: start a little denser than the forward grid, since its cells
-  // also cover the bounding box's corners off the tile
+  // also cover the bounding box's corners off the tile. A grid that could
+  // not be completed (a node Newton could not invert) is never kept: its
+  // remaining nodes would be uninitialised. Then there is no warp, and
+  // the caller places the tile by the footprint affine alone.
   int ni = nn+2;
+  int ok;
   for (;;) {
-    double fe = rr->err_;
-    if (rr->buildInverse(ni, tol, map, cd) || 2*ni-3 > maxn+2)
+    rr->err_ = ferr;
+    ok = rr->buildInverse(ni, tol, map, cd);
+    if (ok < 0) {
+      delete rr;
+      return NULL;
+    }
+    if (ok || 2*ni-3 > maxn+2)
       break;
-    rr->err_ = fe;
     ni = 2*ni-3;
   }
 
+  rr->approx_ = rr->err_ > tol;
+  if (status)
+    *status = rr->approx_ ? WARP_APPROX : WARP_OK;
   return rr;
 }
 

@@ -1516,6 +1516,7 @@ getThreedView : {fr->get3dViewCmd();}
 
 getWCS	: /* empty */ {fr->getWCSCmd();}
 	| ALIGN_ getWCSAlign
+	| MOSAIC_ {fr->getWCSMosaicCmd();}
 	| NAME_ wcsSystem {fr->getWCSNameCmd((Coord::CoordSystem)$2);}
 	;
 

@@ -597,12 +597,15 @@ public:
   void calcAlignWCS(FitsImage*, Coord::CoordSystem, Coord::SkyFrame,
 		    Coord::Orientation*, Matrix*, double*);
   Matrix calcAlignWCS(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
-  TileWarp* calcAlignWarp(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame, double tol);
+  // *st, if given, gets TileWarp::build's status; *aff, if given and the
+  // map could be sampled, the footprint affine (DATA -> fits1 DATA) that
+  // the returned mesh refines, or that was found within tol on its own
+  TileWarp* calcAlignWarp(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame, double tol, int* st =NULL, Matrix* aff =NULL);
   // D-2a: undistorted TAN mosaic reference (opaque AstFrameSet)
   void* mosaicTanRef(FitsImage*, Coord::CoordSystem, Coord::SkyFrame);
   void mosaicTanFree(void*);
   Matrix calcAlignRef(FitsImage*, FitsImage*, Coord::CoordSystem, Coord::CoordSystem, Coord::SkyFrame);
-  int calcAlignWarpTan(void*, FitsImage*, Coord::CoordSystem, Coord::SkyFrame, double tol, Matrix*, TileWarp**);
+  int calcAlignWarpTan(void*, FitsImage*, Coord::CoordSystem, Coord::SkyFrame, double tol, Matrix*, TileWarp**, int* st =NULL);
   Vector centroid(const Vector&);
 
   FitsImage* findFits();
@@ -813,6 +816,7 @@ public:
   void hasImageCmd();
   void hasWCSAltCmd();
   void hasWCSMosaicCmd();
+  void getWCSMosaicCmd();
   void hasWCSCmd(Coord::CoordSystem);
   void hasWCSCelCmd(Coord::CoordSystem);
   void hasWCSEquCmd(Coord::CoordSystem);

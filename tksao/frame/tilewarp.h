@@ -5,7 +5,23 @@
 #ifndef __tilewarp_h__
 #define __tilewarp_h__
 
+#include <math.h>
 #include "vector.h"
+
+// Largest factor by which the 2x2 linear part of mm stretches a length
+// (its largest singular value). sqrt(|det|) is the mean scale and
+// undercounts along the long axis of an anisotropic or sheared map.
+inline double matrixMaxScale(Matrix mm)
+{
+  double a = mm.matrix(0,0), b = mm.matrix(0,1);
+  double c = mm.matrix(1,0), d = mm.matrix(1,1);
+  double ss = a*a+b*b+c*c+d*d;
+  double dd = a*d-b*c;
+  double qq = ss*ss-4*dd*dd;
+  if (qq<0)
+    qq = 0;
+  return sqrt((ss+sqrt(qq))/2);
+}
 
 // A WCS mosaic tile's exact placement in the mosaic's reference frame,
 // for when one affine matrix (FitsImage::wcsToRef_) is not good enough -
@@ -54,11 +70,14 @@ class TileWarp {
   Grid inv_;
   double width_, height_;   // tile DATA size
   double err_;              // max |mesh - exact| found while checking, ref px
+  int approx_;              // 1 if err_ is above tol: the size cap was hit
   double margin_;           // max |exact - affine| over the tile, ref px
   double affine_[6];        // footprint least-squares fit, DATA -> ref:
                             // rx = a0 + a1 x + a2 y; ry = a3 + a4 x + a5 y
 
   int buildForward(ExactMap, void*, int nn, double tol);
+  // 1 within tol, 0 complete but above tol, -1 not built (a node could
+  // not be inverted, or nothing to check): the grid must not be used
   int buildInverse(int nn, double tol, ExactMap, void*);
   int invertPoint(double rx, double ry, double* dx, double* dy) const;
   void refine(double rx, double ry, double* dx, double* dy) const;
@@ -73,8 +92,15 @@ class TileWarp {
   // nodes per side. If aff is given, it gets the footprint affine in
   // affine()'s order (a..f) whenever the map could be sampled, warp or
   // not, and aff[6] is set to 1 (0 if it could not).
+  //
+  // *status, if given, says how it went: WARP_NONE no warp needed, WARP_OK a warp
+  // within tol, WARP_APPROX a warp kept although the size cap was reached above
+  // tol (error() says by how much), WARP_FAILED the map could be sampled but no
+  // usable warp built - the caller falls back to the footprint affine.
+  enum WarpStatus {WARP_NONE, WARP_OK, WARP_APPROX, WARP_FAILED};
   static TileWarp* build(ExactMap fwd, void* cd, double ww, double hh,
-			 double tol, double* aff =NULL, int maxn =65);
+			 double tol, double* aff =NULL, int maxn =65,
+			 WarpStatus* status =NULL);
 
   Vector toRef(const Vector& data) const {
     double x, y;
@@ -103,6 +129,7 @@ class TileWarp {
 	      double* e, double* f) const;
   double margin() const {return margin_;}
   double error() const {return err_;}
+  int approximate() const {return approx_;}
   int nodes() const {return fwd_.nx;}
 };
 

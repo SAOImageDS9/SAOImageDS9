@@ -423,8 +423,9 @@ proc BackupFrameLoad {ch which fdir rdir channel} {
     global $varname
     BackupFrameLoadParam $varname $ch $which $fdir $rdir $channel
 
-    set cnt [$which get fits count]
-    for {set ii 2} {$ii<=$cnt} {incr ii} {
+    # every slice/tile record, in load order (ProcessLoadSaveParams
+    # numbers them 2, 3, ... with no gaps)
+    for {set ii 2} {1} {incr ii} {
 	set varname "$base.$ii"
 	global $varname
 	if {[info exists $varname]} {
@@ -567,7 +568,7 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 		# theirs
 		if {$param(load,layer) == {} && [lsearch {base 3d} $type] >= 0} {
 		    puts $ch [list TIFFLoadNative $param(file,fn) \
-				  $param(file,name) [BackupMosaicMode param] {}]
+				  $param(file,name) [BackupPhotoMode param] {}]
 		    return
 		}
 	    }
@@ -585,7 +586,7 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 		# would lose theirs, and the header's AVM tags were lost for
 		# every tile. A WCS mosaic tile is restored as one.
 		puts $ch [list ImportPhotoAlloc $param(file,name) \
-			      $param(file,name) [BackupMosaicMode param]]
+			      $param(file,name) [BackupPhotoMode param]]
 		return
 	    } elseif {$ok} {
 		puts $ch "global bcktmp"
@@ -650,6 +651,21 @@ proc BackupMosaicMode {varname} {
 
     if {![info exists param(file,mode)]} {
 	return {}
+    }
+    return [LoadMosaicMode $param(file,mode)]
+}
+
+# The same for the photo and TIFF importers, which also take `slice':
+# a slice restored without it would replace the frame instead of adding
+# to it.
+proc BackupPhotoMode {varname} {
+    upvar $varname param
+
+    if {![info exists param(file,mode)]} {
+	return {}
+    }
+    if {$param(file,mode) == {slice}} {
+	return slice
     }
     return [LoadMosaicMode $param(file,mode)]
 }

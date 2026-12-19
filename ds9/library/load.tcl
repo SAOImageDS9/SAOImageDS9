@@ -423,14 +423,25 @@ proc ProcessLoadSaveParams {varname} {
 	    set varname "$varname.m[$current(frame) get mask count]"
 	}
     } else {
-	switch $loadParam(file,mode) {
-	    slice -
-	    {mosaic wcs} -
-	    {mosaic iraf} {
-		global $varname
-		if {[info exists $varname]} {
-		    set varname "$varname.[$current(frame) get fits count]"
-		}
+	# A load that adds to the frame - a slice, or a tile of any mosaic
+	# but `mosaic image' (which loads the whole file at once) - gets the
+	# next free record $varname.N, N>=2, after the ones before it. Any
+	# other load starts the frame over, so stale tile records go.
+	set mode $loadParam(file,mode)
+	set append [expr {$mode == {slice} || \
+			      ([lindex $mode 0] == {mosaic} && \
+				   [lindex $mode 1] != {image})}]
+	global $varname
+	if {$append && [info exists $varname]} {
+	    set nn 2
+	    while {[info exists ::$varname.$nn]} {
+		incr nn
+	    }
+	    set varname "$varname.$nn"
+	} else {
+	    foreach vv [info globals "$varname.\[0-9\]*"] {
+		global $vv
+		unset $vv
 	    }
 	}
     }

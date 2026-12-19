@@ -983,8 +983,11 @@ static int alignWarpMap(void* cd, int nn, const double* x, const double* y,
 // single affine to.
 TileWarp* Base::calcAlignWarp(FitsImage* fits1, FitsImage* fits2,
 			      Coord::CoordSystem sys1, Coord::CoordSystem sys2,
-			      Coord::SkyFrame sky, double tol)
+			      Coord::SkyFrame sky, double tol,
+			      int* st, Matrix* aff)
 {
+  if (st)
+    *st = TileWarp::WARP_FAILED;
   if ((!fits1 || !fits2) || (fits1 == fits2) ||
       !(fits1->hasWCS(sys1)) || !(fits2->hasWCS(sys2)) ||
       fits2->isHPX())
@@ -1015,9 +1018,17 @@ TileWarp* Base::calcAlignWarp(FitsImage* fits1, FitsImage* fits2,
     mm.nout = astGetI(astGetFrame(cvt,AST__CURRENT),"Naxes");
     mm.slice[0] = context->slice(2);
     mm.slice[1] = context->slice(3);
-    if (mm.nin >= 2 && mm.nin <= 4 && mm.nout >= 2)
+    if (mm.nin >= 2 && mm.nin <= 4 && mm.nout >= 2) {
+      double aa[7];
+      TileWarp::WarpStatus ss;
       rr = TileWarp::build(alignWarpMap, &mm,
-			   fits2->width(), fits2->height(), tol);
+			   fits2->width(), fits2->height(), tol, aa,
+			   65, &ss);
+      if (st)
+	*st = ss;
+      if (aff && aa[6])
+	*aff = Matrix(aa[0], aa[1], aa[2], aa[3], aa[4], aa[5]);
+    }
   }
   astClearStatus;
   astEnd; // now, clean up memory
@@ -1186,9 +1197,11 @@ void Base::mosaicTanFree(void* ref)
 // fits2 cannot be mapped onto the grid at all.
 int Base::calcAlignWarpTan(void* ref, FitsImage* fits2,
 			   Coord::CoordSystem sys2, Coord::SkyFrame sky,
-			   double tol, Matrix* aff, TileWarp** warp)
+			   double tol, Matrix* aff, TileWarp** warp, int* st)
 {
   *warp = NULL;
+  if (st)
+    *st = TileWarp::WARP_FAILED;
   if (!ref || !fits2 || !fits2->hasWCS(sys2) || fits2->isHPX() || tol <= 0)
     return 0;
 
@@ -1215,8 +1228,12 @@ int Base::calcAlignWarpTan(void* ref, FitsImage* fits2,
     mm.slice[1] = context->slice(3);
     if (mm.nin >= 2 && mm.nin <= 4 && mm.nout >= 2) {
       double aa[7];
+      TileWarp::WarpStatus ss;
       *warp = TileWarp::build(alignWarpMap, &mm,
-			      fits2->width(), fits2->height(), tol, aa);
+			      fits2->width(), fits2->height(), tol, aa,
+			      65, &ss);
+      if (st)
+	*st = ss;
       if (aa[6]) {
 	*aff = Matrix(aa[0], aa[1], aa[2], aa[3], aa[4], aa[5]);
 	ok = 1;
@@ -1610,19 +1627,7 @@ BBox Base::imageBBox(FrScale::SecMode mode)
   FitsImage* ptr = context->fits;
   while (ptr) {
     FitsBound* params = ptr->getDataParams(mode);
-    Matrix mm = ptr->wcsToRef() * Translate(.5, .5);
-
-    Vector aa =  Vector(params->xmin,params->ymin) * mm;
-    if (first) {
-      rr = BBox(aa,aa);
-      first = 0;
-    }
-    else
-      rr.bound(aa);
-
-    rr.bound(Vector(params->xmax,params->ymin) * mm);
-    rr.bound(Vector(params->xmax,params->ymax) * mm);
-    rr.bound(Vector(params->xmin,params->ymax) * mm);
+    ptr->boundFootprint(rr, first, params, Translate(.5, .5));
 
     ptr = ptr->nextMosaic();
   }

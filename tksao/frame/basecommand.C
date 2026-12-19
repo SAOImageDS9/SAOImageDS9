@@ -2929,6 +2929,26 @@ void Base::hasWCSMosaicCmd()
   Tcl_AppendResult(interp, (currentContext->isWCSMosaic() && currentContext->fits && !currentContext->mosaicPending() ? "1" : "0"), NULL);
 }
 
+// One element per tile of a WCS mosaic, in load order: {placement error},
+// placement being pending, reference, affine, warped, approx or fallback
+// (FitsImage::Placement), error the mesh's measured error in ref pixels
+// (0 without a mesh). Empty for any other frame.
+void Base::getWCSMosaicCmd()
+{
+  if (!currentContext->isWCSMosaic())
+    return;
+  static const char* names[] =
+    {"pending", "reference", "affine", "warped", "approx", "fallback"};
+  for (FitsImage* ptr = currentContext->fits; ptr; ptr = ptr->nextMosaic()) {
+    int pp = ptr->placement();
+    if (pp < 0 || pp > 5)
+      pp = 0;
+    ostringstream str;
+    str << names[pp] << ' ' << ptr->placementError() << ends;
+    Tcl_AppendElement(interp, str.str().c_str());
+  }
+}
+
 void Base::hasWCSCelCmd(Coord::CoordSystem sys)
 {
   Tcl_AppendResult(interp, (hasWCSCel(sys) ? "1" : "0"), NULL);

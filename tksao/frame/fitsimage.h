@@ -173,6 +173,10 @@ class FitsImage {
   // (distortion); NULL otherwise. wcsToRef_ is then its footprint affine.
   TileWarp* warp_;
   Matrix refToWarp_;         // ref -> the warp's ref (undoes rgbToRef)
+  // how this tile was placed (Placement), and the mesh's measured error
+  // in ref px (0 if no mesh): see Context::processMosaicKeywords
+  int placement_;
+  double placementErr_;
   Matrix warpToRef_;
 
   // A hash of what initWCS() built ast_ from (the GWCS YAML text, else
@@ -680,8 +684,25 @@ class FitsImage {
   const Matrix& wcsToRef() {return wcsToRef_;}
   void setwcsToRef(Matrix mm) {wcsToRef_ = mm;}
 
+  // How a WCS mosaic tile is placed. PENDING: no WCS yet, shown
+  // unaligned. REFERENCE: the reference tile, the mosaic's own pixels.
+  // AFFINE: one affine, measured within tolerance. WARPED: affine plus a
+  // mesh within tolerance. APPROX: a mesh kept above tolerance (size cap
+  // reached). FALLBACK: no mesh could be built, or the TAN grid could not
+  // be reached; placed by one affine whose error is not bounded.
+  enum Placement {PENDING, REFERENCE, AFFINE, WARPED, APPROX, FALLBACK};
+  int placement() {return placement_;}
+  double placementError() {return placementErr_;}
+  void setPlacement(int pp, double ee =0) {placement_ = pp; placementErr_ = ee;}
+  Matrix warpToRef() {return warpToRef_;}
+
   // WCS mosaic warp (TODO_support_asdf_mosaics.md D-2). Takes ownership.
   TileWarp* warp() {return warp_;}
+  // Bound the tile's DATA footprint (params, edge to edge) carried through
+  // wcsToRef() and then post. A warped tile's edges are not straight under
+  // its affine, so they are sampled along their length through the warp.
+  void boundFootprint(BBox& rr, int& first, FitsBound* params,
+		      const Matrix& post);
   void setWarp(TileWarp* ww) {if (warp_) delete warp_; warp_ = ww;}
 
   unsigned long wcsKey() {return wcsKey_;}

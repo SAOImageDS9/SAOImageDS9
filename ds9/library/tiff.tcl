@@ -93,10 +93,12 @@ proc TIFFLoadNative {path fn mode layer} {
     if {![ProcessLoad]} {
 	return 0
     }
-    # WCS from AVM/XMP tags, as for a photo load
-    AVMLoadPhoto [AVMReadFile $path]
+    # WCS from AVM/XMP tags, as for a photo load. Not for a mask layer:
+    # AVMLoadPhoto works on the frame's own image and would replace the
+    # science tile's WCS and tags with the mask's.
     global current
     if {$layer != {mask}} {
+	AVMLoadPhoto [AVMReadFile $path]
 	MosaicWCSCheckPending $current(frame) $mode
     }
     return 1

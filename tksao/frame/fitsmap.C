@@ -14,8 +14,10 @@
 
 int FitsImage::mosaicOnTan()
 {
+  // tile 1 carries a warp only when the mosaic is drawn on the TAN grid,
+  // and that holds from the first tile on, before a second one arrives
   FitsImage* ref = context_ ? context_->fits : NULL;
-  return ref && ref->warp_ && ref->nextMosaic_;
+  return ref && ref->warp_ && context_->isWCSMosaic();
 }
 
 int FitsImage::mosaicHolds(const Vector& dd)
@@ -250,22 +252,54 @@ int FitsImage::wcsTileToImage(double* ratio, double* rot)
   if (!context_ || !context_->isMosaic() || !context_->isWCSMosaic())
     return 0;
   FitsImage* key = context_->fits;
-  if (!key || !hasWCSCel(Coord::WCS) || !key->hasWCSCel(Coord::WCS))
+  // the system the tiles were aligned in (mosaic wcsa ... places by wcsa)
+  Coord::CoordSystem ws = context_->getMosaicSystem();
+  if (!key || !hasWCSCel(ws) || !key->hasWCSCel(ws))
     return 0;
-  if (getWCSOrientation(Coord::WCS,Coord::FK5) != Coord::NORMAL ||
-      key->getWCSOrientation(Coord::WCS,Coord::FK5) != Coord::NORMAL)
+  if (getWCSOrientation(ws,Coord::FK5) != Coord::NORMAL ||
+      key->getWCSOrientation(ws,Coord::FK5) != Coord::NORMAL)
     return 0;
-  double s1 = key->getWCSSize(Coord::WCS);
-  double sk = getWCSSize(Coord::WCS);
+  double s1 = key->getWCSSize(ws);
+  double sk = getWCSSize(ws);
   if (!(s1>0) || !(sk>0))
     return 0;
 
   if (ratio)
     *ratio = s1/sk;
   if (rot)
-    *rot = key->getWCSRotation(Coord::WCS,Coord::FK5) -
-      getWCSRotation(Coord::WCS,Coord::FK5);
+    *rot = key->getWCSRotation(ws,Coord::FK5) -
+      getWCSRotation(ws,Coord::FK5);
   return 1;
+}
+
+void FitsImage::boundFootprint(BBox& rr, int& first, FitsBound* params,
+				 const Matrix& post)
+{
+  Vector cc[4] = {Vector(params->xmin,params->ymin),
+		  Vector(params->xmax,params->ymin),
+		  Vector(params->xmax,params->ymax),
+		  Vector(params->xmin,params->ymax)};
+  // the warp lands in ref; back through the affine part of dataToRef that
+  // follows wcsToRef, so the point is in wcsToRef's output space
+  Matrix mm = wcsToRef_ * post;
+  Matrix back;
+  if (warp_)
+    back = dataToRef.invert() * mm;
+  int nn = warp_ ? 16 : 1;
+  for (int ii=0; ii<4; ii++) {
+    Vector aa = cc[ii];
+    Vector bb = cc[(ii+1)%4];
+    for (int jj=0; jj<nn; jj++) {
+      Vector dd = aa + (bb-aa)*(double(jj)/nn);
+      Vector vv = warp_ ? dataToRefV(dd)*back : dd*mm;
+      if (first) {
+	rr = BBox(vv,vv);
+	first = 0;
+      }
+      else
+	rr.bound(vv);
+    }
+  }
 }
 
 // Map Length

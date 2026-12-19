@@ -1950,7 +1950,7 @@ loadNRRD : STRING ALLOC_ STRING layerType
 loadAsdf : STRING STRING STRING layerType
 	{fr->loadAsdfCmd($2, $3, $1, (Base::LayerType)$4);}
 	/* mosaic <sys> <name> <filename> <array path>: one tile of a WCS
-	   mosaic. The WCS is attached afterwards by `wcs replace <tile>'. */
+	   mosaic. Its GWCS is built as it loads (FitsImageAsdf, asdfWcs). */
 	| MOSAIC_ wcsSystem STRING STRING STRING layerType
 	{fr->loadMosaicAsdfCmd(Base::WCSMOSAIC, (Coord::CoordSystem)$2,
 	    $4, $5, $3, (Base::LayerType)$6);}

@@ -2066,7 +2066,7 @@ mode<br>
 ds9.set(string cmd)<br>
 mode crosshair</tt><br>
 <p><b><a name="mosaic" id="mosaic"></a>mosaic</b></p>
-<p>Load FITS mosaic segment into current frame.</p>
+<p>Load mosaic segment into current frame. A <tt>wcs</tt> segment may also be an ASDF or XISF file, or a TIFF, PNG, JPEG or GIF image with AVM tags. See <a href="file.html#MosaicOtherFormats">WCS mosaics of ASDF, XISF and AVM images</a>.</p>
 <tt>Syntax:<br>
 mosaic [wcs|wcsa...wcsz|iraf] [new|mask] [&lt;filename&gt;]<br>
 &nbsp;<br>
@@ -2078,7 +2078,8 @@ ds9.set(string cmd)<br>
 mosaic foo.fits<br>
 mosaic wcs foo.fits<br>
 mosaic wcs new foo.fits<br>
-mosaic wcs mask foo.fits<br></tt>
+mosaic wcs mask foo.fits<br>
+mosaic wcs foo.asdf<br></tt>
 <p><b><a name="mosaicimage" id="mosaicimage"></a>mosaicimage</b></p>
 <p>Load FITS mosaic image into current frame.</p>
 <tt>Syntax:<br>

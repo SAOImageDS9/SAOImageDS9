@@ -1236,7 +1236,7 @@ $ds9 -grid save foo.grd<br>
 $ds9 -grid open<br>
 $ds9 -grid close<br></tt>
 <p><b><a name="header" id="header"></a>header</b></p>
-<p>Display current fits header dialog. Optional extension number may be specified.</p>
+<p>Display current fits header dialog. Optional extension number may be specified; for a mosaic, it selects the segment.</p>
 <tt>Syntax:<br>
 -header [&lt;ext&gt;]<br>
 &nbsp;&nbsp;&nbsp; [close [&lt;ext&gt;]]<br>
@@ -1671,13 +1671,15 @@ press Escape to leave the mode.</p>
 Example:<br>
 $ds9 -mode crosshair</tt><br>
 <p><b><a name="mosaic" id="mosaic"></a>mosaic</b></p>
-<p>Load FITS mosaic segment into current frame.</p>
+<p>Load mosaic segment into current frame. A <tt>wcs</tt> segment may also be an ASDF or XISF file, or a TIFF, PNG, JPEG or GIF image with AVM tags; see <a href="file.html#MosaicOtherFormats">WCS mosaics of ASDF, XISF and AVM images</a>.</p>
 <tt>Syntax:<br>
 -mosaic [wcs|wcsa...wcsz|iraf] &lt;filename&gt;<br>
 &nbsp;<br>
 Example:<br>
 $ds9 -mosaic foo.fits<br>
 $ds9 -mosaic wcs foo.fits<br>
+$ds9 -mosaic wcs foo.asdf bar.asdf<br>
+$ds9 -mosaic wcs foo.xisf bar.png<br>
 $cat foo.fits | ds9 -mosaic -<br>
 $cat foo.fits | ds9 -mosaic wcs -<br></tt>
 <p><b><a name="mosaicimage" id="mosaicimage"></a>mosaicimage</b></p>

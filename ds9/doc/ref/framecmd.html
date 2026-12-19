@@ -129,7 +129,7 @@ $::current(frame) marker create circle 256 256 20</tt>
 <dd><tt>auto</tt> | <tt>scan</tt> | <tt>sample</tt> | <tt>datamin</tt> | <tt>irafmin</tt>.</dd>
 
 <dt><a name="t-maskType" id="t-maskType"></a><tt>&lt;maskType&gt;</tt></dt>
-<dd><tt>zero</tt> | <tt>nonzero</tt> (default) | <tt>nan</tt> | <tt>nonnan</tt> | <tt>range</tt>.</dd>
+<dd><tt>zero</tt> | <tt>nonzero</tt> (default) | <tt>nan</tt> | <tt>nonnan</tt> | <tt>range</tt> | <tt>logicaland</tt> (marks a pixel whose integer value shares a set bit with the mask's bit pattern, given by <tt>mask mark logicaland &lt;bits&gt;</tt>; read back as <tt>logicaland &lt;bits&gt;</tt>).</dd>
 
 <dt><a name="t-maskBlend" id="t-maskBlend"></a><tt>&lt;maskBlend&gt;</tt></dt>
 <dd><tt>source</tt> (default) | <tt>multiply</tt> | <tt>screen</tt> | <tt>overlay</tt> | <tt>darken</tt> | <tt>lighten</tt> | <tt>color-dodge</tt> | <tt>color-burn</tt> | <tt>hard-light</tt> | <tt>soft-light</tt> | <tt>difference</tt> | <tt>exclusion</tt> | <tt>hue</tt> | <tt>saturation</tt> | <tt>color</tt> | <tt>luminosity</tt>. Also used by <a href="#layer">layer</a> for image-layer blending.</dd>
@@ -943,11 +943,12 @@ $::current(frame) marker create annulus 256 256 10 40 4</tt>
 </table>
 
 <h4><a name="mask" id="mask"></a>mask</h4>
-<p>Controls how the frame's pixel masks are interpreted and displayed. A frame can hold several masks, numbered 1..count in the order they were loaded; that is also the order they are blended in, mask 1 being the first backdrop. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults the <em>next</em> mask is loaded with, and change no mask already loaded. With a leading &lt;n&gt; they change loaded mask &lt;n&gt;; <tt>view</tt> shows or hides it, <tt>delete</tt> removes it (the masks after it are renumbered), and <tt>up</tt>/<tt>down</tt> swap it with its neighbor toward/away from mask 1 (a move past either end does nothing). An &lt;n&gt; outside 1..count is an error, and so is an unknown color given to <tt>mask &lt;n&gt; color</tt> (the unnumbered <tt>mask color</tt> does not check it). <tt>system</tt>, <tt>transparency</tt> (0&ndash;100) and <tt>blend</tt> apply to all the frame's masks. <tt>clear</tt> removes every mask. A mask load that fails adds no mask.</p>
+<p>Controls how the frame's pixel masks are interpreted and displayed. A frame can hold several masks, numbered 1..count in the order they were loaded; that is also the order they are blended in, mask 1 being the first backdrop. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults the <em>next</em> mask is loaded with, and change no mask already loaded. With a leading &lt;n&gt; they change loaded mask &lt;n&gt;; <tt>view</tt> shows or hides it, <tt>delete</tt> removes it (the masks after it are renumbered), and <tt>up</tt>/<tt>down</tt> swap it with its neighbor toward/away from mask 1 (a move past either end does nothing). An &lt;n&gt; outside 1..count is an error, and so is an unknown color given to <tt>mask &lt;n&gt; color</tt> (the unnumbered <tt>mask color</tt> does not check it). <tt>system</tt>, <tt>transparency</tt> (0&ndash;100) and <tt>blend</tt> apply to all the frame's masks. <tt>clear</tt> removes every mask. A mask load that fails adds no mask. The <tt>logicaland</tt> mark reads each pixel as a double, so its bits are exact for 32-bit integer data (signed values keep their two's complement bits); &lt;bits&gt; may be any integer, and one too big for an <tt>int</tt> is read exactly as a real.</p>
 <tt>Syntax:<br>
 mask clear<br>
 mask color &lt;color&gt;<br>
 mask mark &lt;maskType&gt;<br>
+mask mark logicaland &lt;bits&gt; # set the bit pattern too; the default is 1<br>
 mask mark &lt;int&gt; # backward compatibility, numeric &lt;maskType&gt;<br>
 mask range &lt;low&gt; &lt;high&gt;<br>
 mask system &lt;coordSystem&gt;<br>
@@ -955,6 +956,7 @@ mask transparency &lt;value&gt;<br>
 mask blend &lt;maskBlend&gt;<br>
 mask &lt;n&gt; color &lt;color&gt;<br>
 mask &lt;n&gt; mark &lt;maskType&gt;<br>
+mask &lt;n&gt; mark logicaland &lt;bits&gt;<br>
 mask &lt;n&gt; range &lt;low&gt; &lt;high&gt;<br>
 mask &lt;n&gt; view &lt;yesno&gt;<br>
 mask &lt;n&gt; delete<br>
@@ -964,6 +966,7 @@ mask &lt;n&gt; down<br>
 Example:<br>
 $::current(frame) mask color red<br>
 $::current(frame) mask mark nonzero<br>
+$::current(frame) mask mark logicaland 6<br>
 $::current(frame) mask range 1 100<br>
 $::current(frame) mask transparency 50<br>
 $::current(frame) mask 2 color blue<br>

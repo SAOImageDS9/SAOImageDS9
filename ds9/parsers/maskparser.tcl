@@ -62,17 +62,17 @@ proc mask::unsetupvalues {numsyms} {
 
 array set mask::table {
   21:290 reduce
-  10:279,target 72
-  10:280,target 73
+  10:279,target 73
+  10:280,target 74
+  0:327,target 11
   60:290 reduce
   59:290 reduce
   30:290,target 39
   29:290,target 46
   27:0 reduce
-  75:290,target 26
-  10:330,target 81
+  75:290,target 25
   9:288 shift
-  10:258,target 51
+  10:258,target 52
   98:290 reduce
   48:0 reduce
   9:289 shift
@@ -80,114 +80,116 @@ array set mask::table {
   29:290 reduce
   70:0 reduce
   69:0 reduce
-  18:289,target 48
-  64:290,target 15
-  95:0,target 75
+  18:289,target 49
+  64:290,target 14
+  95:0,target 56
   68:290 reduce
   91:0 reduce
-  87:0,target 73
-  80:0,target 31
-  79:0,target 30
+  87:0,target 72
+  1:329,target 20
+  80:0,target 30
+  79:0,target 29
   1:316 shift
-  72:0,target 23
+  72:0,target 22
   1:317 shift
-  10:277,target 70
-  64:0,target 15
-  0:325,target 10
-  11:332,target 84
-  56:0,target 7
-  53:290,target 4
+  10:277,target 71
+  64:0,target 14
+  0:325,target 9
+  56:0,target 6
+  53:290,target 3
   38:290 reduce
   24:0 reduce
-  1:319 shift
-  98:290,target 74
-  48:0,target 33
-  9:289,target 48
-  41:0,target 81
+  1:320 shift
+  98:290,target 67
+  48:0,target 32
+  9:289,target 49
+  41:0,target 84
   77:290 reduce
   45:0 reduce
   33:0,target 37
   25:0,target 38
-  1:324 shift
+  1:325 shift
   66:0 reduce
-  42:290,target 82
-  87:290,target 73
-  47:288 reduce
-  1:327 shift
+  42:290,target 81
+  87:290,target 72
   47:290 reduce
-  47:289 reduce
   1:328 shift
   87:0 reduce
-  47:288,target 32
-  1:327,target 19
-  86:290 reduce
+  1:329 shift
+  86:290 shift
+  89:333 goto
   31:290,target 49
-  10:275,target 68
-  76:290,target 27
+  10:275,target 69
+  76:290,target 26
   21:0 reduce
-  0:323,target 8
   56:290 reduce
   42:0 reduce
   20:290,target 50
   19:290,target 77
+  3:334,target 38
   95:290 reduce
-  65:290,target 16
+  65:290,target 15
   63:0 reduce
   6:290 shift
-  9:332 goto
+  9:333 goto
   26:290 reduce
-  13:336,target 85
   84:0 reduce
   65:290 reduce
-  54:290,target 5
-  10:273,target 66
+  1:325,target 18
+  54:290,target 4
+  10:273,target 67
   38:0 reduce
   35:290 reduce
-  43:290,target 80
-  17:320 shift
-  92:0,target 55
-  88:289,target 48
+  100:290 reduce
+  99:0,target 59
+  43:290,target 82
+  17:319 shift
+  92:0,target 52
+  88:290,target 73
   74:290 reduce
   60:0 reduce
   59:0 reduce
   17:321 shift
   0:290,target 60
-  84:0,target 69
+  84:0,target 68
   17:322 shift
-  76:0,target 27
+  76:0,target 26
+  17:323 shift
   81:0 reduce
-  68:0,target 19
-  48:288,target 33
-  17:324 shift
-  61:0,target 12
-  53:0,target 4
+  68:0,target 18
+  48:288,target 32
+  61:0,target 11
+  17:325 shift
+  53:0,target 3
   44:290 reduce
   32:290,target 35
-  77:290,target 28
-  45:0,target 79
+  77:290,target 27
+  45:0,target 83
   37:0,target 34
+  18:333,target 89
   83:290 reduce
   30:0,target 39
   29:0,target 46
-  17:329 shift
-  10:271,target 64
+  17:330 shift
+  10:271,target 65
   22:0,target 48
   0:318,target 6
   35:0 reduce
   14:290 shift
   21:290,target 65
-  66:290,target 17
+  66:290,target 16
   56:0 reduce
   53:290 reduce
+  9:333,target 50
   92:290 reduce
   77:0 reduce
-  17:338 goto
   3:300 shift
+  17:339 goto
   3:301 shift
   3:291 shift
-  55:290,target 6
+  55:290,target 5
   23:290 reduce
-  0:337,target 13
+  20:335,target 96
   3:302 shift
   3:292 shift
   98:0 reduce
@@ -199,84 +201,87 @@ array set mask::table {
   62:290 reduce
   3:305 shift
   3:295 shift
-  7:324,target 44
-  10:339,target 83
+  10:340,target 84
   3:306 shift
   3:296 shift
-  10:268,target 61
+  10:268,target 62
   32:0 reduce
   3:297 shift
-  44:290,target 83
+  44:290,target 80
   3:298 shift
-  90:290,target 54
-  89:290,target 51
+  90:290,target 51
+  89:289,target 49
   3:299 shift
   53:0 reduce
   32:290 reduce
-  49:288,target 47
+  50:288,target 48
+  49:288,target 33
   74:0 reduce
   71:290 reduce
+  100:0,target 74
   33:290,target 37
-  78:290,target 29
-  10:287,target 80
+  78:290,target 28
+  10:287,target 81
   95:0 reduce
-  0:335,target 12
+  41:288 shift
   3:306,target 37
   3:296,target 27
   41:290 reduce
   7:322,target 43
-  96:0,target 67
+  96:0,target 75
   28:0 reduce
   22:290,target 48
-  10:266,target 59
+  10:266,target 60
+  88:0,target 73
   80:290 reduce
   79:290 reduce
-  67:290,target 18
-  20:312,target 94
+  67:290,target 17
+  20:312,target 95
   0:314,target 4
   0:0,target 60
-  81:0,target 84
-  17:324,target 44
+  81:0,target 31
   11:288 shift
-  73:0,target 24
-  50:0 reduce
+  73:0,target 23
+  49:0 reduce
   11:289 shift
-  65:0,target 16
-  57:0,target 8
-  49:288 shift
+  65:0,target 15
+  57:0,target 7
+  50:288 shift
+  49:288 reduce
   71:0 reduce
-  50:290 reduce
-  50:0,target 1
-  49:289 shift
-  11:289,target 48
-  56:290,target 7
-  42:0,target 82
-  88:288 shift
+  50:289 shift
+  49:290 reduce
+  49:289 reduce
+  49:0,target 33
+  11:289,target 49
+  56:290,target 6
+  42:0,target 81
   34:0,target 47
   0:288 shift
   92:0 reduce
-  88:289 shift
+  88:290 reduce
   26:0,target 44
   0:290 reduce
-  10:285,target 78
-  3:333 goto
+  10:285,target 79
   0:291 shift
   20:290 reduce
   19:290 reduce
+  3:334 goto
   3:304,target 35
   3:294,target 25
   1:316,target 15
-  45:290,target 79
+  45:290,target 83
   25:0 reduce
-  7:320,target 41
-  91:290,target 52
+  7:319,target 41
+  91:290,target 54
   58:290 reduce
   2:290,target 21
-  10:264,target 57
-  20:310,target 92
-  20:309,target 91
+  10:264,target 58
+  20:310,target 93
+  20:309,target 92
   46:0 reduce
   17:322,target 43
+  97:290 reduce
   8:290 reduce
   20:307 shift
   7:288,target 40
@@ -284,70 +289,70 @@ array set mask::table {
   34:290,target 47
   28:290 reduce
   20:308 shift
-  80:290,target 31
-  79:290,target 30
+  80:290,target 30
+  79:290,target 29
   20:310 shift
   20:309 shift
   20:311 shift
   0:313 shift
+  88:0 reduce
   67:290 reduce
   20:312 shift
   0:314 shift
   0:0 reduce
-  7:338,target 46
   0:315 shift
-  10:283,target 76
+  10:283,target 77
   23:290,target 41
   3:302,target 33
   3:292,target 23
-  68:290,target 19
+  68:290,target 18
   22:0 reduce
   0:318 shift
   37:290 reduce
-  0:319 shift
-  10:262,target 55
+  0:320 shift
+  10:262,target 56
   43:0 reduce
-  20:307,target 89
+  20:307,target 90
   76:290 reduce
-  17:320,target 41
-  0:323 shift
+  17:319,target 41
   0:324 shift
   64:0 reduce
-  57:290,target 8
+  57:290,target 7
   0:325 shift
-  11:332 goto
   0:326 shift
-  49:332 goto
+  11:333 goto
+  0:327 shift
+  89:333,target 100
+  85:0 reduce
   46:290 reduce
-  93:0,target 53
+  50:333 goto
+  93:0,target 55
   4:0,target 64
-  10:281,target 74
-  88:332 goto
-  85:290 shift
-  49:332,target 96
-  46:290,target 66
-  92:290,target 55
-  77:0,target 28
-  17:338,target 87
+  10:281,target 75
+  85:290 reduce
+  85:0,target 69
+  46:290,target 79
+  92:290,target 52
+  77:0,target 27
   3:300,target 31
-  70:0,target 21
-  69:0,target 20
+  70:0,target 20
+  69:0,target 19
   16:290 reduce
-  62:0,target 13
-  0:335 goto
+  62:0,target 12
   10:331,target 82
-  54:0,target 5
+  54:0,target 4
   40:0 reduce
   39:0 reduce
-  20:334 goto
-  10:259,target 52
-  10:260,target 53
+  0:336 goto
+  10:259,target 53
+  10:260,target 54
   55:290 reduce
-  46:0,target 66
-  0:337 goto
+  46:0,target 79
+  20:335 goto
   38:0,target 71
   35:290,target 36
-  81:290,target 84
+  0:338 goto
+  81:290,target 31
   61:0 reduce
   31:0,target 49
   94:290 reduce
@@ -355,367 +360,378 @@ array set mask::table {
   5:290 reduce
   15:0,target 76
   82:0 reduce
+  41:288,target 97
   25:290 reduce
   24:290,target 40
-  70:290,target 21
-  69:290,target 20
+  70:290,target 20
+  69:290,target 19
   64:290 reduce
-  10:278,target 71
+  10:278,target 72
   15:0 reduce
-  0:326,target 11
+  0:326,target 10
+  11:333,target 85
   36:0 reduce
   34:290 reduce
   13:290,target 58
-  10:257,target 50
-  58:290,target 9
+  10:257,target 51
+  58:290,target 8
   57:0 reduce
   73:290 reduce
-  18:288,target 47
+  18:288,target 48
   78:0 reduce
-  47:290,target 32
-  47:289,target 32
-  1:328,target 20
-  93:290,target 53
+  47:290,target 66
+  1:328,target 19
+  99:0 reduce
+  93:290,target 55
   43:290 reduce
   4:290,target 64
-  10:276,target 69
+  10:276,target 70
   12:0 accept
-  0:324,target 9
+  0:324,target 8
   82:290 reduce
   33:0 reduce
-  9:288,target 47
+  9:288,target 48
   36:290,target 43
   13:290 reduce
   10:257 shift
-  82:290,target 85
+  82:290,target 86
   10:258 shift
   54:0 reduce
   10:259 shift
   10:260 shift
   52:290 reduce
   10:261 shift
-  97:0,target 59
+  97:0,target 85
   8:0,target 61
   10:262 shift
-  90:0,target 54
-  89:0,target 51
+  90:0,target 51
   75:0 reduce
+  13:337,target 86
   10:263 shift
   91:290 reduce
-  82:0,target 85
+  82:0,target 86
   25:290,target 38
   2:290 shift
   10:264 shift
-  74:0,target 25
-  71:290,target 22
+  74:0,target 24
+  71:290,target 21
   10:265 shift
   96:0 reduce
-  66:0,target 17
+  66:0,target 16
   22:290 reduce
   10:266 shift
-  58:0,target 9
-  7:329,target 45
+  58:0,target 8
+  7:330,target 46
   10:267 shift
-  51:0,target 2
+  51:0,target 1
   10:268 shift
-  10:274,target 67
+  10:274,target 68
   61:290 reduce
-  43:0,target 80
+  43:0,target 82
   10:269 shift
   10:270 shift
   35:0,target 36
   30:0 reduce
   29:0 reduce
-  14:290,target 86
+  14:290,target 87
   10:271 shift
-  60:290,target 11
-  59:290,target 10
+  60:290,target 10
+  59:290,target 9
   27:0,target 45
   10:272 shift
   20:0,target 50
   19:0,target 77
   10:273 shift
   51:0 reduce
-  10:274 shift
   12:0,target 0
+  10:274 shift
   31:290 reduce
   0:291,target 2
-  3:333,target 38
   10:275 shift
   10:276 shift
   72:0 reduce
   10:277 shift
   70:290 reduce
   69:290 reduce
-  48:290,target 33
-  48:289,target 33
+  48:290,target 32
+  48:289,target 32
   10:278 shift
-  94:290,target 56
+  94:290,target 53
   5:290,target 63
   10:279 shift
   10:280 shift
   93:0 reduce
   4:0 reduce
   10:281 shift
-  1:324,target 18
   10:282 shift
   10:283 shift
   40:290 reduce
   39:290 reduce
-  10:272,target 65
+  10:272,target 66
   10:284 shift
   37:290,target 34
   26:0 reduce
-  0:319,target 7
+  0:320,target 7
   10:285 shift
-  83:290,target 68
-  17:329,target 45
+  83:290,target 87
+  17:330,target 46
   10:286 shift
   78:290 reduce
   10:287 shift
   47:0 reduce
-  88:288,target 47
   0:288,target 1
   68:0 reduce
   48:288 reduce
   26:290,target 44
-  72:290,target 23
+  72:290,target 22
   48:290 reduce
   48:289 reduce
-  13:336 goto
   90:0 reduce
-  89:0 reduce
+  13:337 goto
+  0:338,target 13
   87:290 reduce
   3:299,target 30
   18:288 shift
   18:289 shift
-  18:332,target 88
   15:290,target 76
-  61:290,target 12
+  7:325,target 45
+  61:290,target 11
   23:0 reduce
-  10:269,target 62
-  10:270,target 63
+  10:269,target 63
+  10:270,target 64
   57:290 reduce
-  94:0,target 56
+  94:0,target 53
   44:0 reduce
   1:291,target 14
   5:0,target 63
-  86:0,target 72
   7:288 shift
   96:290 reduce
-  78:0,target 29
-  71:0,target 22
+  78:0,target 28
+  71:0,target 21
   65:0 reduce
-  50:290,target 1
-  49:289,target 48
-  95:290,target 75
-  63:0,target 14
+  50:289,target 49
+  49:290,target 33
+  49:289,target 33
+  95:290,target 56
+  63:0,target 13
   27:290 reduce
   6:290,target 39
-  9:332,target 49
-  55:0,target 6
-  86:0 reduce
-  47:0,target 32
+  55:0,target 5
+  47:0,target 66
   66:290 reduce
   40:0,target 70
   39:0,target 62
-  20:334,target 95
+  0:336,target 12
   32:0,target 35
   3:297,target 28
   38:290,target 71
   24:0,target 40
-  1:319,target 17
-  84:290,target 69
+  1:320,target 17
+  84:290,target 68
   20:0 reduce
   19:0 reduce
   16:0,target 78
-  10:267,target 60
+  7:323,target 44
+  10:267,target 61
   36:290 reduce
   0:315,target 5
   41:0 reduce
+  17:325,target 45
+  89:288,target 48
   75:290 reduce
   27:290,target 45
-  10:330 goto
-  73:290,target 24
+  73:290,target 23
   62:0 reduce
   10:331 goto
+  10:332 goto
   83:0 reduce
   45:290 reduce
-  7:320 shift
-  10:286,target 79
+  7:319 shift
+  10:286,target 80
   16:290,target 78
   7:321 shift
-  62:290,target 13
+  62:290,target 12
   3:305,target 36
   3:295,target 26
   7:322 shift
   84:290 reduce
   16:0 reduce
   1:317,target 16
+  7:323 shift
   7:321,target 42
-  7:324 shift
-  10:339 goto
-  18:332 goto
+  10:340 goto
   15:290 reduce
-  10:265,target 58
+  7:325 shift
+  10:265,target 59
   37:0 reduce
-  20:311,target 93
+  20:311,target 94
+  18:333 goto
   0:313,target 3
+  17:323,target 44
   54:290 reduce
-  51:290,target 2
-  96:290,target 67
+  51:290,target 1
+  96:290,target 75
   58:0 reduce
-  7:329 shift
+  7:330 shift
   93:290 reduce
   4:290 reduce
-  11:288,target 47
+  11:288,target 48
   80:0 reduce
   79:0 reduce
   24:290 reduce
+  7:339,target 47
   40:290,target 70
   39:290,target 62
-  10:284,target 77
-  88:332,target 98
-  85:290,target 97
-  98:0,target 74
+  10:284,target 78
+  85:290,target 69
+  98:0,target 67
   63:290 reduce
+  13:0 reduce
   3:293,target 24
   3:303,target 34
-  13:0 reduce
-  91:0,target 52
-  7:338 goto
-  83:0,target 68
-  75:0,target 26
+  91:0,target 54
+  83:0,target 87
+  7:339 goto
+  75:0,target 25
   34:0 reduce
-  10:263,target 56
-  67:0,target 18
+  10:263,target 57
+  67:0,target 17
   28:290,target 42
-  20:308,target 90
-  74:290,target 25
-  60:0,target 11
-  59:0,target 10
+  20:308,target 91
+  100:0 reduce
+  74:290,target 24
+  60:0,target 10
+  59:0,target 9
   33:290 reduce
   17:321,target 42
   55:0 reduce
-  52:0,target 3
-  44:0,target 83
+  52:0,target 2
+  44:0,target 80
   72:290 reduce
   36:0,target 43
   76:0 reduce
   28:0,target 42
   21:0,target 65
-  63:290,target 14
+  63:290,target 13
   13:0,target 57
   97:0 reduce
   8:0 reduce
-  10:282,target 75
+  10:282,target 76
+  50:333,target 98
   42:290 reduce
+  17:339,target 88
   3:301,target 32
   3:291,target 22
   81:290 reduce
   31:0 reduce
-  52:290,target 3
-  10:261,target 54
+  10:332,target 83
+  52:290,target 2
+  10:261,target 55
+  97:290,target 85
   8:290,target 61
+  100:290,target 74
   52:0 reduce
   51:290 reduce
   73:0 reduce
-  41:290,target 81
+  89:288 shift
+  41:290,target 84
   90:290 reduce
-  89:290 reduce
-  86:290,target 72
+  89:289 shift
+  86:290,target 99
   94:0 reduce
   1:291 shift
   5:0 reduce
 }
 
 array set mask::rules {
-  9,l 331
-  11,l 331
-  32,l 332
-  53,l 334
-  74,l 337
-  6,l 331
-  28,l 331
-  50,l 334
-  49,l 333
-  71,l 337
-  3,l 330
-  25,l 331
-  46,l 333
-  67,l 337
-  0,l 340
-  22,l 331
-  43,l 333
-  64,l 337
+  9,l 332
+  11,l 332
+  32,l 333
+  53,l 335
+  74,l 338
+  6,l 332
+  28,l 332
+  50,l 335
+  49,l 334
+  71,l 338
+  3,l 331
+  25,l 332
+  46,l 334
+  67,l 338
+  0,l 341
+  22,l 332
+  43,l 334
+  64,l 338
   85,l 339
-  18,l 331
-  40,l 333
-  39,l 333
-  61,l 337
-  82,l 338
-  15,l 331
-  36,l 333
-  57,l 335
-  78,l 337
-  12,l 331
-  33,l 332
-  54,l 334
-  75,l 337
-  7,l 331
-  29,l 331
-  30,l 331
-  51,l 334
-  72,l 337
-  4,l 330
-  26,l 331
-  47,l 333
-  68,l 337
-  1,l 330
-  23,l 331
-  44,l 333
-  65,l 337
-  19,l 331
-  20,l 331
-  41,l 333
-  62,l 337
-  83,l 338
-  16,l 331
-  37,l 333
-  58,l 336
-  80,l 338
-  79,l 338
-  13,l 331
-  34,l 333
-  55,l 334
-  76,l 337
-  8,l 331
-  10,l 331
-  31,l 331
-  52,l 334
-  73,l 337
-  5,l 331
-  27,l 331
-  48,l 333
-  70,l 337
-  69,l 337
-  2,l 330
-  24,l 331
-  45,l 333
-  66,l 337
-  21,l 331
-  42,l 333
-  63,l 337
+  18,l 332
+  40,l 334
+  39,l 334
+  61,l 338
+  82,l 339
+  15,l 332
+  36,l 334
+  57,l 336
+  78,l 338
+  12,l 332
+  33,l 333
+  54,l 335
+  75,l 338
+  7,l 332
+  29,l 332
+  30,l 332
+  51,l 335
+  72,l 338
+  4,l 331
+  26,l 332
+  47,l 334
+  68,l 338
+  1,l 331
+  23,l 332
+  44,l 334
+  65,l 338
+  86,l 340
+  19,l 332
+  20,l 332
+  41,l 334
+  62,l 338
+  83,l 339
+  16,l 332
+  37,l 334
+  58,l 337
+  80,l 339
+  79,l 339
+  13,l 332
+  34,l 334
+  55,l 335
+  76,l 338
+  8,l 332
+  10,l 332
+  31,l 332
+  52,l 335
+  73,l 338
+  5,l 332
+  27,l 332
+  48,l 334
+  70,l 338
+  69,l 338
+  2,l 331
+  24,l 332
+  45,l 334
+  66,l 338
+  87,l 340
+  21,l 332
+  42,l 334
+  63,l 338
   84,l 339
-  17,l 331
-  38,l 333
-  60,l 337
-  59,l 335
-  81,l 338
-  14,l 331
-  35,l 333
-  56,l 334
-  77,l 337
+  17,l 332
+  38,l 334
+  60,l 338
+  59,l 336
+  81,l 339
+  14,l 332
+  35,l 334
+  56,l 335
+  77,l 338
 }
 
 array set mask::rules {
@@ -777,6 +793,7 @@ array set mask::rules {
   58,dc 0
   73,dc 3
   22,dc 1
+  87,dc 1
   36,dc 1
   51,dc 1
   65,dc 2
@@ -789,6 +806,7 @@ array set mask::rules {
   57,dc 1
   72,dc 3
   21,dc 1
+  86,dc 1
   35,dc 1
   50,dc 0
   49,dc 1
@@ -802,98 +820,100 @@ array set mask::rules {
   71,dc 2
   19,dc 1
   20,dc 1
-  85,dc 1
+  85,dc 2
   34,dc 1
   48,dc 1
 }
 
 array set mask::rules {
-  41,line 196
-  7,line 160
-  37,line 192
-  4,line 156
-  34,line 189
-  1,line 153
-  31,line 184
-  27,line 180
-  83,line 246
-  24,line 177
-  80,line 243
-  79,line 242
-  21,line 174
-  76,line 237
-  17,line 170
-  73,line 234
-  14,line 167
-  70,line 230
-  69,line 229
-  11,line 164
-  66,line 225
-  63,line 222
-  60,line 219
-  59,line 216
-  56,line 212
-  53,line 209
-  50,line 206
-  49,line 204
-  46,line 201
-  43,line 198
-  9,line 162
-  40,line 195
-  39,line 194
-  6,line 159
-  36,line 191
-  3,line 155
-  33,line 187
-  29,line 182
-  30,line 183
-  85,line 250
-  26,line 179
-  82,line 245
-  23,line 176
-  78,line 239
-  19,line 172
-  20,line 173
-  75,line 236
-  16,line 169
-  72,line 233
-  13,line 166
-  68,line 227
-  10,line 163
-  65,line 224
-  62,line 221
-  58,line 215
+  41,line 197
+  7,line 161
+  37,line 193
+  4,line 157
+  34,line 190
+  1,line 154
+  31,line 185
+  86,line 252
+  27,line 181
+  83,line 247
+  24,line 178
+  80,line 244
+  79,line 243
+  21,line 175
+  76,line 238
+  17,line 171
+  73,line 235
+  14,line 168
+  70,line 231
+  69,line 230
+  11,line 165
+  66,line 226
+  63,line 223
+  60,line 220
+  59,line 217
+  56,line 213
+  53,line 210
+  50,line 207
+  49,line 205
+  46,line 202
+  43,line 199
+  9,line 163
+  40,line 196
+  39,line 195
+  6,line 160
+  36,line 192
+  3,line 156
+  33,line 188
+  29,line 183
+  30,line 184
+  85,line 249
+  26,line 180
+  82,line 246
+  23,line 177
+  78,line 240
+  19,line 173
+  20,line 174
+  75,line 237
+  16,line 170
+  72,line 234
+  13,line 167
+  68,line 228
+  10,line 164
+  65,line 225
+  62,line 222
+  58,line 216
   58,e 1
-  55,line 211
-  52,line 208
-  48,line 203
-  45,line 200
-  42,line 197
-  8,line 161
-  38,line 193
-  5,line 158
-  35,line 190
-  2,line 154
-  32,line 186
-  28,line 181
-  84,line 249
-  25,line 178
-  81,line 244
-  22,line 175
-  77,line 238
-  18,line 171
-  74,line 235
-  15,line 168
-  71,line 232
-  12,line 165
-  67,line 226
-  64,line 223
-  61,line 220
-  57,line 215
-  54,line 210
-  51,line 207
-  47,line 202
-  44,line 199
+  55,line 212
+  52,line 209
+  48,line 204
+  45,line 201
+  42,line 198
+  8,line 162
+  38,line 194
+  5,line 159
+  35,line 191
+  2,line 155
+  32,line 187
+  87,line 253
+  28,line 182
+  84,line 248
+  25,line 179
+  81,line 245
+  22,line 176
+  77,line 239
+  18,line 172
+  74,line 236
+  15,line 169
+  71,line 233
+  12,line 166
+  67,line 227
+  64,line 224
+  61,line 221
+  57,line 216
+  54,line 211
+  51,line 208
+  47,line 203
+  44,line 200
 }
 
 array set mask::lr1_table {
@@ -905,88 +925,88 @@ array set mask::lr1_table {
   38 {{71 {0 290} 2}}
   40 {{70 {0 290} 2}}
   39 {{62 {0 290} 2}}
-  41 {{81 {0 290} 1}}
-  42 {{82 {0 290} 1}}
-  43 {{80 {0 290} 1}}
-  44 {{83 {0 290} 1}}
-  45 {{79 {0 290} 1}}
-  46 {{66 {0 290} 2}}
-  47 {{32 {288 289} 1}}
-  48 {{33 {288 289} 1}}
-  49 {{67 {0 290} 2} {32 {0 290} 0} {33 {0 290} 0}}
-  50 {{1 {0 290} 1}}
+  41 {{84 {0 290} 1} {85 {0 290} 1}}
+  42 {{81 {0 290} 1}}
+  43 {{82 {0 290} 1}}
+  44 {{80 {0 290} 1}}
+  45 {{83 {0 290} 1}}
+  46 {{79 {0 290} 1}}
+  47 {{66 {0 290} 2}}
+  48 {{32 {288 289} 1}}
+  49 {{33 {288 289} 1}}
+  50 {{67 {0 290} 2} {32 {0 290} 0} {33 {0 290} 0}}
   27,trans {}
-  51 {{2 {0 290} 1}}
+  51 {{1 {0 290} 1}}
   46,trans {}
-  52 {{3 {0 290} 1}}
+  52 {{2 {0 290} 1}}
   65,trans {}
-  53 {{4 {0 290} 1}}
+  53 {{3 {0 290} 1}}
   84,trans {}
-  54 {{5 {0 290} 1}}
-  55 {{6 {0 290} 1}}
-  56 {{7 {0 290} 1}}
-  57 {{8 {0 290} 1}}
-  58 {{9 {0 290} 1}}
-  59 {{10 {0 290} 1}}
-  60 {{11 {0 290} 1}}
-  61 {{12 {0 290} 1}}
-  62 {{13 {0 290} 1}}
-  63 {{14 {0 290} 1}}
-  64 {{15 {0 290} 1}}
-  65 {{16 {0 290} 1}}
-  66 {{17 {0 290} 1}}
+  54 {{4 {0 290} 1}}
+  55 {{5 {0 290} 1}}
+  56 {{6 {0 290} 1}}
+  57 {{7 {0 290} 1}}
+  58 {{8 {0 290} 1}}
+  59 {{9 {0 290} 1}}
+  60 {{10 {0 290} 1}}
+  61 {{11 {0 290} 1}}
+  62 {{12 {0 290} 1}}
+  63 {{13 {0 290} 1}}
+  64 {{14 {0 290} 1}}
+  65 {{15 {0 290} 1}}
+  66 {{16 {0 290} 1}}
   26,trans {}
-  67 {{18 {0 290} 1}}
+  67 {{17 {0 290} 1}}
   45,trans {}
-  68 {{19 {0 290} 1}}
+  68 {{18 {0 290} 1}}
   64,trans {}
-  69 {{20 {0 290} 1}}
-  70 {{21 {0 290} 1}}
+  69 {{19 {0 290} 1}}
+  70 {{20 {0 290} 1}}
   83,trans {}
-  71 {{22 {0 290} 1}}
-  72 {{23 {0 290} 1}}
-  73 {{24 {0 290} 1}}
-  74 {{25 {0 290} 1}}
-  75 {{26 {0 290} 1}}
-  76 {{27 {0 290} 1}}
-  77 {{28 {0 290} 1}}
-  78 {{29 {0 290} 1}}
-  79 {{30 {0 290} 1}}
-  80 {{31 {0 290} 1}}
-  81 {{84 {0 290} 1}}
-  82 {{85 {0 290} 1}}
-  83 {{68 {0 290} 2}}
+  71 {{21 {0 290} 1}}
+  72 {{22 {0 290} 1}}
+  73 {{23 {0 290} 1}}
+  74 {{24 {0 290} 1}}
+  75 {{25 {0 290} 1}}
+  76 {{26 {0 290} 1}}
+  77 {{27 {0 290} 1}}
+  78 {{28 {0 290} 1}}
+  79 {{29 {0 290} 1}}
+  80 {{30 {0 290} 1}}
+  81 {{31 {0 290} 1}}
+  82 {{86 {0 290} 1}}
+  83 {{87 {0 290} 1}}
   25,trans {}
-  84 {{32 {0 290} 1}}
+  84 {{68 {0 290} 2}}
   44,trans {}
-  85 {{33 {0 290} 1}}
+  85 {{32 {0 290} 1}}
   63,trans {}
-  86 {{69 {0 290} 2}}
+  86 {{33 {0 290} 1}}
   82,trans {}
-  87 {{59 0 2}}
+  87 {{69 {0 290} 2}}
   0 {{0 0 0} {57 0 0} {59 0 0} {60 {0 290} 0} {61 {0 290} 0} {62 {0 290} 0} {63 {0 290} 0} {64 {0 290} 0} {65 {0 290} 0} {66 {0 290} 0} {67 {0 290} 0} {68 {0 290} 0} {69 {0 290} 0} {70 {0 290} 0} {71 {0 290} 0} {72 {0 290} 0} {73 {0 290} 0} {74 {0 290} 0} {75 {0 290} 0} {76 {0 290} 0} {77 {0 290} 0} {78 {0 290} 0}}
-  88 {{72 {0 290} 3}}
+  88 {{59 0 2}}
   1 {{72 {0 290} 1} {73 {0 290} 1} {74 {0 290} 1} {75 {0 290} 1} {76 {0 290} 1} {77 {0 290} 1} {78 {0 290} 1}}
-  89 {{73 {0 290} 3}}
-  90 {{74 {0 290} 3} {32 {0 290} 0} {33 {0 290} 0}}
+  89 {{72 {0 290} 3}}
+  90 {{73 {0 290} 3}}
   2 {{65 {0 290} 1}}
-  91 {{51 {0 290} 1}}
+  91 {{74 {0 290} 3} {32 {0 290} 0} {33 {0 290} 0}}
   3 {{71 {0 290} 1} {34 {0 290} 0} {35 {0 290} 0} {36 {0 290} 0} {37 {0 290} 0} {38 {0 290} 0} {39 {0 290} 0} {40 {0 290} 0} {41 {0 290} 0} {42 {0 290} 0} {43 {0 290} 0} {44 {0 290} 0} {45 {0 290} 0} {46 {0 290} 0} {47 {0 290} 0} {48 {0 290} 0} {49 {0 290} 0}}
-  92 {{54 {0 290} 1}}
+  92 {{51 {0 290} 1}}
   4 {{64 {0 290} 1}}
-  93 {{52 {0 290} 1}}
+  93 {{54 {0 290} 1}}
   5 {{63 {0 290} 1}}
-  94 {{55 {0 290} 1}}
+  94 {{52 {0 290} 1}}
   6 {{62 {0 290} 1}}
-  95 {{53 {0 290} 1}}
-  7 {{66 {0 290} 1} {70 {0 290} 1} {79 {0 290} 0} {80 {0 290} 0} {81 {0 290} 0} {82 {0 290} 0} {83 {0 290} 0}}
-  96 {{56 {0 290} 1}}
+  95 {{55 {0 290} 1}}
+  7 {{66 {0 290} 1} {70 {0 290} 1} {79 {0 290} 0} {80 {0 290} 0} {81 {0 290} 0} {82 {0 290} 0} {83 {0 290} 0} {84 {0 290} 0} {85 {0 290} 0}}
+  96 {{53 {0 290} 1}}
   8 {{61 {0 290} 1}}
-  97 {{75 {0 290} 3}}
+  97 {{56 {0 290} 1}}
   9 {{67 {0 290} 1} {32 {288 289} 0} {33 {288 289} 0}}
-  98 {{67 {0 290} 3}}
+  98 {{75 {0 290} 3}}
   24,trans {}
-  99 {{59 0 3}}
+  99 {{85 {0 290} 2}}
   43,trans {}
   62,trans {}
   81,trans {}
@@ -997,36 +1017,38 @@ array set mask::lr1_table {
   79,trans {}
   80,trans {}
   98,trans {}
-  9,trans {{288 47} {289 48} {332 49}}
+  9,trans {{288 48} {289 49} {333 50}}
   22,trans {}
-  41,trans {}
+  41,trans {{288 99}}
   59,trans {}
   60,trans {}
   78,trans {}
   97,trans {}
   8,trans {}
-  100 {{74 {0 290} 4}}
+  100 {{67 {0 290} 3}}
+  101 {{59 0 3}}
+  102 {{74 {0 290} 4}}
   21,trans {}
   39,trans {}
   40,trans {}
   58,trans {}
   77,trans {}
   96,trans {}
-  7,trans {{288 40} {320 41} {321 42} {322 43} {324 44} {329 45} {338 46}}
+  7,trans {{288 40} {319 41} {321 42} {322 43} {323 44} {325 45} {330 46} {339 47}}
   19,trans {}
-  20,trans {{307 91} {308 92} {309 93} {310 94} {311 95} {312 96} {334 97}}
+  20,trans {{307 92} {308 93} {309 94} {310 95} {311 96} {312 97} {335 98}}
   38,trans {}
   57,trans {}
   76,trans {}
   95,trans {}
   6,trans {{290 39}}
-  18,trans {{288 47} {289 48} {332 90}}
+  18,trans {{288 48} {289 49} {333 91}}
   37,trans {}
   56,trans {}
   75,trans {}
   94,trans {}
   5,trans {}
-  17,trans {{320 41} {321 42} {322 43} {324 44} {329 45} {338 89}}
+  17,trans {{319 41} {321 42} {322 43} {323 44} {325 45} {330 46} {339 90}}
   36,trans {}
   55,trans {}
   74,trans {}
@@ -1037,44 +1059,46 @@ array set mask::lr1_table {
   54,trans {}
   73,trans {}
   92,trans {}
-  3,trans {{291 22} {292 23} {293 24} {294 25} {295 26} {296 27} {297 28} {298 29} {299 30} {300 31} {301 32} {302 33} {303 34} {304 35} {305 36} {306 37} {333 38}}
+  3,trans {{291 22} {292 23} {293 24} {294 25} {295 26} {296 27} {297 28} {298 29} {299 30} {300 31} {301 32} {302 33} {303 34} {304 35} {305 36} {306 37} {334 38}}
   15,trans {}
   34,trans {}
   53,trans {}
   72,trans {}
-  91,trans {}
+  91,trans {{288 85} {289 86} {333 102}}
   2,trans {{290 21}}
-  14,trans {{290 88}}
+  14,trans {{290 89}}
   33,trans {}
   52,trans {}
   71,trans {}
-  1,trans {{291 14} {316 15} {317 16} {319 17} {324 18} {327 19} {328 20}}
+  90,trans {}
+  1,trans {{291 14} {316 15} {317 16} {320 17} {325 18} {328 19} {329 20}}
   89,trans {}
-  90,trans {{288 84} {289 85} {332 100}}
-  13,trans {{336 87}}
+  13,trans {{337 88}}
   32,trans {}
   51,trans {}
   69,trans {}
   70,trans {}
-  0,trans {{288 1} {291 2} {313 3} {314 4} {315 5} {318 6} {319 7} {323 8} {324 9} {325 10} {326 11} {335 12} {337 13}}
-  88,trans {}
+  0,trans {{288 1} {291 2} {313 3} {314 4} {315 5} {318 6} {320 7} {324 8} {325 9} {326 10} {327 11} {336 12} {338 13}}
+  88,trans {{290 101}}
+  102,trans {}
   12,trans {}
   31,trans {}
-  49,trans {{288 84} {289 85} {332 98}}
-  50,trans {}
+  49,trans {}
+  50,trans {{288 85} {289 86} {333 100}}
   68,trans {}
-  87,trans {{290 99}}
-  10 {{68 {0 290} 1} {84 {0 290} 0} {85 {0 290} 0} {1 {0 290} 0} {2 {0 290} 0} {3 {0 290} 0} {4 {0 290} 0} {5 {0 290} 0} {6 {0 290} 0} {7 {0 290} 0} {8 {0 290} 0} {9 {0 290} 0} {10 {0 290} 0} {11 {0 290} 0} {12 {0 290} 0} {13 {0 290} 0} {14 {0 290} 0} {15 {0 290} 0} {16 {0 290} 0} {17 {0 290} 0} {18 {0 290} 0} {19 {0 290} 0} {20 {0 290} 0} {21 {0 290} 0} {22 {0 290} 0} {23 {0 290} 0} {24 {0 290} 0} {25 {0 290} 0} {26 {0 290} 0} {27 {0 290} 0} {28 {0 290} 0} {29 {0 290} 0} {30 {0 290} 0} {31 {0 290} 0}}
+  87,trans {}
+  101,trans {}
+  10 {{68 {0 290} 1} {86 {0 290} 0} {87 {0 290} 0} {1 {0 290} 0} {2 {0 290} 0} {3 {0 290} 0} {4 {0 290} 0} {5 {0 290} 0} {6 {0 290} 0} {7 {0 290} 0} {8 {0 290} 0} {9 {0 290} 0} {10 {0 290} 0} {11 {0 290} 0} {12 {0 290} 0} {13 {0 290} 0} {14 {0 290} 0} {15 {0 290} 0} {16 {0 290} 0} {17 {0 290} 0} {18 {0 290} 0} {19 {0 290} 0} {20 {0 290} 0} {21 {0 290} 0} {22 {0 290} 0} {23 {0 290} 0} {24 {0 290} 0} {25 {0 290} 0} {26 {0 290} 0} {27 {0 290} 0} {28 {0 290} 0} {29 {0 290} 0} {30 {0 290} 0} {31 {0 290} 0}}
   11 {{69 {0 290} 1} {32 {0 290} 0} {33 {0 290} 0}}
   12 {{0 0 1}}
   13 {{57 0 1} {59 0 1} {58 290 0}}
   14 {{72 {0 290} 2}}
   15 {{76 {0 290} 2}}
-  11,trans {{288 84} {289 85} {332 86}}
+  11,trans {{288 85} {289 86} {333 87}}
   16 {{78 {0 290} 2}}
   29,trans {}
   30,trans {}
-  17 {{73 {0 290} 2} {79 {0 290} 0} {80 {0 290} 0} {81 {0 290} 0} {82 {0 290} 0} {83 {0 290} 0}}
+  17 {{73 {0 290} 2} {79 {0 290} 0} {80 {0 290} 0} {81 {0 290} 0} {82 {0 290} 0} {83 {0 290} 0} {84 {0 290} 0} {85 {0 290} 0}}
   48,trans {}
   18 {{74 {0 290} 2} {32 {288 289} 0} {33 {288 289} 0}}
   67,trans {}
@@ -1094,7 +1118,7 @@ array set mask::lr1_table {
   29 {{46 {0 290} 1}}
   31 {{49 {0 290} 1}}
   32 {{35 {0 290} 1}}
-  10,trans {{257 50} {258 51} {259 52} {260 53} {261 54} {262 55} {263 56} {264 57} {265 58} {266 59} {267 60} {268 61} {269 62} {270 63} {271 64} {272 65} {273 66} {274 67} {275 68} {276 69} {277 70} {278 71} {279 72} {280 73} {281 74} {282 75} {283 76} {284 77} {285 78} {286 79} {287 80} {330 81} {331 82} {339 83}}
+  10,trans {{257 51} {258 52} {259 53} {260 54} {261 55} {262 56} {263 57} {264 58} {265 59} {266 60} {267 61} {268 62} {269 63} {270 64} {271 65} {272 66} {273 67} {274 68} {275 69} {276 70} {277 71} {278 72} {279 73} {280 74} {281 75} {282 76} {283 77} {284 78} {285 79} {286 80} {287 81} {331 82} {332 83} {340 84}}
   33 {{37 {0 290} 1}}
   28,trans {}
   34 {{47 {0 290} 1}}
@@ -1155,50 +1179,52 @@ array set mask::token_id_table {
   318 LOAD_
   312,title FALSE
   331,title {}
-  320 NAN_
-  319 MARK_
+  320 MARK_
+  319 LOGICALAND_
   278,line 29
-  error,line 151
-  321 NONNAN_
-  322 NONZERO_
+  error,line 152
+  321 NAN_
+  322 NONNAN_
   258,t 0
-  323 OPEN_
-  324 RANGE_
-  325 SYSTEM_
+  323 NONZERO_
+  324 OPEN_
+  325 RANGE_
   275,line 26
   279,t 0
   280,t 0
-  326 TRANSPARENCY_
-  327 UP_
-  328 VIEW_
+  326 SYSTEM_
+  341,line 254
+  327 TRANSPARENCY_
+  328 UP_
   311,t 0
-  330 coordsys
-  329 ZERO_
-  331 wcssys
+  330 ZERO_
+  329 VIEW_
+  331 coordsys
   272,line 23
   332,t 1
-  332 numeric
-  337,line 218
-  333 blend
+  332 wcssys
+  337,line 216
+  333 numeric
   263,title WCSB
-  334 yesno
+  334 blend
   282,title WCSU
-  335 command
+  335 yesno
   311,title TRUE
-  336 @PSEUDO1
-  330,title {}
-  329,title ZERO
+  336 command
+  330,title ZERO
+  329,title VIEW
   268,line 19
-  337 mask
-  338 mark
-  334,line 205
-  340 start'
-  339 system
+  337 @PSEUDO1
+  338 mask
+  334,line 189
+  340 system
+  339 mark
   276,t 0
+  341 start'
   265,line 16
   307,t 0
   297,t 0
-  331,line 157
+  331,line 153
   328,t 0
   262,line 13
   0,t 0
@@ -1210,7 +1236,7 @@ array set mask::token_id_table {
   310,title OFF
   309,title ON
   299,title LIGHTEN
-  328,title VIEW
+  328,title UP
   258,line 8
   273,t 0
   324,line 82
@@ -1226,7 +1252,7 @@ array set mask::token_id_table {
   269,t 0
   270,t 0
   298,title HUE
-  327,title UP
+  327,title TRANSPARENCY
   314,line 72
   291,t 0
   301,t 0
@@ -1240,7 +1266,7 @@ array set mask::token_id_table {
   278,title WCSQ
   307,title YES
   297,title HARDLIGHT
-  326,title TRANSPARENCY
+  326,title SYSTEM
   287,t 0
   294,line 48
   304,line 58
@@ -1257,7 +1283,7 @@ array set mask::token_id_table {
   284,t 0
   306,title SOURCE
   296,title EXCLUSION
-  325,title SYSTEM
+  325,title RANGE
   315,t 0
   284,line 35
   336,t 1
@@ -1271,11 +1297,11 @@ array set mask::token_id_table {
   312,t 0
   305,title SOFTLIGHT
   295,title DIFFERENCE
-  324,title RANGE
+  324,title OPEN
   333,t 1
   274,line 25
   340,line 251
-  339,line 248
+  339,line 242
   271,line 22
   336,line 215
   277,t 0
@@ -1283,14 +1309,14 @@ array set mask::token_id_table {
   267,line 18
   298,t 0
   275,title WCSN
-  333,line 188
+  333,line 186
   294,title DARKEN
   304,title SCREEN
-  330,t 1
+  330,t 0
   329,t 0
-  323,title OPEN
+  323,title NONZERO
   264,line 15
-  330,line 152
+  330,line 88
   329,line 87
   261,line 12
   274,t 0
@@ -1303,7 +1329,8 @@ array set mask::token_id_table {
   323,line 81
   293,title COLORDODGE
   303,title SATURATION
-  322,title NONZERO
+  322,title NONNAN
+  341,title {}
   320,line 78
   319,line 77
   error error
@@ -1316,7 +1343,7 @@ array set mask::token_id_table {
   313,line 71
   292,title COLORBURN
   302,title OVERLAY
-  321,title NONNAN
+  321,title NAN
   340,title {}
   339,title {}
   267,t 0
@@ -1328,13 +1355,14 @@ array set mask::token_id_table {
   319,t 0
   306,line 60
   296,line 50
+  341,t 1
   272,title WCSK
   291,title COLOR
   293,line 47
   301,title MULTIPLY
   303,line 57
-  320,title NAN
-  319,title MARK
+  320,title MARK
+  319,title LOGICALAND
   338,title {}
   264,t 0
   285,t 0
@@ -1365,17 +1393,17 @@ array set mask::token_id_table {
   288,title integer
   317,title DOWN
   278,t 0
-  338,line 241
+  338,line 219
   336,title {}
   310,t 0
   309,t 0
   299,t 0
   269,line 20
   270,line 21
-  335,line 214
+  335,line 206
   331,t 1
   266,line 17
-  332,line 185
+  332,line 158
   268,title WCSG
   275,t 0
   263,line 14
@@ -1602,7 +1630,7 @@ proc mask::yyparse {} {
                     63 { MaskDestroyDialog }
                     64 { MaskClear }
                     65 { ProcessCmdSet mask color $2 MaskColor }
-                    66 { ProcessCmdSet mask mark $2 MaskMark }
+                    66 { MaskSetMark $2 }
                     67 { ProcessCmdSet2 mask low $2 high $3 MaskRange }
                     69 { ProcessCmdSet mask transparency $2 MaskTransparency }
                     70 { ProcessCmdSet mask mark $2 MaskMark }
@@ -1619,8 +1647,10 @@ proc mask::yyparse {} {
                     81 { set _ nan }
                     82 { set _ nonnan }
                     83 { set _ range }
-                    84 { ProcessCmdSet mask system $1 MaskSystem }
-                    85 { ProcessCmdSet mask system $1 MaskSystem }
+                    84 { set _ logicaland }
+                    85 { set _ [list logicaland $2] }
+                    86 { ProcessCmdSet mask system $1 MaskSystem }
+                    87 { ProcessCmdSet mask system $1 MaskSystem }
                 }
                 unsetupvalues $dc
                 # pop off tokens from the stack if normal rule

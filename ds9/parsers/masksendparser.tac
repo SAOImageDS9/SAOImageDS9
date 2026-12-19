@@ -19,7 +19,7 @@
 %%
 
 masksend : COLOR_ {ProcessSendCmdGet mask color}
- | MARK_ {ProcessSendCmdGet mask mark}
+ | MARK_ {ProcessSendMaskMark}
  | RANGE_ {ProcessSendCmdGet2 mask low high}
  | SYSTEM_ {ProcessSendCmdGet mask system}
  | TRANSPARENCY_ {ProcessSendCmdGet mask transparency}

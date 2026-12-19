@@ -1835,10 +1835,10 @@ $xpaset -p ds9 magnifier zoom 2<br>
 $xpaset -p ds9 magnifier cursor no<br>
 $xpaset -p ds9 magnifier region no</tt><br>
 <p><b><a name="mask" id="mask"></a>mask<br></b></p>
-<p>Controls mask parameters. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults for the next mask loaded. With one, they change a mask already loaded: masks are numbered from 1 in the order they were loaded, which is also the order they are blended in. <tt>view</tt> shows or hides one mask, <tt>delete</tt> removes it, and <tt>up</tt> and <tt>down</tt> move it one place toward or away from mask 1, which changes the blend order. Transparency, blend and system apply to all the masks in the frame. Each loaded mask can also be changed in the table in <b>Analysis&nbsp;&#8594;&nbsp;Mask Parameters</b>.</p>
+<p>Controls mask parameters. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults for the next mask loaded. With one, they change a mask already loaded: masks are numbered from 1 in the order they were loaded, which is also the order they are blended in. <tt>view</tt> shows or hides one mask, <tt>delete</tt> removes it, and <tt>up</tt> and <tt>down</tt> move it one place toward or away from mask 1, which changes the blend order. Transparency, blend and system apply to all the masks in the frame. The <tt>logicaland</tt> mark is for bit-flag masks such as JWST and Roman data quality (DQ) arrays: it marks a pixel when its integer value has any of the bits in &lt;bits&gt; set (a bitwise AND that is not zero), so <tt>mark logicaland 1</tt> marks bit 0 and <tt>mark logicaland 6</tt> marks bits 1 and 2. &lt;bits&gt; is a decimal integer; leave it out to keep the current one. <tt>get mask mark</tt> then returns both words, e.g. <tt>logicaland 6</tt>. Each loaded mask can also be changed in the table in <b>Analysis&nbsp;&#8594;&nbsp;Mask Parameters</b>.</p>
 <tt>Syntax:<br>
 mask [color &lt;color&gt;]<br>
-&nbsp;&nbsp;&nbsp; [mark zero|nonzero|nan|nonnan|range]<br>
+&nbsp;&nbsp;&nbsp; [mark zero|nonzero|nan|nonnan|range|logicaland [&lt;bits&gt;]]<br>
 &nbsp;&nbsp;&nbsp; [range &lt;low&gt; &lt;high&gt;]<br>
 &nbsp;&nbsp;&nbsp; [transparency &lt;value&gt;]<br>
 &nbsp;&nbsp;&nbsp; [blend source|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|hue|saturation|color|luminosity]<br>
@@ -1847,7 +1847,7 @@ mask [color &lt;color&gt;]<br>
 &nbsp;&nbsp;&nbsp; [load &lt;filename&gt;]<br>
 &nbsp;&nbsp;&nbsp; [open|close]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; color &lt;color&gt;]<br>
-&nbsp;&nbsp;&nbsp; [&lt;n&gt; mark zero|nonzero|nan|nonnan|range]<br>
+&nbsp;&nbsp;&nbsp; [&lt;n&gt; mark zero|nonzero|nan|nonnan|range|logicaland [&lt;bits&gt;]]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; range &lt;low&gt; &lt;high&gt;]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; view yes|no]<br>
 &nbsp;&nbsp;&nbsp; [&lt;n&gt; delete|up|down]<br>
@@ -1868,6 +1868,7 @@ $xpaget ds9 mask file 1<br>
 <br>
 $xpaset -p ds9 mask color red<br>
 $xpaset -p ds9 mask mark zero<br>
+$xpaset -p ds9 mask mark logicaland 6<br>
 $xpaset -p ds9 mask range 10 100<br>
 $xpaset -p ds9 mask transparency 50<br>
 $xpaset -p ds9 mask blend source<br>
@@ -1876,6 +1877,7 @@ $xpaset -p ds9 mask clear<br>
 $xpaset -p ds9 mask load foo.fits<br>
 $xpaset -p ds9 mask 2 color blue<br>
 $xpaset -p ds9 mask 2 mark range<br>
+$xpaset -p ds9 mask 2 mark logicaland 1<br>
 $xpaset -p ds9 mask 2 range 1 10<br>
 $xpaset -p ds9 mask 1 view no<br>
 $xpaset -p ds9 mask 2 up<br>

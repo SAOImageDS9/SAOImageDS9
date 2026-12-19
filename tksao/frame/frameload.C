@@ -1089,7 +1089,7 @@ Context* Frame::loadMask()
     return NULL;
   }
   FitsMask* msk =
-    new FitsMask(this, maskColorName, maskMark, maskLow, maskHigh);
+    new FitsMask(this, maskColorName, maskMark, maskLow, maskHigh, maskBits);
   mask.append(msk);
   return msk->context();
 }

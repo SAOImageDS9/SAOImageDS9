@@ -12,7 +12,9 @@ class Context;
 
 class FitsMask {
  public:
-  enum MaskType {ZERO, NONZERO, NaN, NONNaN, RANGE};
+  enum MaskType {ZERO, NONZERO, NaN, NONNaN, RANGE, LOGICALAND};
+
+  static unsigned long long toBits(double);
   enum MaskBlend {
     SOURCE, MULTIPLY, SCREEN, OVERLAY, DARKEN, LIGHTEN,
     COLOR_DODGE, COLOR_BURN, HARD_LIGHT, SOFT_LIGHT,
@@ -32,6 +34,7 @@ class FitsMask {
   MaskType mark_;
   double low_;
   double high_;
+  unsigned long long bits_; // LOGICALAND: marked if (value & bits_)
   int view_;
 
  protected:
@@ -39,7 +42,7 @@ class FitsMask {
   FitsMask* next_;
 
  public:
-  FitsMask(Base*, char*, MaskType, double, double);
+  FitsMask(Base*, char*, MaskType, double, double, unsigned long long);
   virtual ~FitsMask();
 
   Context* context() {return context_;}
@@ -48,11 +51,13 @@ class FitsMask {
   MaskType mark() {return mark_;}
   double low() {return low_;}
   double high() {return high_;}
+  unsigned long long bits() {return bits_;}
   int view() {return view_;}
 
   void setColorName(const char*);
   void setMark(MaskType mm) {mark_ = mm;}
   void setRange(double ll, double hh) {low_ = ll; high_ = hh;}
+  void setBits(unsigned long long bb) {bits_ = bb;}
   void setView(int vv) {view_ = vv;}
 
   FitsMask* previous() {return previous_;}

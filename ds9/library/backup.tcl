@@ -447,6 +447,16 @@ proc BackupFrameLoad {ch which fdir rdir channel} {
     }
 }
 
+# a load record's mark; records saved before logicaland have no bits
+proc BackupMaskMark {varname} {
+    upvar $varname param
+
+    if {![info exists param(mask,bits)]} {
+	return $param(mask,mark)
+    }
+    return [MaskMarkArgs $param(mask,mark) $param(mask,bits)]
+}
+
 # A mask reloads with the properties it was loaded with (the defaults
 # BackupFrameLoadParam sets first); bring it up to date with any change
 # made since, and its view. Guarded, so a mask that fails to reload
@@ -526,7 +536,7 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 		mask {
 		    puts $ch "MaskDialog"
 		    puts $ch "$which mask color $param(mask,color)"
-		    puts $ch "$which mask mark $param(mask,mark)"
+		    puts $ch "$which mask mark [BackupMaskMark param]"
 		    puts $ch "$which mask range $param(mask,low) $param(mask,high)"
 		}
 	    }
@@ -548,7 +558,7 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 		mask {
 		    puts $ch "MaskDialog"
 		    puts $ch "$which mask color $param(mask,color)"
-		    puts $ch "$which mask mark $param(mask,mark)"
+		    puts $ch "$which mask mark [BackupMaskMark param]"
 		    puts $ch "$which mask range $param(mask,low) $param(mask,high)"
 		}
 	    }
@@ -637,7 +647,7 @@ proc BackupFrameLoadParam {varname ch which fdir rdir channel} {
 	mask {
 	    puts $ch "MaskDialog"
 	    puts $ch "$which mask color $param(mask,color)"
-	    puts $ch "$which mask mark $param(mask,mark)"
+	    puts $ch "$which mask mark [BackupMaskMark param]"
 	    puts $ch "$which mask range $param(mask,low) $param(mask,high)"
 	}
     }

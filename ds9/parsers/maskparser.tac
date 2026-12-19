@@ -17,6 +17,7 @@
 %token DELETE_
 %token DOWN_
 %token LOAD_
+%token LOGICALAND_
 %token MARK_
 %token NAN_
 %token NONNAN_
@@ -47,7 +48,7 @@ mask : {global parse; set parse(result) mask}
  | CLOSE_ {MaskDestroyDialog}
  | CLEAR_ {MaskClear}
  | COLOR_ STRING_ {ProcessCmdSet mask color $2 MaskColor}
- | MARK_ mark {ProcessCmdSet mask mark $2 MaskMark}
+ | MARK_ mark {MaskSetMark $2}
  | RANGE_ numeric numeric {ProcessCmdSet2 mask low $2 high $3 MaskRange}
  | SYSTEM_ system
  | TRANSPARENCY_ numeric {ProcessCmdSet mask transparency $2 MaskTransparency}
@@ -69,6 +70,8 @@ mark : ZERO_ {set _ zero}
  | NAN_ {set _ nan}
  | NONNAN_ {set _ nonnan}
  | RANGE_ {set _ range}
+ | LOGICALAND_ {set _ logicaland}
+ | LOGICALAND_ INT_ {set _ [list logicaland $2]}
  ;
 
 system : coordsys {ProcessCmdSet mask system $1 MaskSystem}

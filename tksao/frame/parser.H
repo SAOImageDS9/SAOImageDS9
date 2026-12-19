@@ -238,204 +238,205 @@
      LIST_ = 454,
      LOAD_ = 455,
      LOCAL_ = 456,
-     LOG_ = 457,
-     LUMINOSITY_ = 458,
-     MACOSX_ = 459,
-     MAGNIFIER_ = 460,
-     MATCH_ = 461,
-     MAP_ = 462,
-     MARK_ = 463,
-     MARKER_ = 464,
-     MASK_ = 465,
-     MEDIAN_ = 466,
-     MESSAGE_ = 467,
-     METHOD_ = 468,
-     MINMAX_ = 469,
-     MINOR_ = 470,
-     MIP_ = 471,
-     MMAP_ = 472,
-     MMAPINCR_ = 473,
-     MOSAIC_ = 474,
-     MODE_ = 475,
-     MOTION_ = 476,
-     MULTICOLOR_ = 477,
-     MULTIPLY_ = 478,
-     MOVE_ = 479,
-     NAME_ = 480,
-     NAN_ = 481,
-     NATIVE_ = 482,
-     NAXES_ = 483,
-     NEW_ = 484,
-     NEXT_ = 485,
-     NO_ = 486,
-     NONE_ = 487,
-     NORMAL_ = 488,
-     NONNAN_ = 489,
-     NONZERO_ = 490,
-     NOW_ = 491,
-     NRRD_ = 492,
-     NUMBER_ = 493,
-     OBJECT_ = 494,
-     OFF_ = 495,
-     ON_ = 496,
-     ONLY_ = 497,
-     OPENARROW_ = 498,
-     OPENBOX_ = 499,
-     OPENCIRCLE_ = 500,
-     OPENTRIANGLE_ = 501,
-     OPTION_ = 502,
-     ORIENT_ = 503,
-     OVERLAY_ = 504,
-     PAN_ = 505,
-     PANNER_ = 506,
-     PARSER_ = 507,
-     PASTE_ = 508,
-     PERF_ = 509,
-     PHOTO_ = 510,
-     PHYSICAL_ = 511,
-     PIXEL_ = 512,
-     PLOT2D_ = 513,
-     PLOT3D_ = 514,
-     POINT_ = 515,
-     POINTER_ = 516,
-     POLYGON_ = 517,
-     POSTSCRIPT_ = 518,
-     POW_ = 519,
-     PRECISION_ = 520,
-     PRINT_ = 521,
-     PRESERVE_ = 522,
-     PROJECTION_ = 523,
-     PROPERTY_ = 524,
-     PUBLICATION_ = 525,
-     PROS_ = 526,
-     QUERY_ = 527,
-     RADIAL_ = 528,
-     RADIUS_ = 529,
-     RANGE_ = 530,
-     REGION_ = 531,
-     REPLACE_ = 532,
-     RESAMPLE_ = 533,
-     RESCAN_ = 534,
-     RESET_ = 535,
-     RESOLUTION_ = 536,
-     REVEAL_ = 537,
-     RGB_ = 538,
-     ROOT_ = 539,
-     ROTATE_ = 540,
-     RULER_ = 541,
-     SAMPLE_ = 542,
-     SAOIMAGE_ = 543,
-     SAOTNG_ = 544,
-     SAVE_ = 545,
-     SATURATION_ = 546,
-     SCALE_ = 547,
-     SCAN_ = 548,
-     SCIENTIFIC_ = 549,
-     SCOPE_ = 550,
-     SCREEN_ = 551,
-     SEGMENT_ = 552,
-     SELECT_ = 553,
-     SET_ = 554,
-     SEXAGESIMAL_ = 555,
-     SHAPE_ = 556,
-     SHADE_ = 557,
-     SHARED_ = 558,
-     SHIFT_ = 559,
-     SHMID_ = 560,
-     SHOW_ = 561,
-     SIGMA_ = 562,
-     SINH_ = 563,
-     SIZE_ = 564,
-     SLICE_ = 565,
-     SMMAP_ = 566,
-     SMOOTH_ = 567,
-     SOFTLIGHT_ = 568,
-     SOCKET_ = 569,
-     SOCKETGZ_ = 570,
-     SOURCE_ = 571,
-     SQRT_ = 572,
-     SQUARED_ = 573,
-     SSHARED_ = 574,
-     STATS_ = 575,
-     STATUS_ = 576,
-     STRENGTH_ = 577,
-     STYLE_ = 578,
-     SUM_ = 579,
-     SYNC_ = 580,
-     SYSTEM_ = 581,
-     TABLE_ = 582,
-     TAG_ = 583,
-     TEMPLATE_ = 584,
-     TEXT_ = 585,
-     THREADS_ = 586,
-     TIFF_ = 587,
-     THREED_ = 588,
-     THRESHOLD_ = 589,
-     THICK_ = 590,
-     TOP_ = 591,
-     TRANSPARENCY_ = 592,
-     TRIANGLE_ = 593,
-     TO_ = 594,
-     TOGGLE_ = 595,
-     TOPHAT_ = 596,
-     TRUE_ = 597,
-     TYPE_ = 598,
-     UNDO_ = 599,
-     UNHIGHLITE_ = 600,
-     UNLOAD_ = 601,
-     UNSELECT_ = 602,
-     UPDATE_ = 603,
-     UP_ = 604,
-     USER_ = 605,
-     VALUE_ = 606,
-     VAR_ = 607,
-     VIEW_ = 608,
-     VECTOR_ = 609,
-     VERSION_ = 610,
-     VERTEX_ = 611,
-     VERTICAL_ = 612,
-     WARP_ = 613,
-     WCS_ = 614,
-     WCSA_ = 615,
-     WCSB_ = 616,
-     WCSC_ = 617,
-     WCSD_ = 618,
-     WCSE_ = 619,
-     WCSF_ = 620,
-     WCSG_ = 621,
-     WCSH_ = 622,
-     WCSI_ = 623,
-     WCSJ_ = 624,
-     WCSK_ = 625,
-     WCSL_ = 626,
-     WCSM_ = 627,
-     WCSN_ = 628,
-     WCSO_ = 629,
-     WCSP_ = 630,
-     WCSQ_ = 631,
-     WCSR_ = 632,
-     WCSS_ = 633,
-     WCST_ = 634,
-     WCSU_ = 635,
-     WCSV_ = 636,
-     WCSW_ = 637,
-     WCSX_ = 638,
-     WCSY_ = 639,
-     WCSZ_ = 640,
-     WCS0_ = 641,
-     WFPC2_ = 642,
-     WIDTH_ = 643,
-     WIN32_ = 644,
-     XISF_ = 645,
-     XML_ = 646,
-     XY_ = 647,
-     YES_ = 648,
-     ZERO_ = 649,
-     ZMAX_ = 650,
-     ZSCALE_ = 651,
-     PIXMASK_ = 652,
-     ZOOM_ = 653,
-     FIELDS_ = 654
+     LOGICALAND_ = 457,
+     LOG_ = 458,
+     LUMINOSITY_ = 459,
+     MACOSX_ = 460,
+     MAGNIFIER_ = 461,
+     MATCH_ = 462,
+     MAP_ = 463,
+     MARK_ = 464,
+     MARKER_ = 465,
+     MASK_ = 466,
+     MEDIAN_ = 467,
+     MESSAGE_ = 468,
+     METHOD_ = 469,
+     MINMAX_ = 470,
+     MINOR_ = 471,
+     MIP_ = 472,
+     MMAP_ = 473,
+     MMAPINCR_ = 474,
+     MOSAIC_ = 475,
+     MODE_ = 476,
+     MOTION_ = 477,
+     MULTICOLOR_ = 478,
+     MULTIPLY_ = 479,
+     MOVE_ = 480,
+     NAME_ = 481,
+     NAN_ = 482,
+     NATIVE_ = 483,
+     NAXES_ = 484,
+     NEW_ = 485,
+     NEXT_ = 486,
+     NO_ = 487,
+     NONE_ = 488,
+     NORMAL_ = 489,
+     NONNAN_ = 490,
+     NONZERO_ = 491,
+     NOW_ = 492,
+     NRRD_ = 493,
+     NUMBER_ = 494,
+     OBJECT_ = 495,
+     OFF_ = 496,
+     ON_ = 497,
+     ONLY_ = 498,
+     OPENARROW_ = 499,
+     OPENBOX_ = 500,
+     OPENCIRCLE_ = 501,
+     OPENTRIANGLE_ = 502,
+     OPTION_ = 503,
+     ORIENT_ = 504,
+     OVERLAY_ = 505,
+     PAN_ = 506,
+     PANNER_ = 507,
+     PARSER_ = 508,
+     PASTE_ = 509,
+     PERF_ = 510,
+     PHOTO_ = 511,
+     PHYSICAL_ = 512,
+     PIXEL_ = 513,
+     PLOT2D_ = 514,
+     PLOT3D_ = 515,
+     POINT_ = 516,
+     POINTER_ = 517,
+     POLYGON_ = 518,
+     POSTSCRIPT_ = 519,
+     POW_ = 520,
+     PRECISION_ = 521,
+     PRINT_ = 522,
+     PRESERVE_ = 523,
+     PROJECTION_ = 524,
+     PROPERTY_ = 525,
+     PUBLICATION_ = 526,
+     PROS_ = 527,
+     QUERY_ = 528,
+     RADIAL_ = 529,
+     RADIUS_ = 530,
+     RANGE_ = 531,
+     REGION_ = 532,
+     REPLACE_ = 533,
+     RESAMPLE_ = 534,
+     RESCAN_ = 535,
+     RESET_ = 536,
+     RESOLUTION_ = 537,
+     REVEAL_ = 538,
+     RGB_ = 539,
+     ROOT_ = 540,
+     ROTATE_ = 541,
+     RULER_ = 542,
+     SAMPLE_ = 543,
+     SAOIMAGE_ = 544,
+     SAOTNG_ = 545,
+     SAVE_ = 546,
+     SATURATION_ = 547,
+     SCALE_ = 548,
+     SCAN_ = 549,
+     SCIENTIFIC_ = 550,
+     SCOPE_ = 551,
+     SCREEN_ = 552,
+     SEGMENT_ = 553,
+     SELECT_ = 554,
+     SET_ = 555,
+     SEXAGESIMAL_ = 556,
+     SHAPE_ = 557,
+     SHADE_ = 558,
+     SHARED_ = 559,
+     SHIFT_ = 560,
+     SHMID_ = 561,
+     SHOW_ = 562,
+     SIGMA_ = 563,
+     SINH_ = 564,
+     SIZE_ = 565,
+     SLICE_ = 566,
+     SMMAP_ = 567,
+     SMOOTH_ = 568,
+     SOFTLIGHT_ = 569,
+     SOCKET_ = 570,
+     SOCKETGZ_ = 571,
+     SOURCE_ = 572,
+     SQRT_ = 573,
+     SQUARED_ = 574,
+     SSHARED_ = 575,
+     STATS_ = 576,
+     STATUS_ = 577,
+     STRENGTH_ = 578,
+     STYLE_ = 579,
+     SUM_ = 580,
+     SYNC_ = 581,
+     SYSTEM_ = 582,
+     TABLE_ = 583,
+     TAG_ = 584,
+     TEMPLATE_ = 585,
+     TEXT_ = 586,
+     THREADS_ = 587,
+     TIFF_ = 588,
+     THREED_ = 589,
+     THRESHOLD_ = 590,
+     THICK_ = 591,
+     TOP_ = 592,
+     TRANSPARENCY_ = 593,
+     TRIANGLE_ = 594,
+     TO_ = 595,
+     TOGGLE_ = 596,
+     TOPHAT_ = 597,
+     TRUE_ = 598,
+     TYPE_ = 599,
+     UNDO_ = 600,
+     UNHIGHLITE_ = 601,
+     UNLOAD_ = 602,
+     UNSELECT_ = 603,
+     UPDATE_ = 604,
+     UP_ = 605,
+     USER_ = 606,
+     VALUE_ = 607,
+     VAR_ = 608,
+     VIEW_ = 609,
+     VECTOR_ = 610,
+     VERSION_ = 611,
+     VERTEX_ = 612,
+     VERTICAL_ = 613,
+     WARP_ = 614,
+     WCS_ = 615,
+     WCSA_ = 616,
+     WCSB_ = 617,
+     WCSC_ = 618,
+     WCSD_ = 619,
+     WCSE_ = 620,
+     WCSF_ = 621,
+     WCSG_ = 622,
+     WCSH_ = 623,
+     WCSI_ = 624,
+     WCSJ_ = 625,
+     WCSK_ = 626,
+     WCSL_ = 627,
+     WCSM_ = 628,
+     WCSN_ = 629,
+     WCSO_ = 630,
+     WCSP_ = 631,
+     WCSQ_ = 632,
+     WCSR_ = 633,
+     WCSS_ = 634,
+     WCST_ = 635,
+     WCSU_ = 636,
+     WCSV_ = 637,
+     WCSW_ = 638,
+     WCSX_ = 639,
+     WCSY_ = 640,
+     WCSZ_ = 641,
+     WCS0_ = 642,
+     WFPC2_ = 643,
+     WIDTH_ = 644,
+     WIN32_ = 645,
+     XISF_ = 646,
+     XML_ = 647,
+     XY_ = 648,
+     YES_ = 649,
+     ZERO_ = 650,
+     ZMAX_ = 651,
+     ZSCALE_ = 652,
+     PIXMASK_ = 653,
+     ZOOM_ = 654,
+     FIELDS_ = 655
    };
 #endif
 /* Tokens.  */
@@ -638,204 +639,205 @@
 #define LIST_ 454
 #define LOAD_ 455
 #define LOCAL_ 456
-#define LOG_ 457
-#define LUMINOSITY_ 458
-#define MACOSX_ 459
-#define MAGNIFIER_ 460
-#define MATCH_ 461
-#define MAP_ 462
-#define MARK_ 463
-#define MARKER_ 464
-#define MASK_ 465
-#define MEDIAN_ 466
-#define MESSAGE_ 467
-#define METHOD_ 468
-#define MINMAX_ 469
-#define MINOR_ 470
-#define MIP_ 471
-#define MMAP_ 472
-#define MMAPINCR_ 473
-#define MOSAIC_ 474
-#define MODE_ 475
-#define MOTION_ 476
-#define MULTICOLOR_ 477
-#define MULTIPLY_ 478
-#define MOVE_ 479
-#define NAME_ 480
-#define NAN_ 481
-#define NATIVE_ 482
-#define NAXES_ 483
-#define NEW_ 484
-#define NEXT_ 485
-#define NO_ 486
-#define NONE_ 487
-#define NORMAL_ 488
-#define NONNAN_ 489
-#define NONZERO_ 490
-#define NOW_ 491
-#define NRRD_ 492
-#define NUMBER_ 493
-#define OBJECT_ 494
-#define OFF_ 495
-#define ON_ 496
-#define ONLY_ 497
-#define OPENARROW_ 498
-#define OPENBOX_ 499
-#define OPENCIRCLE_ 500
-#define OPENTRIANGLE_ 501
-#define OPTION_ 502
-#define ORIENT_ 503
-#define OVERLAY_ 504
-#define PAN_ 505
-#define PANNER_ 506
-#define PARSER_ 507
-#define PASTE_ 508
-#define PERF_ 509
-#define PHOTO_ 510
-#define PHYSICAL_ 511
-#define PIXEL_ 512
-#define PLOT2D_ 513
-#define PLOT3D_ 514
-#define POINT_ 515
-#define POINTER_ 516
-#define POLYGON_ 517
-#define POSTSCRIPT_ 518
-#define POW_ 519
-#define PRECISION_ 520
-#define PRINT_ 521
-#define PRESERVE_ 522
-#define PROJECTION_ 523
-#define PROPERTY_ 524
-#define PUBLICATION_ 525
-#define PROS_ 526
-#define QUERY_ 527
-#define RADIAL_ 528
-#define RADIUS_ 529
-#define RANGE_ 530
-#define REGION_ 531
-#define REPLACE_ 532
-#define RESAMPLE_ 533
-#define RESCAN_ 534
-#define RESET_ 535
-#define RESOLUTION_ 536
-#define REVEAL_ 537
-#define RGB_ 538
-#define ROOT_ 539
-#define ROTATE_ 540
-#define RULER_ 541
-#define SAMPLE_ 542
-#define SAOIMAGE_ 543
-#define SAOTNG_ 544
-#define SAVE_ 545
-#define SATURATION_ 546
-#define SCALE_ 547
-#define SCAN_ 548
-#define SCIENTIFIC_ 549
-#define SCOPE_ 550
-#define SCREEN_ 551
-#define SEGMENT_ 552
-#define SELECT_ 553
-#define SET_ 554
-#define SEXAGESIMAL_ 555
-#define SHAPE_ 556
-#define SHADE_ 557
-#define SHARED_ 558
-#define SHIFT_ 559
-#define SHMID_ 560
-#define SHOW_ 561
-#define SIGMA_ 562
-#define SINH_ 563
-#define SIZE_ 564
-#define SLICE_ 565
-#define SMMAP_ 566
-#define SMOOTH_ 567
-#define SOFTLIGHT_ 568
-#define SOCKET_ 569
-#define SOCKETGZ_ 570
-#define SOURCE_ 571
-#define SQRT_ 572
-#define SQUARED_ 573
-#define SSHARED_ 574
-#define STATS_ 575
-#define STATUS_ 576
-#define STRENGTH_ 577
-#define STYLE_ 578
-#define SUM_ 579
-#define SYNC_ 580
-#define SYSTEM_ 581
-#define TABLE_ 582
-#define TAG_ 583
-#define TEMPLATE_ 584
-#define TEXT_ 585
-#define THREADS_ 586
-#define TIFF_ 587
-#define THREED_ 588
-#define THRESHOLD_ 589
-#define THICK_ 590
-#define TOP_ 591
-#define TRANSPARENCY_ 592
-#define TRIANGLE_ 593
-#define TO_ 594
-#define TOGGLE_ 595
-#define TOPHAT_ 596
-#define TRUE_ 597
-#define TYPE_ 598
-#define UNDO_ 599
-#define UNHIGHLITE_ 600
-#define UNLOAD_ 601
-#define UNSELECT_ 602
-#define UPDATE_ 603
-#define UP_ 604
-#define USER_ 605
-#define VALUE_ 606
-#define VAR_ 607
-#define VIEW_ 608
-#define VECTOR_ 609
-#define VERSION_ 610
-#define VERTEX_ 611
-#define VERTICAL_ 612
-#define WARP_ 613
-#define WCS_ 614
-#define WCSA_ 615
-#define WCSB_ 616
-#define WCSC_ 617
-#define WCSD_ 618
-#define WCSE_ 619
-#define WCSF_ 620
-#define WCSG_ 621
-#define WCSH_ 622
-#define WCSI_ 623
-#define WCSJ_ 624
-#define WCSK_ 625
-#define WCSL_ 626
-#define WCSM_ 627
-#define WCSN_ 628
-#define WCSO_ 629
-#define WCSP_ 630
-#define WCSQ_ 631
-#define WCSR_ 632
-#define WCSS_ 633
-#define WCST_ 634
-#define WCSU_ 635
-#define WCSV_ 636
-#define WCSW_ 637
-#define WCSX_ 638
-#define WCSY_ 639
-#define WCSZ_ 640
-#define WCS0_ 641
-#define WFPC2_ 642
-#define WIDTH_ 643
-#define WIN32_ 644
-#define XISF_ 645
-#define XML_ 646
-#define XY_ 647
-#define YES_ 648
-#define ZERO_ 649
-#define ZMAX_ 650
-#define ZSCALE_ 651
-#define PIXMASK_ 652
-#define ZOOM_ 653
-#define FIELDS_ 654
+#define LOGICALAND_ 457
+#define LOG_ 458
+#define LUMINOSITY_ 459
+#define MACOSX_ 460
+#define MAGNIFIER_ 461
+#define MATCH_ 462
+#define MAP_ 463
+#define MARK_ 464
+#define MARKER_ 465
+#define MASK_ 466
+#define MEDIAN_ 467
+#define MESSAGE_ 468
+#define METHOD_ 469
+#define MINMAX_ 470
+#define MINOR_ 471
+#define MIP_ 472
+#define MMAP_ 473
+#define MMAPINCR_ 474
+#define MOSAIC_ 475
+#define MODE_ 476
+#define MOTION_ 477
+#define MULTICOLOR_ 478
+#define MULTIPLY_ 479
+#define MOVE_ 480
+#define NAME_ 481
+#define NAN_ 482
+#define NATIVE_ 483
+#define NAXES_ 484
+#define NEW_ 485
+#define NEXT_ 486
+#define NO_ 487
+#define NONE_ 488
+#define NORMAL_ 489
+#define NONNAN_ 490
+#define NONZERO_ 491
+#define NOW_ 492
+#define NRRD_ 493
+#define NUMBER_ 494
+#define OBJECT_ 495
+#define OFF_ 496
+#define ON_ 497
+#define ONLY_ 498
+#define OPENARROW_ 499
+#define OPENBOX_ 500
+#define OPENCIRCLE_ 501
+#define OPENTRIANGLE_ 502
+#define OPTION_ 503
+#define ORIENT_ 504
+#define OVERLAY_ 505
+#define PAN_ 506
+#define PANNER_ 507
+#define PARSER_ 508
+#define PASTE_ 509
+#define PERF_ 510
+#define PHOTO_ 511
+#define PHYSICAL_ 512
+#define PIXEL_ 513
+#define PLOT2D_ 514
+#define PLOT3D_ 515
+#define POINT_ 516
+#define POINTER_ 517
+#define POLYGON_ 518
+#define POSTSCRIPT_ 519
+#define POW_ 520
+#define PRECISION_ 521
+#define PRINT_ 522
+#define PRESERVE_ 523
+#define PROJECTION_ 524
+#define PROPERTY_ 525
+#define PUBLICATION_ 526
+#define PROS_ 527
+#define QUERY_ 528
+#define RADIAL_ 529
+#define RADIUS_ 530
+#define RANGE_ 531
+#define REGION_ 532
+#define REPLACE_ 533
+#define RESAMPLE_ 534
+#define RESCAN_ 535
+#define RESET_ 536
+#define RESOLUTION_ 537
+#define REVEAL_ 538
+#define RGB_ 539
+#define ROOT_ 540
+#define ROTATE_ 541
+#define RULER_ 542
+#define SAMPLE_ 543
+#define SAOIMAGE_ 544
+#define SAOTNG_ 545
+#define SAVE_ 546
+#define SATURATION_ 547
+#define SCALE_ 548
+#define SCAN_ 549
+#define SCIENTIFIC_ 550
+#define SCOPE_ 551
+#define SCREEN_ 552
+#define SEGMENT_ 553
+#define SELECT_ 554
+#define SET_ 555
+#define SEXAGESIMAL_ 556
+#define SHAPE_ 557
+#define SHADE_ 558
+#define SHARED_ 559
+#define SHIFT_ 560
+#define SHMID_ 561
+#define SHOW_ 562
+#define SIGMA_ 563
+#define SINH_ 564
+#define SIZE_ 565
+#define SLICE_ 566
+#define SMMAP_ 567
+#define SMOOTH_ 568
+#define SOFTLIGHT_ 569
+#define SOCKET_ 570
+#define SOCKETGZ_ 571
+#define SOURCE_ 572
+#define SQRT_ 573
+#define SQUARED_ 574
+#define SSHARED_ 575
+#define STATS_ 576
+#define STATUS_ 577
+#define STRENGTH_ 578
+#define STYLE_ 579
+#define SUM_ 580
+#define SYNC_ 581
+#define SYSTEM_ 582
+#define TABLE_ 583
+#define TAG_ 584
+#define TEMPLATE_ 585
+#define TEXT_ 586
+#define THREADS_ 587
+#define TIFF_ 588
+#define THREED_ 589
+#define THRESHOLD_ 590
+#define THICK_ 591
+#define TOP_ 592
+#define TRANSPARENCY_ 593
+#define TRIANGLE_ 594
+#define TO_ 595
+#define TOGGLE_ 596
+#define TOPHAT_ 597
+#define TRUE_ 598
+#define TYPE_ 599
+#define UNDO_ 600
+#define UNHIGHLITE_ 601
+#define UNLOAD_ 602
+#define UNSELECT_ 603
+#define UPDATE_ 604
+#define UP_ 605
+#define USER_ 606
+#define VALUE_ 607
+#define VAR_ 608
+#define VIEW_ 609
+#define VECTOR_ 610
+#define VERSION_ 611
+#define VERTEX_ 612
+#define VERTICAL_ 613
+#define WARP_ 614
+#define WCS_ 615
+#define WCSA_ 616
+#define WCSB_ 617
+#define WCSC_ 618
+#define WCSD_ 619
+#define WCSE_ 620
+#define WCSF_ 621
+#define WCSG_ 622
+#define WCSH_ 623
+#define WCSI_ 624
+#define WCSJ_ 625
+#define WCSK_ 626
+#define WCSL_ 627
+#define WCSM_ 628
+#define WCSN_ 629
+#define WCSO_ 630
+#define WCSP_ 631
+#define WCSQ_ 632
+#define WCSR_ 633
+#define WCSS_ 634
+#define WCST_ 635
+#define WCSU_ 636
+#define WCSV_ 637
+#define WCSW_ 638
+#define WCSX_ 639
+#define WCSY_ 640
+#define WCSZ_ 641
+#define WCS0_ 642
+#define WFPC2_ 643
+#define WIDTH_ 644
+#define WIN32_ 645
+#define XISF_ 646
+#define XML_ 647
+#define XY_ 648
+#define YES_ 649
+#define ZERO_ 650
+#define ZMAX_ 651
+#define ZSCALE_ 652
+#define PIXMASK_ 653
+#define ZOOM_ 654
+#define FIELDS_ 655
 
 
 
@@ -853,7 +855,7 @@ typedef union YYSTYPE
   int dash[2];
 }
 /* Line 1529 of yacc.c.  */
-#line 857 "frame/parser.H"
+#line 859 "frame/parser.H"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1

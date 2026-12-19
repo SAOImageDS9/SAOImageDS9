@@ -357,7 +357,7 @@ proc masksend::yyparse {} {
                 set yylval [lindex $value_stack end]
                 switch -- $rule {
                     1 { ProcessSendCmdGet mask color }
-                    2 { ProcessSendCmdGet mask mark }
+                    2 { ProcessSendMaskMark }
                     3 { ProcessSendCmdGet2 mask low high }
                     4 { ProcessSendCmdGet mask system }
                     5 { ProcessSendCmdGet mask transparency }

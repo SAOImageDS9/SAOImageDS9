@@ -29,6 +29,7 @@ proc MaskDef {} {
     set mask(mark) nonzero
     set mask(low) 0
     set mask(high) 0
+    set mask(bits) 1
     set mask(blend) screen
 
     array set pmask [array get mask]
@@ -39,10 +40,50 @@ proc MaskMark {} {
     global current
 
     if {$current(frame) != {}} {
-	$current(frame) mask mark $mask(mark)
+	$current(frame) mask mark {*}[MaskMarkArgs $mask(mark) $mask(bits)]
 	# for backward compatibility
-	set mask(mark) [$current(frame) get mask mark]
+	set mask(mark) [lindex [$current(frame) get mask mark] 0]
     }
+}
+
+# logicaland carries its bit pattern: the mark is "logicaland <bits>"
+proc MaskMarkArgs {mark bits} {
+    if {$mark == {logicaland}} {
+	return [list $mark $bits]
+    }
+    return [list $mark]
+}
+
+# a bit pattern as an integer, decimal or 0x hex; {} if not one
+proc MaskBitsValue {bits} {
+    set bits [string trim $bits]
+    if {![string is entier -strict $bits]} {
+	return {}
+    }
+    return [expr {$bits + 0}]
+}
+
+# mask mark <mark> | mask mark logicaland [<bits>]
+proc MaskSetMark {value} {
+    global mask
+
+    if {[llength $value] > 1} {
+	set bits [MaskBitsValue [lindex $value 1]]
+	if {$bits == {}} {
+	    Error "[msgcat::mc {Invalid bit pattern}]: [lindex $value 1]"
+	    return
+	}
+	set mask(bits) $bits
+    }
+    set mask(mark) [lindex $value 0]
+    MaskMark
+}
+
+proc ProcessSendMaskMark {} {
+    global mask
+    global parse
+
+    $parse(proc) $parse(id) "[MaskMarkArgs $mask(mark) $mask(bits)]\n"
 }
 
 proc MaskBlend {} {
@@ -191,6 +232,18 @@ proc MaskIndexedCmd {nn key value} {
     set cnt [$which get mask count]
     switch -- $key {
 	range {$which mask $nn range [lindex $value 0] [lindex $value 1]}
+	mark {
+	    if {[llength $value] > 1} {
+		set bits [MaskBitsValue [lindex $value 1]]
+		if {$bits == {}} {
+		    Error "[msgcat::mc {Invalid bit pattern}]: [lindex $value 1]"
+		    return
+		}
+		$which mask $nn mark [lindex $value 0] $bits
+	    } else {
+		$which mask $nn mark $value
+	    }
+	}
 	view {$which mask $nn view [expr {$value ? {yes} : {no}}]}
 	delete {
 	    $which mask $nn delete
@@ -339,13 +392,14 @@ proc MaskDialog {} {
     ttk::label $f.tmark -text [msgcat::mc {Block Pixel}]
     ttk::label $f.tlow -text [msgcat::mc {Low}]
     ttk::label $f.thigh -text [msgcat::mc {High}]
+    ttk::label $f.tbits -text [msgcat::mc {Bits}]
     ttk::label $f.tmove -text [msgcat::mc {Move}]
     ttk::label $f.tdelete -text [msgcat::mc {Delete}]
     ttk::label $f.none -text [msgcat::mc {No masks loaded}]
 
     grid $f.tnum $f.tfile $f.tview $f.tcolor $f.tmark $f.tlow $f.thigh \
-	$f.tmove $f.tdelete -padx 2 -pady 2 -sticky w
-    grid $f.none -columnspan 9 -padx 2 -pady 2 -sticky w
+	$f.tbits $f.tmove $f.tdelete -padx 2 -pady 2 -sticky w
+    grid $f.none -columnspan 10 -padx 2 -pady 2 -sticky w
     grid columnconfigure $f 1 -weight 1
 
     # Fini
@@ -372,7 +426,8 @@ proc MaskMakeRow {f nn} {
     ColorMenuButton $f.color$nn maskrow color,$nn [list MaskRowColor $nn]
 
     ttk::combobox $f.mark$nn -textvariable maskrow(mark,$nn) \
-	-values {zero nonzero nan nonnan range} -state readonly -width 8
+	-values {zero nonzero nan nonnan range logicaland} -state readonly \
+	-width 10
     bind $f.mark$nn <<ComboboxSelected>> [list MaskRowMark $nn]
 
     ttk::entry $f.low$nn -textvariable maskrow(low,$nn) -width 10
@@ -381,6 +436,9 @@ proc MaskMakeRow {f nn} {
 	bind $ww <Return> [list MaskRowRange $nn]
 	bind $ww <FocusOut> [list MaskRowRange $nn]
     }
+    ttk::entry $f.bits$nn -textvariable maskrow(bits,$nn) -width 10
+    bind $f.bits$nn <Return> [list MaskRowBits $nn]
+    bind $f.bits$nn <FocusOut> [list MaskRowBits $nn]
 
     # as the multicolor layer rows: < toward mask 1, > away from it
     ttk::frame $f.move$nn
@@ -394,12 +452,13 @@ proc MaskMakeRow {f nn} {
 	-command [list MaskIndexedCmd $nn delete {}]
 
     grid $f.num$nn $f.file$nn $f.view$nn $f.color$nn $f.mark$nn \
-	$f.low$nn $f.high$nn $f.move$nn $f.delete$nn -padx 2 -pady 2 -sticky w
+	$f.low$nn $f.high$nn $f.bits$nn $f.move$nn $f.delete$nn \
+	-padx 2 -pady 2 -sticky w
 }
 
 proc MaskClearRows {f} {
     foreach child [winfo children $f] {
-	if {[regexp {^(num|file|view|color|mark|low|high|move|delete)[0-9]+$} \
+	if {[regexp {^(num|file|view|color|mark|low|high|bits|move|delete)[0-9]+$} \
 		 [winfo name $child]]} {
 	    destroy $child
 	}
@@ -421,6 +480,11 @@ proc MaskRowRangeState {nn} {
     }
     $f.low$nn configure -state $state
     $f.high$nn configure -state $state
+    if {$maskrow(mark,$nn) == {logicaland}} {
+	$f.bits$nn configure -state normal
+    } else {
+	$f.bits$nn configure -state disabled
+    }
 }
 
 proc MaskRowView {nn} {
@@ -466,8 +530,48 @@ proc MaskRowMark {nn} {
     if {$which == {}} {
 	return
     }
-    $which mask $nn mark $maskrow(mark,$nn)
+    if {$maskrow(mark,$nn) == {logicaland}} {
+	set bits [MaskBitsValue $maskrow(bits,$nn)]
+	if {$bits == {}} {
+	    set bits 1
+	}
+	set maskrow(bits,$nn) $bits
+	$which mask $nn mark logicaland $bits
+    } else {
+	$which mask $nn mark $maskrow(mark,$nn)
+    }
     MaskRowRangeState $nn
+}
+
+proc MaskRowBits {nn} {
+    global imask
+    global maskrow
+
+    if {$imask(updating)} {
+	return
+    }
+    set which [MaskCurrentFrame]
+    if {$which == {}} {
+	return
+    }
+    # nothing to do if the row went away with its mask (FocusOut)
+    if {$nn > [$which get mask count] || ![info exists maskrow(bits,$nn)]} {
+	return
+    }
+    set cur [$which get mask mark $nn]
+    if {[lindex $cur 0] != {logicaland}} {
+	return
+    }
+    set bits [MaskBitsValue $maskrow(bits,$nn)]
+    if {$bits == {}} {
+	set maskrow(bits,$nn) [lindex $cur 1]
+	return
+    }
+    set maskrow(bits,$nn) $bits
+    if {$bits == [lindex $cur 1]} {
+	return
+    }
+    $which mask $nn mark logicaland $bits
 }
 
 proc MaskRowRange {nn} {
@@ -536,7 +640,13 @@ proc UpdateMaskDialog {} {
 	set maskrow(file,$ii) [$which get mask file name $ii]
 	set maskrow(view,$ii) [$which get mask view $ii]
 	set maskrow(color,$ii) [$which get mask color $ii]
-	set maskrow(mark,$ii) [$which get mask mark $ii]
+	set mark [$which get mask mark $ii]
+	set maskrow(mark,$ii) [lindex $mark 0]
+	if {[llength $mark] > 1} {
+	    set maskrow(bits,$ii) [lindex $mark 1]
+	} elseif {![info exists maskrow(bits,$ii)]} {
+	    set maskrow(bits,$ii) {}
+	}
 	set range [$which get mask range $ii]
 	set maskrow(low,$ii) [lindex $range 0]
 	set maskrow(high,$ii) [lindex $range 1]
@@ -579,7 +689,11 @@ proc UpdateMaskMenu {} {
     set mask(system) [$current(frame) get mask system]
 
     set mask(color) [$current(frame) get mask color]
-    set mask(mark) [$current(frame) get mask mark]
+    set mark [$current(frame) get mask mark]
+    set mask(mark) [lindex $mark 0]
+    if {[llength $mark] > 1} {
+	set mask(bits) [lindex $mark 1]
+    }
     set mask(blend) [$current(frame) get mask blend]
     set range [$current(frame) get mask range]
     set mask(low) [lindex $range 0]
@@ -606,7 +720,8 @@ proc MaskLoad {} {
     if {$current(frame) != {}} {
 	if {$rr} {
 	    $current(frame) mask color $mask(color)
-	    $current(frame) mask mark $mask(mark)
+	    $current(frame) mask mark \
+		{*}[MaskMarkArgs $mask(mark) $mask(bits)]
 	    $current(frame) mask range $mask(low) $mask(high)
 	}
     }
@@ -624,6 +739,7 @@ proc MaskParamsDialog {} {
     set ed2(mark) $mask(mark)
     set ed2(low) $mask(low)
     set ed2(high) $mask(high)
+    set ed2(bits) $mask(bits)
 
     DialogCreate $w [msgcat::mc {Mask Parameters}] ed2(ok)
 
@@ -647,6 +763,8 @@ proc MaskParamsDialog {} {
 	-variable ed2(mark) -value nonnan
     $mb add radiobutton -label [msgcat::mc {Range}] \
 	-variable ed2(mark) -value range
+    $mb add radiobutton -label [msgcat::mc {Logical AND}] \
+	-variable ed2(mark) -value logicaland
 
     ttk::label $f.rangetitle -text [msgcat::mc {Range}]
     ttk::entry $f.low -textvariable ed2(low) -width 13
@@ -654,7 +772,11 @@ proc MaskParamsDialog {} {
 
     grid $f.colortitle $f.colorbutton -padx 2 -pady 2 -sticky w
     grid $f.marktitle $f.markbutton -padx 2 -pady 2 -sticky w
+    ttk::label $f.bitstitle -text [msgcat::mc {Bits}]
+    ttk::entry $f.bits -textvariable ed2(bits) -width 13
+
     grid $f.rangetitle $f.low $f.high -padx 2 -pady 2 -sticky w
+    grid $f.bitstitle $f.bits -padx 2 -pady 2 -sticky w
 
     # Buttons
     set f [ttk::frame $w.buttons]
@@ -678,6 +800,10 @@ proc MaskParamsDialog {} {
 	set mask(mark) $ed2(mark)
 	set mask(low) $ed2(low)
 	set mask(high) $ed2(high)
+	set bits [MaskBitsValue $ed2(bits)]
+	if {$bits != {}} {
+	    set mask(bits) $bits
+	}
     }
 
     set rr $ed2(ok)

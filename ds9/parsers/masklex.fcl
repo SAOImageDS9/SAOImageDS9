@@ -13,6 +13,7 @@ clear	    {return $CLEAR_}
 delete	    {return $DELETE_}
 down	    {return $DOWN_}
 load	    {return $LOAD_}
+logicaland  {return $LOGICALAND_}
 mark	    {return $MARK_}
 nan	    {return $NAN_}
 nonnan	    {return $NONNAN_}

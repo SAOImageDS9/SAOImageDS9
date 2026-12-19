@@ -1,7 +1,8 @@
 # TODO: per-mask properties table in the Mask Parameters dialog
 
-Status (2026-12-19): **phases 1 and 2 implemented** on branch `mask_props`.
-Phase 1 is committed (`1b3398f90`); phase 2 is uncommitted. `Tests/mask.sh`
+Status (2026-12-19): **phases 1 and 2 implemented** on branch `mask_props`
+(`1b3398f90`, `c0b74af72`; PR #509). A `logicaland` mark followed (see
+"Logicaland mark" below). `Tests/mask.sh`
 (66 checks) passes: per-mask get/set over XPA and the command line, view
 on/off verified by saveimage hashes (all hidden = no masks; mask 1 alone =
 a fresh single-mask load), the dialog table, backup/restore of changed
@@ -351,6 +352,30 @@ it must get its **current** ones, including view.
 - Per-mask delete / up / down (C++ + table buttons + `.mN` renumbering).
 - Not doing (user, 2026-12-19): mosaic-mask-as-one-mask (gotcha 1 stays:
   one row per tile), and per-mask transparency/blend (frame-wide stays).
+
+**Logicaland mark** (done, after phase 2)
+- New mark for bit-flag masks (JWST/Roman DQ): a pixel is marked when
+  `(value & bits) != 0`. User decision (2026-12-19): the bits are **part
+  of the mark** -- `mask mark logicaland <bits>`, `mask <n> mark
+  logicaland <bits>`, and `get mask mark [<n>]` returns `logicaland
+  <bits>`. Bits are optional in a set (the current ones are kept); default
+  1. Internally the mark and bits stay separate (`mask(mark)` is one word
+  for the menus; `mask(bits)`, `FitsMask::bits_`, `Frame::maskBits`).
+- Pixels are read with `getValueDouble`, not the float the other marks
+  use, so 2^31+1 keeps bit 0. `FitsMask::toBits()` converts: negatives
+  keep their two's complement bits (signed 32/64-bit sign bit), NaN -> 0.
+- Needed a `lex.L` change: the new `logicaland` keyword, and the INT rule
+  now returns REAL for integers outside `int` (it used `atoi`, so 2^31,
+  bit 31, overflowed). `lex.C` regenerated with the characterized-churn
+  recipe (AGENTS.md): what remains against fresh flex output is exactly
+  the no-op churn.
+- Bits in commands are decimal `INT_` only: a `STRING_` alternative would
+  swallow the next `-option` on the command line. The dialog and table
+  entries also accept hex (`0x6`, normalized to decimal). A non-integer
+  bits word (`mask 1 mark logicaland x4`) is an error, but the mark still
+  changes to logicaland with the old bits, as other trailing-junk
+  commands do (the `mask STRING_` rule accepts and errors).
+- Not done: 64-bit values above 2^53 lose low bits through the double.
 
 ---
 

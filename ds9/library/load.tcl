@@ -457,6 +457,7 @@ proc ProcessLoadSaveParams {varname} {
 	    global mask
 	    set ${varname}(mask,color) $mask(color)
 	    set ${varname}(mask,mark) $mask(mark)
+	    set ${varname}(mask,bits) $mask(bits)
 	    set ${varname}(mask,low) $mask(low)
 	    set ${varname}(mask,high) $mask(high)
 	}

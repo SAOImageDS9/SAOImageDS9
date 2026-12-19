@@ -40,6 +40,7 @@ Frame::Frame(Tcl_Interp* i, Tk_Canvas c, Tk_Item* item)
   maskMark = FitsMask::NONZERO;
   maskLow = 0;
   maskHigh = 0;
+  maskBits = 1;
   maskSystem = Coord::WCS;
 }
 
@@ -378,6 +379,7 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
   FitsMask::MaskType mark = msk->mark();
   double low = msk->low();
   double high = msk->high();
+  unsigned long long bits = msk->bits();
 
   XColor* maskColor = getXColor(msk->colorName());
 
@@ -442,6 +444,19 @@ unsigned char* Frame::fillMask(FitsMask* msk, int width, int height,
 	      *(dest+3) = 1;
 	    }
 	    break;
+	  case FitsMask::LOGICALAND: {
+	    // bit flags (e.g. JWST/Roman DQ): read as double, which holds
+	    // any 32-bit value exactly, not float, which does not
+	    double dv =
+	      tt.ptr->getValueDouble(long(yy)*tt.srcw + long(xx));
+	    if (FitsMask::toBits(dv) & bits) {
+	      *dest = ((unsigned char)maskColor->red);
+	      *(dest+1) = ((unsigned char)maskColor->green);
+	      *(dest+2) = ((unsigned char)maskColor->blue);
+	      *(dest+3) = 1;
+	    }
+	    break;
+	  }
 	  }
 
 	  break;
@@ -703,7 +718,7 @@ void Frame::getMaskColorCmd()
   Tcl_AppendResult(interp, maskColorName, NULL);
 }
 
-void Frame::printMaskMark(FitsMask::MaskType mm)
+void Frame::printMaskMark(FitsMask::MaskType mm, unsigned long long bb)
 {
   switch (mm) {
   case FitsMask::ZERO:
@@ -721,12 +736,18 @@ void Frame::printMaskMark(FitsMask::MaskType mm)
   case FitsMask::RANGE:
     Tcl_AppendResult(interp, "range", NULL);
     break;
+  case FitsMask::LOGICALAND: {
+    ostringstream str;
+    str << "logicaland " << bb << ends;
+    Tcl_AppendResult(interp, str.str().c_str(), NULL);
+    break;
+  }
   }
 }
 
 void Frame::getMaskMarkCmd()
 {
-  printMaskMark(maskMark);
+  printMaskMark(maskMark, maskBits);
 }
 
 void Frame::getMaskRangeCmd()
@@ -826,7 +847,7 @@ void Frame::getMaskMarkCmd(int nn)
     result = TCL_ERROR;
     return;
   }
-  printMaskMark(mptr->mark());
+  printMaskMark(mptr->mark(), mptr->bits());
 }
 
 void Frame::getMaskRangeCmd(int nn)
@@ -882,6 +903,18 @@ void Frame::maskMarkCmd(int nn, FitsMask::MaskType mm)
     return;
   }
   mptr->setMark(mm);
+  update(BASE);
+}
+
+void Frame::maskMarkCmd(int nn, FitsMask::MaskType mm, double bb)
+{
+  FitsMask* mptr = findMask(nn);
+  if (!mptr) {
+    result = TCL_ERROR;
+    return;
+  }
+  mptr->setMark(mm);
+  mptr->setBits(FitsMask::toBits(bb));
   update(BASE);
 }
 

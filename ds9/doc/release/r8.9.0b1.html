@@ -391,6 +391,14 @@ deleted. New commands do the same from the command line, XPA and SAMP:
 were loaded; without a number, <code>mask color|mark|range</code> still
 set the defaults for the next mask. Backups keep each mask's current
 settings and order.</li>
+<li><strong>Bit-flag masks:</strong> A new block-pixel mark,
+<code>logicaland</code>, is for masks whose pixels are bit flags, such
+as JWST and Roman data quality (DQ) arrays. It marks the pixels whose
+value has any of a chosen set of bits on: <code>mask mark logicaland
+6</code> marks bits 1 and 2. The bits are set with the mark on the
+command line, XPA and SAMP, and in the Mask Parameters dialog and its
+table (which also take hex, such as <code>0x6</code>). Values are read
+whole, so the high bits of 32-bit flags work too.</li>
 </ul>
 <h3 id="opening-and-reading-files">Opening and reading files</h3>
 <ul>

@@ -2487,10 +2487,10 @@ void Base::printDistFromRef(FitsImage* ptr,
 }
 
 void Base::printAngleFromRef(double aa, Coord::CoordSystem sys,
-			     Coord::SkyFrame sky)
+			     Coord::SkyFrame sky, FitsImage* tile)
 {
   ostringstream str;
-  listAngleFromRef(str, aa, sys, sky);
+  listAngleFromRef(str, aa, sys, sky, tile);
   str << ends;
   Tcl_AppendResult(interp, str.str().c_str(), NULL);
 }

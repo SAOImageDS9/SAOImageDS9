@@ -481,7 +481,8 @@ public:
   void printLenFromRef(FitsImage*, double, Coord::CoordSystem, Coord::DistFormat);
   void printLenFromRef(FitsImage*, const Vector&, Coord::CoordSystem, Coord::DistFormat);
   void printDistFromRef(FitsImage*, const Vector&, const Vector&, Coord::CoordSystem, Coord::DistFormat);
-  void printAngleFromRef(double, Coord::CoordSystem, Coord::SkyFrame);
+  void printAngleFromRef(double, Coord::CoordSystem, Coord::SkyFrame,
+			 FitsImage* =NULL);
 
   void ps();
   int pdfCmd(Tcl_Obj*, Tcl_Size, Tcl_Obj *const []);
@@ -619,12 +620,17 @@ public:
 
   virtual Vector mapFromRef(const Vector&, Coord::InternalSystem) =0;
   virtual Vector mapToRef(const Vector&, Coord::InternalSystem) =0;
-  double mapAngleFromRef(double,Coord::CoordSystem,Coord::SkyFrame =Coord::ICRS);
-  double mapAngleToRef(double, Coord::CoordSystem, Coord::SkyFrame =Coord::ICRS);
+  // The FitsImage* is the tile the angle belongs to, for IMAGE/PHYSICAL/
+  // ...: its own pixel axes may be rotated against the frame's ref (a WCS
+  // mosaic tile other than the first). NULL keeps the ref angle as is.
+  double mapAngleFromRef(double,Coord::CoordSystem,Coord::SkyFrame =Coord::ICRS,
+			 FitsImage* =NULL);
+  double mapAngleToRef(double, Coord::CoordSystem, Coord::SkyFrame =Coord::ICRS,
+		       FitsImage* =NULL);
   void listAngleFromRef(ostream&, double, Coord::CoordSystem,
-			Coord::SkyFrame =Coord::ICRS);
+			Coord::SkyFrame =Coord::ICRS, FitsImage* =NULL);
   void listAngleFromRef(ostream&, double, double, Coord::CoordSystem,
-			Coord::SkyFrame =Coord::ICRS);
+			Coord::SkyFrame =Coord::ICRS, FitsImage* =NULL);
 
   int parse(istringstream&);
 

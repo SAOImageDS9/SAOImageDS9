@@ -520,9 +520,9 @@ void Cpanda::listA(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
   str << type_ << '(';
   ptr->listFromRef(str,center,sys,sky,format);
   str << ',';
-  parent->listAngleFromRef(str,a1,sys,sky);
+  parent->listAngleFromRef(str,a1,sys,sky,ptr);
   str << ',';
-  parent->listAngleFromRef(str,a2,a1,sys,sky);
+  parent->listAngleFromRef(str,a2,a1,sys,sky,ptr);
   str << ',';
   str << numAngles_-1;
   str << ',';
@@ -554,9 +554,9 @@ void Cpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
       str << type_ << '(';
       ptr->listFromRef(str,center,sys,sky,format);
       str << ',';
-      parent->listAngleFromRef(str,a1,sys,sky);
+      parent->listAngleFromRef(str,a1,sys,sky,ptr);
       str << ',';
-      parent->listAngleFromRef(str,a2,a1,sys,sky);
+      parent->listAngleFromRef(str,a2,a1,sys,sky,ptr);
       str << ",1,";
       ptr->listLenFromRef(str,annuli_[ii-1][0],sys,Coord::ARCSEC);
       if (ptr->hasWCSCel(sys))
@@ -575,7 +575,7 @@ void Cpanda::listB(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
 	if (ii==1 && jj==1 && !strip) {
 	  str << '(';
 	  for (int kk=0; kk<numAngles_; kk++) {
-	    parent->listAngleFromRef(str,angles_[kk],sys,sky);
+	    parent->listAngleFromRef(str,angles_[kk],sys,sky,ptr);
 	    str << ((kk<numAngles_-1) ? ' ' : ')');
 	  }
 	  str << '(';

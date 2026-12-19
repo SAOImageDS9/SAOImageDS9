@@ -292,7 +292,7 @@ void Box::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
     str << ',';
     ptr->listLenFromRef(str,annuli_[0],sys);
     str << ',';
-    parent->listAngleFromRef(str,angle,sys);
+    parent->listAngleFromRef(str,angle,sys,sky,ptr);
     break;
   default:
     ptr->listFromRef(str,center,sys,sky,format);
@@ -301,7 +301,7 @@ void Box::list(ostream& str, Coord::CoordSystem sys, Coord::SkyFrame sky,
       str << setunit('"');
     ptr->listLenFromRef(str,annuli_[0],sys,Coord::ARCSEC);
     str << ',';
-    parent->listAngleFromRef(str,angle,sys,sky);
+    parent->listAngleFromRef(str,angle,sys,sky,ptr);
   }
   str << ')';
 

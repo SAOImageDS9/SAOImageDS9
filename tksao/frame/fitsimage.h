@@ -273,6 +273,7 @@ class FitsImage {
   void ast2Fits();
 
   Vector mapLen(const Vector& v, const Matrix& mx);
+  int wcsTileToImage(double* ratio, double* rot);
 
   void setWCSSystem(Coord::CoordSystem);
   void setWCSSysSkyFrame(Coord::CoordSystem, Coord::SkyFrame);

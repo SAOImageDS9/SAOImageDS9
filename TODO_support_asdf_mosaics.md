@@ -47,9 +47,10 @@ Plus TODO-only commits; the panner needed no change (§2.8). In the separate
 - `fitsy asdf coefficients` (tclfitsy) has no callers since T-A (§1.6).
 - Coordinate grid on a TAN mosaic was misplaced by up to ~3"; fixed (§2.9),
   not automated in `Tests/`; 3-D frames' grid not addressed.
-- Regions on a TAN mosaic: image-coordinate export of tiles other than
-  tile 1 has length/angle approximations (§2.10). (The ~1 px box/ellipse
-  skew error is fixed there.)
+- Regions on a WCS mosaic: image-coordinate export/import of tiles other
+  than tile 1 now matches the tile loaded alone exactly (§2.10, uncommitted).
+  Tiles flipped against tile 1, or without a celestial WCS, keep the old
+  `refToImage` path.
 
 ---
 
@@ -702,11 +703,42 @@ each marker to the drawn outline at zoom 2 (`scratchpad/reg/meas.py`).
   24/24.
 - `fk5` save/load round trip exact to the printed digits.
 - `image` export: each shape is written against the tile under its centre
-  (`# tile n`), positions in that tile's pixels, correct. But lengths go
+  (`# tile n`), positions in that tile's pixels, correct. But lengths went
   through `Scale(refToImage)`, which keeps only the matrix diagonal, and
-  angles are not rotated into the tile's frame: the wfi18 box lists 186.5 px
+  angles were not rotated into the tile's frame: the wfi18 box listed 186.5 px
   wide (191.4 px when wfi18 is loaded alone), angle 0.5° different. Same
-  code path as FITS mosaics; open.
+  code path as FITS mosaics.
+- **FIXED 2026-12-19 (uncommitted).** A WCS-mosaic tile now converts IMAGE
+  (PHYSICAL, DETECTOR, AMPLIFIER) lengths and angles through the sky, the way
+  the tile alone would: length × (tile 1's `getWCSSize` / this tile's), angle
+  + (tile 1's `getWCSRotation` − this tile's). New
+  `FitsImage::wcsTileToImage()` (`fitsmap.C`) used by `mapLenFromRef/ToRef`;
+  `Base::mapAngleFromRef/ToRef` and `listAngleFromRef` take the marker's tile
+  (new trailing `FitsImage*` argument), passed by every ds9-format writer
+  (box, ellipse, annuli, pandas, composite, text, vector), the Tcl angle
+  getters in `frmarker.C`, and the ds9 parser's `angle`/`optangle` rules
+  (`ds9parser.Y` → `ds9parser.C`, bison 2.3, no-op regen byte-identical
+  first). Falls back to `refToImage` for a single image, an IRAF mosaic, a
+  tile without a celestial WCS, or one whose orientation is not NORMAL.
+  - A first attempt used `refToImage`'s row norms and nearest rotation. It
+    round-tripped but did not match the tile alone (wfi18 box 186.56 px,
+    359.94°), because the global affine is ~2.6 % anisotropic on wfi18 while
+    DS9's own fk5→image conversion uses one isotropic scale and the WCS
+    rotation. Matching the tile alone is the useful definition: an image-
+    coordinate file then means the same thing on the mosaic and on the tile.
+  - A second attempt multiplied by the block factor and doubled every
+    length under `block to 2`: ref lengths are already tile 1's image
+    lengths; blocking does not enter.
+  - Checks: Roman L2 wfi18 (tile 4) lists circle 95.696833, box
+    191.39367×95.696833 at 358.73644 — identical to wfi18 alone; that file
+    loaded on wfi18 alone lists in fk5 as exactly the original 10", 20"×10"
+    at 30°. Mosaic image → fk5 round trip exact (one angle 30.000001).
+    FITS ch4+mips24: mips24 shapes identical to mips24 alone in image and
+    physical, unblocked and `block to 2`. `fk5` listings byte-identical to
+    before; drawn shapes unchanged (all at the measurement floor).
+    Suites: `regions.sh` 124/0, `mosaicwcs.sh` 25/0, `mosaic.sh` 6/0,
+    `mosaicimage.sh` 6/0, `backup.sh mosaic` and `mosaicimage` 2/0 each,
+    `asdf.sh` 193/0 (+4/0, 3/0).
 - Side note: `xpaset ds9 catalog symbol units arcsec` failed to parse
   ("expecting ... CIRCLE ..., found arcsec"); set via
   `CatalogCmdSymbol units arcsec` instead. Not investigated.

@@ -1752,7 +1752,8 @@ void Base::getMarkerAngleCmd(int id, Coord::CoordSystem sys,
   Marker* mm=markers->head();
   while (mm) {
     if (mm->getId() == id) {
-      printAngleFromRef(mm->getAngle(), sys, sky);
+      printAngleFromRef(mm->getAngle(), sys, sky,
+			findFits(sys,mm->getCenter()));
       return;
     }
     mm=mm->next();
@@ -1853,9 +1854,9 @@ void Base::getMarkerBpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Bpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;
@@ -1954,9 +1955,9 @@ void Base::getMarkerCpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Cpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;
@@ -2226,9 +2227,9 @@ void Base::getMarkerEpandaAnglesCmd(int id, Coord::CoordSystem sys,
       for (int ii=0; ii<cnt; ii++) {
 	double ang = ((Cpanda*)mm)->angles(ii);
 	if (!ii)
-	  listAngleFromRef(str,ang,sys,sky);
+	  listAngleFromRef(str,ang,sys,sky,findFits(sys,mm->getCenter()));
 	else
-	  listAngleFromRef(str,ang,first,sys,sky);
+	  listAngleFromRef(str,ang,first,sys,sky,findFits(sys,mm->getCenter()));
 	str << endl;
       }
       str << ends;

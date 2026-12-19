@@ -995,35 +995,35 @@ static const yytype_uint16 yyrline[] =
      349,   350,   350,   353,   354,   354,   355,   356,   356,   359,
      360,   361,   364,   365,   368,   369,   372,   374,   375,   376,
      377,   379,   380,   381,   382,   385,   386,   389,   390,   393,
-     394,   397,   398,   406,   414,   424,   425,   428,   430,   432,
-     435,   436,   437,   438,   439,   440,   443,   450,   457,   464,
-     471,   478,   487,   490,   493,   496,   499,   512,   520,   528,
-     535,   543,   550,   558,   559,   560,   561,   562,   565,   566,
-     567,   568,   569,   570,   571,   572,   573,   574,   575,   576,
-     577,   578,   579,   580,   581,   582,   583,   584,   585,   586,
-     587,   588,   589,   590,   591,   592,   595,   596,   597,   598,
-     599,   600,   601,   604,   605,   606,   609,   610,   611,   612,
-     613,   614,   615,   616,   617,   618,   619,   622,   623,   624,
-     625,   626,   627,   628,   629,   630,   631,   632,   633,   634,
-     635,   636,   637,   638,   639,   640,   641,   642,   645,   646,
-     649,   654,   659,   664,   665,   670,   675,   680,   685,   690,
-     695,   696,   701,   708,   715,   720,   721,   725,   726,   727,
-     736,   737,   738,   741,   748,   755,   762,   769,   776,   783,
-     790,   796,   805,   810,   815,   820,   827,   873,   874,   877,
-     878,   882,   887,   888,   889,   890,   891,   893,   894,   895,
-     896,   898,   899,   900,   906,   912,   913,   914,   915,   916,
-     917,   924,   925,   926,   927,   928,   931,   938,   945,   952,
-     959,   966,   973,   980,   987,   996,  1001,  1006,  1011,  1018,
-    1018,  1019,  1022,  1022,  1024,  1027,  1027,  1029,  1032,  1090,
-    1091,  1092,  1093,  1094,  1095,  1096,  1100,  1101,  1102,  1103,
-    1104,  1105,  1106,  1107,  1108,  1109,  1110,  1111,  1114,  1115,
-    1118,  1126,  1126,  1133,  1140,  1149,  1159,  1167,  1175,  1185,
-    1192,  1200,  1223,  1246,  1255,  1255,  1262,  1262,  1270,  1278,
-    1286,  1293,  1293,  1301,  1313,  1320,  1327,  1334,  1341,  1348,
-    1355,  1362,  1371,  1381,  1389,  1396,  1406,  1414,  1424,  1434,
-    1446,  1454,  1464,  1476,  1486,  1495,  1517,  1541,  1566,  1567,
-    1568,  1570,  1572,  1582,  1583,  1586,  1589,  1590,  1593,  1600,
-    1601,  1604,  1611,  1612,  1615,  1619
+     394,   397,   398,   406,   414,   424,   425,   428,   431,   434,
+     437,   438,   439,   440,   441,   442,   445,   452,   459,   466,
+     473,   480,   489,   492,   495,   498,   501,   514,   522,   530,
+     537,   545,   552,   560,   561,   562,   563,   564,   567,   568,
+     569,   570,   571,   572,   573,   574,   575,   576,   577,   578,
+     579,   580,   581,   582,   583,   584,   585,   586,   587,   588,
+     589,   590,   591,   592,   593,   594,   597,   598,   599,   600,
+     601,   602,   603,   606,   607,   608,   611,   612,   613,   614,
+     615,   616,   617,   618,   619,   620,   621,   624,   625,   626,
+     627,   628,   629,   630,   631,   632,   633,   634,   635,   636,
+     637,   638,   639,   640,   641,   642,   643,   644,   647,   648,
+     651,   656,   661,   666,   667,   672,   677,   682,   687,   692,
+     697,   698,   703,   710,   717,   722,   723,   727,   728,   729,
+     738,   739,   740,   743,   750,   757,   764,   771,   778,   785,
+     792,   798,   807,   812,   817,   822,   829,   875,   876,   879,
+     880,   884,   889,   890,   891,   892,   893,   895,   896,   897,
+     898,   900,   901,   902,   908,   914,   915,   916,   917,   918,
+     919,   926,   927,   928,   929,   930,   933,   940,   947,   954,
+     961,   968,   975,   982,   989,   998,  1003,  1008,  1013,  1020,
+    1020,  1021,  1024,  1024,  1026,  1029,  1029,  1031,  1034,  1092,
+    1093,  1094,  1095,  1096,  1097,  1098,  1102,  1103,  1104,  1105,
+    1106,  1107,  1108,  1109,  1110,  1111,  1112,  1113,  1116,  1117,
+    1120,  1128,  1128,  1135,  1142,  1151,  1161,  1169,  1177,  1187,
+    1194,  1202,  1225,  1248,  1257,  1257,  1264,  1264,  1272,  1280,
+    1288,  1295,  1295,  1303,  1315,  1322,  1329,  1336,  1343,  1350,
+    1357,  1364,  1373,  1383,  1391,  1398,  1408,  1416,  1426,  1436,
+    1448,  1456,  1466,  1478,  1488,  1497,  1519,  1543,  1568,  1569,
+    1570,  1572,  1574,  1584,  1585,  1588,  1591,  1592,  1595,  1602,
+    1603,  1606,  1613,  1614,  1617,  1621
 };
 #endif
 
@@ -3037,7 +3037,7 @@ yyreduce:
 
   case 65:
 #line 424 "frame/ds9parser.Y"
-    {(yyval.real) = fr->mapAngleToRef(0,localSystem,localSky);;}
+    {(yyval.real) = fr->mapAngleToRef(0,localSystem,localSky,FITSPTR);;}
     break;
 
   case 66:
@@ -3047,51 +3047,53 @@ yyreduce:
 
   case 67:
 #line 429 "frame/ds9parser.Y"
-    {(yyval.real) = fr->mapAngleToRef(zeroTWOPI(degToRad((yyvsp[(1) - (1)].real))),localSystem,localSky);;}
+    {(yyval.real) = fr->mapAngleToRef(zeroTWOPI(degToRad((yyvsp[(1) - (1)].real))),localSystem,localSky,
+				FITSPTR);;}
     break;
 
   case 68:
-#line 431 "frame/ds9parser.Y"
-    {(yyval.real) = fr->mapAngleToRef(zeroTWOPI(degToRad((yyvsp[(1) - (1)].real))),localSystem,localSky);;}
+#line 432 "frame/ds9parser.Y"
+    {(yyval.real) = fr->mapAngleToRef(zeroTWOPI(degToRad((yyvsp[(1) - (1)].real))),localSystem,localSky,
+				FITSPTR);;}
     break;
 
   case 69:
-#line 432 "frame/ds9parser.Y"
-    {(yyval.real) = fr->mapAngleToRef((yyvsp[(1) - (1)].real),localSystem,localSky);;}
+#line 434 "frame/ds9parser.Y"
+    {(yyval.real) = fr->mapAngleToRef((yyvsp[(1) - (1)].real),localSystem,localSky,FITSPTR);;}
     break;
 
   case 70:
-#line 435 "frame/ds9parser.Y"
+#line 437 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), localSystem, Coord::DEGREE);;}
     break;
 
   case 71:
-#line 436 "frame/ds9parser.Y"
+#line 438 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), Coord::PHYSICAL);;}
     break;
 
   case 72:
-#line 437 "frame/ds9parser.Y"
+#line 439 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), Coord::IMAGE);;}
     break;
 
   case 73:
-#line 438 "frame/ds9parser.Y"
+#line 440 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), checkWCSSystem(), Coord::DEGREE);;}
     break;
 
   case 74:
-#line 439 "frame/ds9parser.Y"
+#line 441 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), checkWCSSystem(), Coord::ARCMIN);;}
     break;
 
   case 75:
-#line 440 "frame/ds9parser.Y"
+#line 442 "frame/ds9parser.Y"
     {(yyval.real) = FITSPTR->mapLenToRef((yyvsp[(1) - (1)].real), checkWCSSystem(), Coord::ARCSEC);;}
     break;
 
   case 76:
-#line 444 "frame/ds9parser.Y"
+#line 446 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), localSystem, Coord::DEGREE);
 	  (yyval.vector)[0] = r[0];
@@ -3101,7 +3103,7 @@ yyreduce:
     break;
 
   case 77:
-#line 451 "frame/ds9parser.Y"
+#line 453 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), Coord::PHYSICAL);
 	  (yyval.vector)[0] = r[0];
@@ -3111,7 +3113,7 @@ yyreduce:
     break;
 
   case 78:
-#line 458 "frame/ds9parser.Y"
+#line 460 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), Coord::IMAGE);
 	  (yyval.vector)[0] = r[0];
@@ -3121,7 +3123,7 @@ yyreduce:
     break;
 
   case 79:
-#line 465 "frame/ds9parser.Y"
+#line 467 "frame/ds9parser.Y"
     {
 	  Vector r=FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)),checkWCSSystem(),Coord::DEGREE);
 	  (yyval.vector)[0] = r[0];
@@ -3131,7 +3133,7 @@ yyreduce:
     break;
 
   case 80:
-#line 472 "frame/ds9parser.Y"
+#line 474 "frame/ds9parser.Y"
     {
 	  Vector r=FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)),checkWCSSystem(),Coord::ARCMIN);
 	  (yyval.vector)[0] = r[0];
@@ -3141,7 +3143,7 @@ yyreduce:
     break;
 
   case 81:
-#line 479 "frame/ds9parser.Y"
+#line 481 "frame/ds9parser.Y"
     {
 	  Vector r=FITSPTR->mapLenToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)),checkWCSSystem(),Coord::ARCSEC);
 	  (yyval.vector)[0] = r[0];
@@ -3151,27 +3153,27 @@ yyreduce:
     break;
 
   case 82:
-#line 487 "frame/ds9parser.Y"
+#line 489 "frame/ds9parser.Y"
     {(yyval.integer) = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 83:
-#line 490 "frame/ds9parser.Y"
+#line 492 "frame/ds9parser.Y"
     {(yyval.real) = parseSEXStr((yyvsp[(1) - (1)].str));;}
     break;
 
   case 84:
-#line 493 "frame/ds9parser.Y"
+#line 495 "frame/ds9parser.Y"
     {(yyval.real) = parseHMSStr((yyvsp[(1) - (1)].str));;}
     break;
 
   case 85:
-#line 496 "frame/ds9parser.Y"
+#line 498 "frame/ds9parser.Y"
     {(yyval.real) = parseDMSStr((yyvsp[(1) - (1)].str));;}
     break;
 
   case 86:
-#line 500 "frame/ds9parser.Y"
+#line 502 "frame/ds9parser.Y"
     {
 	  Vector r;
 	  Coord::CoordSystem sys = checkWCSSystem();
@@ -3187,7 +3189,7 @@ yyreduce:
     break;
 
   case 87:
-#line 513 "frame/ds9parser.Y"
+#line 515 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)),
 	  checkWCSSystem(), checkWCSSky());
@@ -3198,7 +3200,7 @@ yyreduce:
     break;
 
   case 88:
-#line 521 "frame/ds9parser.Y"
+#line 523 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)),
 	  checkWCSSystem(), checkWCSSky());
@@ -3209,7 +3211,7 @@ yyreduce:
     break;
 
   case 89:
-#line 529 "frame/ds9parser.Y"
+#line 531 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), localSystem, localSky);
 	  (yyval.vector)[0] = r[0];
@@ -3219,7 +3221,7 @@ yyreduce:
     break;
 
   case 90:
-#line 536 "frame/ds9parser.Y"
+#line 538 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), 
 	    checkWCSSystem(), checkWCSSky());
@@ -3230,7 +3232,7 @@ yyreduce:
     break;
 
   case 91:
-#line 544 "frame/ds9parser.Y"
+#line 546 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), Coord::IMAGE);
 	  (yyval.vector)[0] = r[0];
@@ -3240,7 +3242,7 @@ yyreduce:
     break;
 
   case 92:
-#line 551 "frame/ds9parser.Y"
+#line 553 "frame/ds9parser.Y"
     {
 	  Vector r = FITSPTR->mapToRef(Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real)), Coord::PHYSICAL);
 	  (yyval.vector)[0] = r[0];
@@ -3249,382 +3251,382 @@ yyreduce:
     break;
 
   case 93:
-#line 558 "frame/ds9parser.Y"
+#line 560 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::IMAGE;;}
     break;
 
   case 94:
-#line 559 "frame/ds9parser.Y"
+#line 561 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::PHYSICAL;;}
     break;
 
   case 95:
-#line 560 "frame/ds9parser.Y"
+#line 562 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::DETECTOR;;}
     break;
 
   case 96:
-#line 561 "frame/ds9parser.Y"
+#line 563 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::AMPLIFIER;;}
     break;
 
   case 97:
-#line 562 "frame/ds9parser.Y"
+#line 564 "frame/ds9parser.Y"
     {(yyval.integer) = (yyvsp[(1) - (1)].integer); globalWCS = (Coord::CoordSystem)(yyvsp[(1) - (1)].integer);;}
     break;
 
   case 98:
-#line 565 "frame/ds9parser.Y"
+#line 567 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCS;;}
     break;
 
   case 99:
-#line 566 "frame/ds9parser.Y"
+#line 568 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSA;;}
     break;
 
   case 100:
-#line 567 "frame/ds9parser.Y"
+#line 569 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSB;;}
     break;
 
   case 101:
-#line 568 "frame/ds9parser.Y"
+#line 570 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSC;;}
     break;
 
   case 102:
-#line 569 "frame/ds9parser.Y"
+#line 571 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSD;;}
     break;
 
   case 103:
-#line 570 "frame/ds9parser.Y"
+#line 572 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSE;;}
     break;
 
   case 104:
-#line 571 "frame/ds9parser.Y"
+#line 573 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSF;;}
     break;
 
   case 105:
-#line 572 "frame/ds9parser.Y"
+#line 574 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSG;;}
     break;
 
   case 106:
-#line 573 "frame/ds9parser.Y"
+#line 575 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSH;;}
     break;
 
   case 107:
-#line 574 "frame/ds9parser.Y"
+#line 576 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSI;;}
     break;
 
   case 108:
-#line 575 "frame/ds9parser.Y"
+#line 577 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSJ;;}
     break;
 
   case 109:
-#line 576 "frame/ds9parser.Y"
+#line 578 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSK;;}
     break;
 
   case 110:
-#line 577 "frame/ds9parser.Y"
+#line 579 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSL;;}
     break;
 
   case 111:
-#line 578 "frame/ds9parser.Y"
+#line 580 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSM;;}
     break;
 
   case 112:
-#line 579 "frame/ds9parser.Y"
+#line 581 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSN;;}
     break;
 
   case 113:
-#line 580 "frame/ds9parser.Y"
+#line 582 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSO;;}
     break;
 
   case 114:
-#line 581 "frame/ds9parser.Y"
+#line 583 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSP;;}
     break;
 
   case 115:
-#line 582 "frame/ds9parser.Y"
+#line 584 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSQ;;}
     break;
 
   case 116:
-#line 583 "frame/ds9parser.Y"
+#line 585 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSR;;}
     break;
 
   case 117:
-#line 584 "frame/ds9parser.Y"
+#line 586 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSS;;}
     break;
 
   case 118:
-#line 585 "frame/ds9parser.Y"
+#line 587 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCST;;}
     break;
 
   case 119:
-#line 586 "frame/ds9parser.Y"
+#line 588 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSU;;}
     break;
 
   case 120:
-#line 587 "frame/ds9parser.Y"
+#line 589 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSV;;}
     break;
 
   case 121:
-#line 588 "frame/ds9parser.Y"
+#line 590 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSW;;}
     break;
 
   case 122:
-#line 589 "frame/ds9parser.Y"
+#line 591 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSX;;}
     break;
 
   case 123:
-#line 590 "frame/ds9parser.Y"
+#line 592 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSY;;}
     break;
 
   case 124:
-#line 591 "frame/ds9parser.Y"
+#line 593 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCSZ;;}
     break;
 
   case 125:
-#line 592 "frame/ds9parser.Y"
+#line 594 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::WCS0;;}
     break;
 
   case 126:
-#line 595 "frame/ds9parser.Y"
+#line 597 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::FK4;;}
     break;
 
   case 127:
-#line 596 "frame/ds9parser.Y"
+#line 598 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::FK4;;}
     break;
 
   case 128:
-#line 597 "frame/ds9parser.Y"
+#line 599 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::FK5;;}
     break;
 
   case 129:
-#line 598 "frame/ds9parser.Y"
+#line 600 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::FK5;;}
     break;
 
   case 130:
-#line 599 "frame/ds9parser.Y"
+#line 601 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::ICRS;;}
     break;
 
   case 131:
-#line 600 "frame/ds9parser.Y"
+#line 602 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::GALACTIC;;}
     break;
 
   case 132:
-#line 601 "frame/ds9parser.Y"
+#line 603 "frame/ds9parser.Y"
     {(yyval.integer) = Coord::ECLIPTIC;;}
     break;
 
   case 133:
-#line 604 "frame/ds9parser.Y"
+#line 606 "frame/ds9parser.Y"
     {(yyval.integer)=Coord::DEGREE;;}
     break;
 
   case 134:
-#line 605 "frame/ds9parser.Y"
+#line 607 "frame/ds9parser.Y"
     {(yyval.integer)=Coord::ARCMIN;;}
     break;
 
   case 135:
-#line 606 "frame/ds9parser.Y"
+#line 608 "frame/ds9parser.Y"
     {(yyval.integer)=Coord::ARCSEC;;}
     break;
 
   case 136:
-#line 609 "frame/ds9parser.Y"
+#line 611 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::SELECT;;}
     break;
 
   case 137:
-#line 610 "frame/ds9parser.Y"
+#line 612 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::HIGHLITE;;}
     break;
 
   case 138:
-#line 611 "frame/ds9parser.Y"
+#line 613 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::DASH;;}
     break;
 
   case 139:
-#line 612 "frame/ds9parser.Y"
+#line 614 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::FILL;;}
     break;
 
   case 140:
-#line 613 "frame/ds9parser.Y"
+#line 615 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::FIXED;;}
     break;
 
   case 141:
-#line 614 "frame/ds9parser.Y"
+#line 616 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::EDIT;;}
     break;
 
   case 142:
-#line 615 "frame/ds9parser.Y"
+#line 617 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::MOVE;;}
     break;
 
   case 143:
-#line 616 "frame/ds9parser.Y"
+#line 618 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::ROTATE;;}
     break;
 
   case 144:
-#line 617 "frame/ds9parser.Y"
+#line 619 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::DELETE;;}
     break;
 
   case 145:
-#line 618 "frame/ds9parser.Y"
+#line 620 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::INCLUDE;;}
     break;
 
   case 146:
-#line 619 "frame/ds9parser.Y"
+#line 621 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::SOURCE;;}
     break;
 
   case 147:
-#line 622 "frame/ds9parser.Y"
+#line 624 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::SELECTCB;;}
     break;
 
   case 148:
-#line 623 "frame/ds9parser.Y"
+#line 625 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::UNSELECTCB;;}
     break;
 
   case 149:
-#line 624 "frame/ds9parser.Y"
+#line 626 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::HIGHLITECB;;}
     break;
 
   case 150:
-#line 625 "frame/ds9parser.Y"
+#line 627 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::UNHIGHLITECB;;}
     break;
 
   case 151:
-#line 626 "frame/ds9parser.Y"
+#line 628 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::MOVEBEGINCB;;}
     break;
 
   case 152:
-#line 627 "frame/ds9parser.Y"
+#line 629 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::MOVECB;;}
     break;
 
   case 153:
-#line 628 "frame/ds9parser.Y"
+#line 630 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::MOVEENDCB;;}
     break;
 
   case 154:
-#line 629 "frame/ds9parser.Y"
+#line 631 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::EDITBEGINCB;;}
     break;
 
   case 155:
-#line 630 "frame/ds9parser.Y"
+#line 632 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::EDITCB;;}
     break;
 
   case 156:
-#line 631 "frame/ds9parser.Y"
+#line 633 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::EDITENDCB;;}
     break;
 
   case 157:
-#line 632 "frame/ds9parser.Y"
+#line 634 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::ROTATEBEGINCB;;}
     break;
 
   case 158:
-#line 633 "frame/ds9parser.Y"
+#line 635 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::ROTATECB;;}
     break;
 
   case 159:
-#line 634 "frame/ds9parser.Y"
+#line 636 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::ROTATEENDCB;;}
     break;
 
   case 160:
-#line 635 "frame/ds9parser.Y"
+#line 637 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::DELETECB;;}
     break;
 
   case 161:
-#line 636 "frame/ds9parser.Y"
+#line 638 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::TEXTCB;;}
     break;
 
   case 162:
-#line 637 "frame/ds9parser.Y"
+#line 639 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::COLORCB;;}
     break;
 
   case 163:
-#line 638 "frame/ds9parser.Y"
+#line 640 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::LINEWIDTHCB;;}
     break;
 
   case 164:
-#line 639 "frame/ds9parser.Y"
+#line 641 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::PROPERTYCB;;}
     break;
 
   case 165:
-#line 640 "frame/ds9parser.Y"
+#line 642 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::FONTCB;;}
     break;
 
   case 166:
-#line 641 "frame/ds9parser.Y"
+#line 643 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::KEYCB;;}
     break;
 
   case 167:
-#line 642 "frame/ds9parser.Y"
+#line 644 "frame/ds9parser.Y"
     {(yyval.integer) = CallBack::UPDATECB;;}
     break;
 
   case 170:
-#line 650 "frame/ds9parser.Y"
+#line 652 "frame/ds9parser.Y"
     {
 	  setProps(&globalProps,(yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer));
 	  setProps(&localProps,(yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer));
@@ -3632,7 +3634,7 @@ yyreduce:
     break;
 
   case 171:
-#line 655 "frame/ds9parser.Y"
+#line 657 "frame/ds9parser.Y"
     {
 	  strncpy(globalColor,(yyvsp[(3) - (3)].str),16);
 	  strncpy(localColor,(yyvsp[(3) - (3)].str),16);
@@ -3640,7 +3642,7 @@ yyreduce:
     break;
 
   case 172:
-#line 660 "frame/ds9parser.Y"
+#line 662 "frame/ds9parser.Y"
     {
 	  globalDash[0] = localDash[0] =(yyvsp[(3) - (4)].integer);
 	  globalDash[1] = localDash[1] =(yyvsp[(4) - (4)].integer);
@@ -3648,12 +3650,12 @@ yyreduce:
     break;
 
   case 173:
-#line 664 "frame/ds9parser.Y"
+#line 666 "frame/ds9parser.Y"
     {globalWidth = localWidth = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 174:
-#line 666 "frame/ds9parser.Y"
+#line 668 "frame/ds9parser.Y"
     {
 	  strncpy(globalFont,(yyvsp[(3) - (3)].str),32);
 	  strncpy(localFont,(yyvsp[(3) - (3)].str),32);
@@ -3661,7 +3663,7 @@ yyreduce:
     break;
 
   case 175:
-#line 671 "frame/ds9parser.Y"
+#line 673 "frame/ds9parser.Y"
     {
 	  strncpy(globalText,(yyvsp[(3) - (3)].str),80);
 	  strncpy(localText,(yyvsp[(3) - (3)].str),80);
@@ -3669,7 +3671,7 @@ yyreduce:
     break;
 
   case 176:
-#line 676 "frame/ds9parser.Y"
+#line 678 "frame/ds9parser.Y"
     {
 	  setProps(&globalProps,Marker::DASH,1);
 	  setProps(&localProps,Marker::DASH,1);
@@ -3677,7 +3679,7 @@ yyreduce:
     break;
 
   case 177:
-#line 681 "frame/ds9parser.Y"
+#line 683 "frame/ds9parser.Y"
     {
 	  setProps(&globalProps,Marker::FILL,1);
 	  setProps(&localProps,Marker::FILL,1);
@@ -3685,7 +3687,7 @@ yyreduce:
     break;
 
   case 178:
-#line 686 "frame/ds9parser.Y"
+#line 688 "frame/ds9parser.Y"
     {
 	  setProps(&globalProps,Marker::SOURCE,1);
 	  setProps(&localProps,Marker::SOURCE,1);
@@ -3693,7 +3695,7 @@ yyreduce:
     break;
 
   case 179:
-#line 691 "frame/ds9parser.Y"
+#line 693 "frame/ds9parser.Y"
     {
 	  setProps(&globalProps,Marker::SOURCE,0);
 	  setProps(&localProps,Marker::SOURCE,0);
@@ -3701,12 +3703,12 @@ yyreduce:
     break;
 
   case 180:
-#line 695 "frame/ds9parser.Y"
+#line 697 "frame/ds9parser.Y"
     {globalPoint = localPoint = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 181:
-#line 697 "frame/ds9parser.Y"
+#line 699 "frame/ds9parser.Y"
     {
 	  globalPoint = localPoint = (yyvsp[(3) - (4)].integer);
 	  globalPointSize = localPointSize = (yyvsp[(4) - (4)].integer);
@@ -3714,7 +3716,7 @@ yyreduce:
     break;
 
   case 182:
-#line 702 "frame/ds9parser.Y"
+#line 704 "frame/ds9parser.Y"
     {
 	  globalPoint = localPoint = Point::GLYPH;
 	  globalGlyphSize = localGlyphSize = 0;
@@ -3724,7 +3726,7 @@ yyreduce:
     break;
 
   case 183:
-#line 709 "frame/ds9parser.Y"
+#line 711 "frame/ds9parser.Y"
     {
 	  globalPoint = localPoint = Point::GLYPH;
 	  globalGlyphSize = localGlyphSize = (yyvsp[(4) - (5)].integer);
@@ -3734,7 +3736,7 @@ yyreduce:
     break;
 
   case 184:
-#line 716 "frame/ds9parser.Y"
+#line 718 "frame/ds9parser.Y"
     {
 	  globalLine1 = localLine1 = (yyvsp[(3) - (4)].integer);
 	  globalLine2 = localLine2 = (yyvsp[(4) - (4)].integer);
@@ -3742,29 +3744,29 @@ yyreduce:
     break;
 
   case 185:
-#line 720 "frame/ds9parser.Y"
+#line 722 "frame/ds9parser.Y"
     {globalVector = localVector = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 186:
-#line 722 "frame/ds9parser.Y"
+#line 724 "frame/ds9parser.Y"
     {
 	  globalComposite = localComposite = (yyvsp[(3) - (3)].integer);
 	;}
     break;
 
   case 187:
-#line 725 "frame/ds9parser.Y"
+#line 727 "frame/ds9parser.Y"
     {;}
     break;
 
   case 188:
-#line 726 "frame/ds9parser.Y"
+#line 728 "frame/ds9parser.Y"
     {strncpy(globalRulerDistSpec,(yyvsp[(3) - (3)].str),32);;}
     break;
 
   case 189:
-#line 728 "frame/ds9parser.Y"
+#line 730 "frame/ds9parser.Y"
     {
 	  strncpy(globalCompassNorth,(yyvsp[(4) - (7)].str),80);
 	  strncpy(globalCompassEast,(yyvsp[(5) - (7)].str),80);
@@ -3776,22 +3778,22 @@ yyreduce:
     break;
 
   case 190:
-#line 736 "frame/ds9parser.Y"
+#line 738 "frame/ds9parser.Y"
     {globalTextAngle = localTextAngle = (yyvsp[(3) - (3)].real);;}
     break;
 
   case 191:
-#line 737 "frame/ds9parser.Y"
+#line 739 "frame/ds9parser.Y"
     {globalTextRotate = localTextRotate = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 192:
-#line 738 "frame/ds9parser.Y"
+#line 740 "frame/ds9parser.Y"
     {globalWCS = (Coord::CoordSystem)(yyvsp[(3) - (3)].integer);;}
     break;
 
   case 193:
-#line 742 "frame/ds9parser.Y"
+#line 744 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (4)].integer);
 	  globalRulerSkyFrame = localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(2) - (4)].integer);
@@ -3801,7 +3803,7 @@ yyreduce:
     break;
 
   case 194:
-#line 749 "frame/ds9parser.Y"
+#line 751 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3811,7 +3813,7 @@ yyreduce:
     break;
 
   case 195:
-#line 756 "frame/ds9parser.Y"
+#line 758 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3821,7 +3823,7 @@ yyreduce:
     break;
 
   case 196:
-#line 763 "frame/ds9parser.Y"
+#line 765 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::WCS;
 	  globalRulerSkyFrame = localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (2)].integer);
@@ -3831,7 +3833,7 @@ yyreduce:
     break;
 
   case 197:
-#line 770 "frame/ds9parser.Y"
+#line 772 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::WCS;
 	  globalRulerSkyFrame = localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (2)].integer);
@@ -3841,7 +3843,7 @@ yyreduce:
     break;
 
   case 198:
-#line 777 "frame/ds9parser.Y"
+#line 779 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::WCS;
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3851,7 +3853,7 @@ yyreduce:
     break;
 
   case 199:
-#line 784 "frame/ds9parser.Y"
+#line 786 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::WCS;
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3861,7 +3863,7 @@ yyreduce:
     break;
 
   case 200:
-#line 791 "frame/ds9parser.Y"
+#line 793 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::IMAGE;
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3870,7 +3872,7 @@ yyreduce:
     break;
 
   case 201:
-#line 797 "frame/ds9parser.Y"
+#line 799 "frame/ds9parser.Y"
     {
 	  globalRulerCoordSystem = localRulerCoordSystem = Coord::IMAGE;
 	  globalRulerSkyFrame = localRulerSkyFrame = Coord::ICRS;
@@ -3880,7 +3882,7 @@ yyreduce:
     break;
 
   case 202:
-#line 806 "frame/ds9parser.Y"
+#line 808 "frame/ds9parser.Y"
     {
 	  globalCompassCoordSystem = localCompassCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  globalCompassSkyFrame = localCompassSkyFrame = (Coord::SkyFrame)(yyvsp[(2) - (2)].integer);
@@ -3888,7 +3890,7 @@ yyreduce:
     break;
 
   case 203:
-#line 811 "frame/ds9parser.Y"
+#line 813 "frame/ds9parser.Y"
     {
 	  globalCompassCoordSystem = localCompassCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (1)].integer);
 	  globalCompassSkyFrame = localCompassSkyFrame = Coord::ICRS;
@@ -3896,7 +3898,7 @@ yyreduce:
     break;
 
   case 204:
-#line 816 "frame/ds9parser.Y"
+#line 818 "frame/ds9parser.Y"
     {
 	  globalCompassCoordSystem = localCompassCoordSystem = Coord::WCS;
 	  globalCompassSkyFrame = localCompassSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (1)].integer);
@@ -3904,7 +3906,7 @@ yyreduce:
     break;
 
   case 205:
-#line 821 "frame/ds9parser.Y"
+#line 823 "frame/ds9parser.Y"
     {
 	  globalCompassCoordSystem = localCompassCoordSystem = Coord::WCS;
 	  globalCompassSkyFrame = localCompassSkyFrame = Coord::ICRS;
@@ -3912,7 +3914,7 @@ yyreduce:
     break;
 
   case 206:
-#line 827 "frame/ds9parser.Y"
+#line 829 "frame/ds9parser.Y"
     {
 	  // global properties
 	  globalSystem = Coord::PHYSICAL;
@@ -3960,12 +3962,12 @@ yyreduce:
     break;
 
   case 209:
-#line 877 "frame/ds9parser.Y"
+#line 879 "frame/ds9parser.Y"
     {setProps(&localProps,(yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer));;}
     break;
 
   case 210:
-#line 878 "frame/ds9parser.Y"
+#line 880 "frame/ds9parser.Y"
     {
 	  if (!fr->useMarkerColor())
 	    strncpy(localColor,(yyvsp[(3) - (3)].str),16);
@@ -3973,7 +3975,7 @@ yyreduce:
     break;
 
   case 211:
-#line 883 "frame/ds9parser.Y"
+#line 885 "frame/ds9parser.Y"
     {
 	  localDash[0] =(yyvsp[(3) - (4)].integer);
 	  localDash[1] =(yyvsp[(4) - (4)].integer);
@@ -3981,63 +3983,63 @@ yyreduce:
     break;
 
   case 212:
-#line 887 "frame/ds9parser.Y"
+#line 889 "frame/ds9parser.Y"
     {localWidth = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 213:
-#line 888 "frame/ds9parser.Y"
+#line 890 "frame/ds9parser.Y"
     {strncpy(localFont,(yyvsp[(3) - (3)].str),32);;}
     break;
 
   case 214:
-#line 889 "frame/ds9parser.Y"
+#line 891 "frame/ds9parser.Y"
     {strncpy(localText,(yyvsp[(3) - (3)].str),80);;}
     break;
 
   case 215:
-#line 890 "frame/ds9parser.Y"
+#line 892 "frame/ds9parser.Y"
     {taglist.append(new Tag((yyvsp[(3) - (3)].str)));;}
     break;
 
   case 216:
-#line 891 "frame/ds9parser.Y"
+#line 893 "frame/ds9parser.Y"
     {cblist.append(
 	    new CallBack(fr->getInterp(),(CallBack::Type)(yyvsp[(3) - (5)].integer),(yyvsp[(4) - (5)].str),(yyvsp[(5) - (5)].str)));;}
     break;
 
   case 217:
-#line 893 "frame/ds9parser.Y"
+#line 895 "frame/ds9parser.Y"
     {setProps(&localProps,Marker::DASH,1);;}
     break;
 
   case 218:
-#line 894 "frame/ds9parser.Y"
+#line 896 "frame/ds9parser.Y"
     {setProps(&localProps,Marker::FILL,1);;}
     break;
 
   case 219:
-#line 895 "frame/ds9parser.Y"
+#line 897 "frame/ds9parser.Y"
     {setProps(&localProps,Marker::SOURCE,1);;}
     break;
 
   case 220:
-#line 896 "frame/ds9parser.Y"
+#line 898 "frame/ds9parser.Y"
     {setProps(&localProps,Marker::SOURCE,0);;}
     break;
 
   case 221:
-#line 898 "frame/ds9parser.Y"
+#line 900 "frame/ds9parser.Y"
     {localPoint = (yyvsp[(3) - (3)].integer);;}
     break;
 
   case 222:
-#line 899 "frame/ds9parser.Y"
+#line 901 "frame/ds9parser.Y"
     {localPoint = (yyvsp[(3) - (4)].integer); localPointSize = (yyvsp[(4) - (4)].integer);;}
     break;
 
   case 223:
-#line 901 "frame/ds9parser.Y"
+#line 903 "frame/ds9parser.Y"
     {
 	  localPoint = Point::GLYPH;
 	  localGlyphSize = 0;
@@ -4046,7 +4048,7 @@ yyreduce:
     break;
 
   case 224:
-#line 907 "frame/ds9parser.Y"
+#line 909 "frame/ds9parser.Y"
     {
 	  localPoint = Point::GLYPH;
 	  localGlyphSize = (yyvsp[(4) - (5)].integer);
@@ -4055,27 +4057,27 @@ yyreduce:
     break;
 
   case 225:
-#line 912 "frame/ds9parser.Y"
+#line 914 "frame/ds9parser.Y"
     {localLine1=(yyvsp[(3) - (4)].integer); localLine2=(yyvsp[(4) - (4)].integer);;}
     break;
 
   case 226:
-#line 913 "frame/ds9parser.Y"
+#line 915 "frame/ds9parser.Y"
     {localVector=(yyvsp[(3) - (3)].integer);;}
     break;
 
   case 227:
-#line 914 "frame/ds9parser.Y"
+#line 916 "frame/ds9parser.Y"
     {localComposite=(yyvsp[(3) - (3)].integer);;}
     break;
 
   case 229:
-#line 916 "frame/ds9parser.Y"
+#line 918 "frame/ds9parser.Y"
     {strncpy(localRulerDistSpec,(yyvsp[(3) - (3)].str),32);;}
     break;
 
   case 230:
-#line 918 "frame/ds9parser.Y"
+#line 920 "frame/ds9parser.Y"
     {
 	  strncpy(localCompassNorth,(yyvsp[(4) - (7)].str),80);
 	  strncpy(localCompassEast,(yyvsp[(5) - (7)].str),80);
@@ -4085,17 +4087,17 @@ yyreduce:
     break;
 
   case 231:
-#line 924 "frame/ds9parser.Y"
+#line 926 "frame/ds9parser.Y"
     {localTextAngle=(yyvsp[(3) - (3)].real);;}
     break;
 
   case 232:
-#line 925 "frame/ds9parser.Y"
+#line 927 "frame/ds9parser.Y"
     {localTextRotate=(yyvsp[(3) - (3)].integer);;}
     break;
 
   case 236:
-#line 932 "frame/ds9parser.Y"
+#line 934 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (4)].integer);
 	  localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(2) - (4)].integer);
@@ -4105,7 +4107,7 @@ yyreduce:
     break;
 
   case 237:
-#line 939 "frame/ds9parser.Y"
+#line 941 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4115,7 +4117,7 @@ yyreduce:
     break;
 
   case 238:
-#line 946 "frame/ds9parser.Y"
+#line 948 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4125,7 +4127,7 @@ yyreduce:
     break;
 
   case 239:
-#line 953 "frame/ds9parser.Y"
+#line 955 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::WCS;
 	  localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (2)].integer);
@@ -4135,7 +4137,7 @@ yyreduce:
     break;
 
   case 240:
-#line 960 "frame/ds9parser.Y"
+#line 962 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::WCS;
 	  localRulerSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (2)].integer);
@@ -4145,7 +4147,7 @@ yyreduce:
     break;
 
   case 241:
-#line 967 "frame/ds9parser.Y"
+#line 969 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::WCS;
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4155,7 +4157,7 @@ yyreduce:
     break;
 
   case 242:
-#line 974 "frame/ds9parser.Y"
+#line 976 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::WCS;
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4165,7 +4167,7 @@ yyreduce:
     break;
 
   case 243:
-#line 981 "frame/ds9parser.Y"
+#line 983 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::IMAGE;
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4175,7 +4177,7 @@ yyreduce:
     break;
 
   case 244:
-#line 988 "frame/ds9parser.Y"
+#line 990 "frame/ds9parser.Y"
     {
 	  localRulerCoordSystem = Coord::IMAGE;
 	  localRulerSkyFrame = Coord::ICRS;
@@ -4185,7 +4187,7 @@ yyreduce:
     break;
 
   case 245:
-#line 997 "frame/ds9parser.Y"
+#line 999 "frame/ds9parser.Y"
     {
 	  localCompassCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (2)].integer);
 	  localCompassSkyFrame = (Coord::SkyFrame)(yyvsp[(2) - (2)].integer);
@@ -4193,7 +4195,7 @@ yyreduce:
     break;
 
   case 246:
-#line 1002 "frame/ds9parser.Y"
+#line 1004 "frame/ds9parser.Y"
     {
 	  localCompassCoordSystem = (Coord::CoordSystem)(yyvsp[(1) - (1)].integer);
 	  localCompassSkyFrame = Coord::ICRS;
@@ -4201,7 +4203,7 @@ yyreduce:
     break;
 
   case 247:
-#line 1007 "frame/ds9parser.Y"
+#line 1009 "frame/ds9parser.Y"
     {
 	  localCompassCoordSystem = Coord::WCS;
 	  localCompassSkyFrame = (Coord::SkyFrame)(yyvsp[(1) - (1)].integer);
@@ -4209,7 +4211,7 @@ yyreduce:
     break;
 
   case 248:
-#line 1012 "frame/ds9parser.Y"
+#line 1014 "frame/ds9parser.Y"
     {
 	  localCompassCoordSystem = Coord::WCS;
 	  localCompassSkyFrame = Coord::ICRS;
@@ -4217,52 +4219,52 @@ yyreduce:
     break;
 
   case 249:
-#line 1018 "frame/ds9parser.Y"
+#line 1020 "frame/ds9parser.Y"
     {aNum=0; aAngNum=0;;}
     break;
 
   case 250:
-#line 1018 "frame/ds9parser.Y"
+#line 1020 "frame/ds9parser.Y"
     {localCpanda = 2;;}
     break;
 
   case 251:
-#line 1019 "frame/ds9parser.Y"
+#line 1021 "frame/ds9parser.Y"
     {localCpanda=0;;}
     break;
 
   case 252:
-#line 1022 "frame/ds9parser.Y"
+#line 1024 "frame/ds9parser.Y"
     {aNum=0; aAngNum=0, aAngle=0;;}
     break;
 
   case 253:
-#line 1023 "frame/ds9parser.Y"
+#line 1025 "frame/ds9parser.Y"
     {aAngle=(yyvsp[(9) - (10)].real);localEpanda=2;;}
     break;
 
   case 254:
-#line 1024 "frame/ds9parser.Y"
+#line 1026 "frame/ds9parser.Y"
     {localEpanda=0;;}
     break;
 
   case 255:
-#line 1027 "frame/ds9parser.Y"
+#line 1029 "frame/ds9parser.Y"
     {aNum=0; aAngNum=0, aAngle=0;;}
     break;
 
   case 256:
-#line 1028 "frame/ds9parser.Y"
+#line 1030 "frame/ds9parser.Y"
     {aAngle=(yyvsp[(9) - (10)].real);localBpanda=2;;}
     break;
 
   case 257:
-#line 1029 "frame/ds9parser.Y"
+#line 1031 "frame/ds9parser.Y"
     {localBpanda=0;;}
     break;
 
   case 258:
-#line 1032 "frame/ds9parser.Y"
+#line 1034 "frame/ds9parser.Y"
     {
 	  // reset maperr flag
 	  maperr = 0;
@@ -4322,112 +4324,112 @@ yyreduce:
     break;
 
   case 259:
-#line 1090 "frame/ds9parser.Y"
+#line 1092 "frame/ds9parser.Y"
     {(yyval.integer) = Point::CIRCLE;;}
     break;
 
   case 260:
-#line 1091 "frame/ds9parser.Y"
+#line 1093 "frame/ds9parser.Y"
     {(yyval.integer) = Point::BOX;;}
     break;
 
   case 261:
-#line 1092 "frame/ds9parser.Y"
+#line 1094 "frame/ds9parser.Y"
     {(yyval.integer) = Point::DIAMOND;;}
     break;
 
   case 262:
-#line 1093 "frame/ds9parser.Y"
+#line 1095 "frame/ds9parser.Y"
     {(yyval.integer) = Point::CROSS;;}
     break;
 
   case 263:
-#line 1094 "frame/ds9parser.Y"
+#line 1096 "frame/ds9parser.Y"
     {(yyval.integer) = Point::EX;;}
     break;
 
   case 264:
-#line 1095 "frame/ds9parser.Y"
+#line 1097 "frame/ds9parser.Y"
     {(yyval.integer) = Point::ARROW;;}
     break;
 
   case 265:
-#line 1096 "frame/ds9parser.Y"
+#line 1098 "frame/ds9parser.Y"
     {(yyval.integer) = Point::BOXCIRCLE;;}
     break;
 
   case 266:
-#line 1100 "frame/ds9parser.Y"
+#line 1102 "frame/ds9parser.Y"
     {(yyval.integer) = (yyvsp[(1) - (1)].integer) ? Marker::ARROW : Marker::NOEND;;}
     break;
 
   case 267:
-#line 1101 "frame/ds9parser.Y"
+#line 1103 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::NOEND;;}
     break;
 
   case 268:
-#line 1102 "frame/ds9parser.Y"
+#line 1104 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::ARROW;;}
     break;
 
   case 269:
-#line 1103 "frame/ds9parser.Y"
+#line 1105 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::OPENARROW;;}
     break;
 
   case 270:
-#line 1104 "frame/ds9parser.Y"
+#line 1106 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::CHEVRON;;}
     break;
 
   case 271:
-#line 1105 "frame/ds9parser.Y"
+#line 1107 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::CIRCLE;;}
     break;
 
   case 272:
-#line 1106 "frame/ds9parser.Y"
+#line 1108 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::OPENCIRCLE;;}
     break;
 
   case 273:
-#line 1107 "frame/ds9parser.Y"
+#line 1109 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::BOX;;}
     break;
 
   case 274:
-#line 1108 "frame/ds9parser.Y"
+#line 1110 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::OPENBOX;;}
     break;
 
   case 275:
-#line 1109 "frame/ds9parser.Y"
+#line 1111 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::TRIANGLE;;}
     break;
 
   case 276:
-#line 1110 "frame/ds9parser.Y"
+#line 1112 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::OPENTRIANGLE;;}
     break;
 
   case 277:
-#line 1111 "frame/ds9parser.Y"
+#line 1113 "frame/ds9parser.Y"
     {(yyval.integer) = Marker::BAR;;}
     break;
 
   case 278:
-#line 1114 "frame/ds9parser.Y"
+#line 1116 "frame/ds9parser.Y"
     {setProps(&localProps, Marker::INCLUDE, 1);;}
     break;
 
   case 279:
-#line 1115 "frame/ds9parser.Y"
+#line 1117 "frame/ds9parser.Y"
     {setProps(&localProps, Marker::INCLUDE, 0);;}
     break;
 
   case 280:
-#line 1119 "frame/ds9parser.Y"
+#line 1121 "frame/ds9parser.Y"
     {
 	  fr->createVectCmd(Vector((yyvsp[(3) - (10)].vector)),
 	  (yyvsp[(5) - (10)].real),(yyvsp[(7) - (10)].real),
@@ -4438,12 +4440,12 @@ yyreduce:
     break;
 
   case 281:
-#line 1126 "frame/ds9parser.Y"
+#line 1128 "frame/ds9parser.Y"
     {polylist.deleteAll();;}
     break;
 
   case 282:
-#line 1128 "frame/ds9parser.Y"
+#line 1130 "frame/ds9parser.Y"
     {
 	  fr->createSegmentCmd(polylist, 
 	  localColor,localDash,localWidth,localFont,
@@ -4452,7 +4454,7 @@ yyreduce:
     break;
 
   case 283:
-#line 1134 "frame/ds9parser.Y"
+#line 1136 "frame/ds9parser.Y"
     {
 	  fr->createTextCmd(Vector((yyvsp[(3) - (6)].vector)),
 	  localTextAngle,localTextRotate,
@@ -4462,7 +4464,7 @@ yyreduce:
     break;
 
   case 284:
-#line 1141 "frame/ds9parser.Y"
+#line 1143 "frame/ds9parser.Y"
     {
 	  fr->createRulerCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  Vector((yyvsp[(5) - (8)].vector)),
@@ -4474,7 +4476,7 @@ yyreduce:
     break;
 
   case 285:
-#line 1150 "frame/ds9parser.Y"
+#line 1152 "frame/ds9parser.Y"
     {
 	  fr->createCompassCmd(Vector((yyvsp[(3) - (8)].vector)), 
 	  (yyvsp[(5) - (8)].real),
@@ -4487,7 +4489,7 @@ yyreduce:
     break;
 
   case 286:
-#line 1160 "frame/ds9parser.Y"
+#line 1162 "frame/ds9parser.Y"
     {
 	  fr->createProjectionCmd(Vector((yyvsp[(3) - (10)].vector)), 
 	  Vector((yyvsp[(5) - (10)].vector)),
@@ -4498,7 +4500,7 @@ yyreduce:
     break;
 
   case 287:
-#line 1168 "frame/ds9parser.Y"
+#line 1170 "frame/ds9parser.Y"
     {
 	  // backward compatibility
 	  fr->createCircleCmd(Vector((yyvsp[(3) - (8)].vector)),
@@ -4509,7 +4511,7 @@ yyreduce:
     break;
 
   case 288:
-#line 1176 "frame/ds9parser.Y"
+#line 1178 "frame/ds9parser.Y"
     {
 	  fr->createCompositeCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  (yyvsp[(5) - (8)].real), localComposite, cStatus == 2 ? 1 : 0,
@@ -4520,7 +4522,7 @@ yyreduce:
     break;
 
   case 289:
-#line 1186 "frame/ds9parser.Y"
+#line 1188 "frame/ds9parser.Y"
     {
 	  fr->createCircleCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  (yyvsp[(5) - (8)].real),
@@ -4530,7 +4532,7 @@ yyreduce:
     break;
 
   case 290:
-#line 1193 "frame/ds9parser.Y"
+#line 1195 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createCircleCmd(Vector((yyvsp[(3) - (8)].vector)),
@@ -4541,7 +4543,7 @@ yyreduce:
     break;
 
   case 291:
-#line 1201 "frame/ds9parser.Y"
+#line 1203 "frame/ds9parser.Y"
     {
 	  // for ellipse annulus
 	  aStatus = 1;
@@ -4567,7 +4569,7 @@ yyreduce:
     break;
 
   case 292:
-#line 1224 "frame/ds9parser.Y"
+#line 1226 "frame/ds9parser.Y"
     {
 	  // for box annulus
 	  aStatus = 3;
@@ -4593,7 +4595,7 @@ yyreduce:
     break;
 
   case 293:
-#line 1247 "frame/ds9parser.Y"
+#line 1249 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createBoxCmd(Vector((yyvsp[(3) - (10)].vector)),
@@ -4605,12 +4607,12 @@ yyreduce:
     break;
 
   case 294:
-#line 1255 "frame/ds9parser.Y"
+#line 1257 "frame/ds9parser.Y"
     {polylist.deleteAll();;}
     break;
 
   case 295:
-#line 1257 "frame/ds9parser.Y"
+#line 1259 "frame/ds9parser.Y"
     {
 	  fr->createPolygonCmd(polylist,
 	  localColor,localDash,localWidth,localFont,
@@ -4619,12 +4621,12 @@ yyreduce:
     break;
 
   case 296:
-#line 1262 "frame/ds9parser.Y"
+#line 1264 "frame/ds9parser.Y"
     {polylist.deleteAll();;}
     break;
 
   case 297:
-#line 1264 "frame/ds9parser.Y"
+#line 1266 "frame/ds9parser.Y"
     {
 	  fr->createSegmentCmd(polylist, 
 	  localColor,localDash,localWidth,localFont,
@@ -4633,7 +4635,7 @@ yyreduce:
     break;
 
   case 298:
-#line 1271 "frame/ds9parser.Y"
+#line 1273 "frame/ds9parser.Y"
     {
 	  fr->createLineCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  Vector((yyvsp[(5) - (8)].vector)),
@@ -4644,7 +4646,7 @@ yyreduce:
     break;
 
   case 299:
-#line 1279 "frame/ds9parser.Y"
+#line 1281 "frame/ds9parser.Y"
     {
 	  fr->createVectCmd(Vector((yyvsp[(3) - (10)].vector)),
 	  (yyvsp[(5) - (10)].real),(yyvsp[(7) - (10)].real),
@@ -4655,7 +4657,7 @@ yyreduce:
     break;
 
   case 300:
-#line 1287 "frame/ds9parser.Y"
+#line 1289 "frame/ds9parser.Y"
     {
 	  fr->createTextCmd(Vector((yyvsp[(3) - (6)].vector)),
 	   localTextAngle,localTextRotate,
@@ -4665,12 +4667,12 @@ yyreduce:
     break;
 
   case 301:
-#line 1293 "frame/ds9parser.Y"
+#line 1295 "frame/ds9parser.Y"
     {strncpy(localText,(yyvsp[(5) - (6)].str),80);;}
     break;
 
   case 302:
-#line 1295 "frame/ds9parser.Y"
+#line 1297 "frame/ds9parser.Y"
     {
 	  fr->createTextCmd(Vector((yyvsp[(3) - (9)].vector)),
 	  localTextAngle,localTextRotate,
@@ -4680,7 +4682,7 @@ yyreduce:
     break;
 
   case 303:
-#line 1302 "frame/ds9parser.Y"
+#line 1304 "frame/ds9parser.Y"
     {
 	  if (localPoint == Point::GLYPH)
 	    fr->createPointCmd(Vector((yyvsp[(3) - (6)].vector)), Point::GLYPH, localGlyphSize,
@@ -4695,7 +4697,7 @@ yyreduce:
     break;
 
   case 304:
-#line 1314 "frame/ds9parser.Y"
+#line 1316 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::CIRCLE, localPointSize,
@@ -4705,7 +4707,7 @@ yyreduce:
     break;
 
   case 305:
-#line 1321 "frame/ds9parser.Y"
+#line 1323 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::BOX, localPointSize,
@@ -4715,7 +4717,7 @@ yyreduce:
     break;
 
   case 306:
-#line 1328 "frame/ds9parser.Y"
+#line 1330 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::DIAMOND, localPointSize,
@@ -4725,7 +4727,7 @@ yyreduce:
     break;
 
   case 307:
-#line 1335 "frame/ds9parser.Y"
+#line 1337 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::CROSS, localPointSize,
@@ -4735,7 +4737,7 @@ yyreduce:
     break;
 
   case 308:
-#line 1342 "frame/ds9parser.Y"
+#line 1344 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::EX, localPointSize,
@@ -4745,7 +4747,7 @@ yyreduce:
     break;
 
   case 309:
-#line 1349 "frame/ds9parser.Y"
+#line 1351 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::ARROW, localPointSize,
@@ -4755,7 +4757,7 @@ yyreduce:
     break;
 
   case 310:
-#line 1356 "frame/ds9parser.Y"
+#line 1358 "frame/ds9parser.Y"
     {
 	  // backwards compatibility
 	  fr->createPointCmd(Vector((yyvsp[(4) - (7)].vector)), Point::BOXCIRCLE, localPointSize,
@@ -4765,7 +4767,7 @@ yyreduce:
     break;
 
   case 311:
-#line 1363 "frame/ds9parser.Y"
+#line 1365 "frame/ds9parser.Y"
     {
 	  fr->createRulerCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  Vector((yyvsp[(5) - (8)].vector)),
@@ -4777,7 +4779,7 @@ yyreduce:
     break;
 
   case 312:
-#line 1372 "frame/ds9parser.Y"
+#line 1374 "frame/ds9parser.Y"
     {
 	  fr->createCompassCmd(Vector((yyvsp[(3) - (8)].vector)), 
 	  (yyvsp[(5) - (8)].real),
@@ -4790,7 +4792,7 @@ yyreduce:
     break;
 
   case 313:
-#line 1382 "frame/ds9parser.Y"
+#line 1384 "frame/ds9parser.Y"
     {
 	  fr->createProjectionCmd(Vector((yyvsp[(3) - (10)].vector)),
 	  Vector((yyvsp[(5) - (10)].vector)),
@@ -4801,7 +4803,7 @@ yyreduce:
     break;
 
   case 314:
-#line 1390 "frame/ds9parser.Y"
+#line 1392 "frame/ds9parser.Y"
     {
 	  fr->createAnnulusCmd(Vector((yyvsp[(3) - (10)].vector)),
 	  (yyvsp[(5) - (10)].real),(yyvsp[(7) - (10)].real),1,
@@ -4811,7 +4813,7 @@ yyreduce:
     break;
 
   case 315:
-#line 1398 "frame/ds9parser.Y"
+#line 1400 "frame/ds9parser.Y"
     {
 	  aAnnuli[0] = (yyvsp[(5) - (12)].real);
 	  aAnnuli[1] = (yyvsp[(7) - (12)].real);
@@ -4823,7 +4825,7 @@ yyreduce:
     break;
 
   case 316:
-#line 1408 "frame/ds9parser.Y"
+#line 1410 "frame/ds9parser.Y"
     {
 	  fr->createAnnulusCmd(Vector((yyvsp[(3) - (12)].vector)),
 	  (yyvsp[(5) - (12)].real),(yyvsp[(7) - (12)].real),(yyvsp[(9) - (12)].integer),
@@ -4833,7 +4835,7 @@ yyreduce:
     break;
 
   case 317:
-#line 1416 "frame/ds9parser.Y"
+#line 1418 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  fr->createEllipseAnnulusCmd(Vector((yyvsp[(3) - (12)].vector)),
@@ -4845,7 +4847,7 @@ yyreduce:
     break;
 
   case 318:
-#line 1426 "frame/ds9parser.Y"
+#line 1428 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  fr->createEllipseAnnulusCmd(Vector((yyvsp[(3) - (14)].vector)),
@@ -4857,7 +4859,7 @@ yyreduce:
     break;
 
   case 319:
-#line 1436 "frame/ds9parser.Y"
+#line 1438 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  aVector[0] = Vector((yyvsp[(5) - (14)].vector));
@@ -4871,7 +4873,7 @@ yyreduce:
     break;
 
   case 320:
-#line 1448 "frame/ds9parser.Y"
+#line 1450 "frame/ds9parser.Y"
     {	
 	  // backwards compatibility
 	  // old saoimage syntax
@@ -4881,7 +4883,7 @@ yyreduce:
     break;
 
   case 321:
-#line 1456 "frame/ds9parser.Y"
+#line 1458 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  fr->createBoxAnnulusCmd(Vector((yyvsp[(3) - (12)].vector)),
@@ -4893,7 +4895,7 @@ yyreduce:
     break;
 
   case 322:
-#line 1466 "frame/ds9parser.Y"
+#line 1468 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  aVector[0] = Vector((yyvsp[(5) - (14)].vector));
@@ -4907,7 +4909,7 @@ yyreduce:
     break;
 
   case 323:
-#line 1478 "frame/ds9parser.Y"
+#line 1480 "frame/ds9parser.Y"
     {
 	  // prefered syntax
 	  fr->createBoxAnnulusCmd(Vector((yyvsp[(3) - (14)].vector)),
@@ -4919,7 +4921,7 @@ yyreduce:
     break;
 
   case 324:
-#line 1488 "frame/ds9parser.Y"
+#line 1490 "frame/ds9parser.Y"
     {	
 	  // backwards compatibility
           // old saoimage syntax
@@ -4929,7 +4931,7 @@ yyreduce:
     break;
 
   case 325:
-#line 1497 "frame/ds9parser.Y"
+#line 1499 "frame/ds9parser.Y"
     {
 	  switch (localCpanda) {
 	  case 0: /* ignore it */
@@ -4953,7 +4955,7 @@ yyreduce:
     break;
 
   case 326:
-#line 1519 "frame/ds9parser.Y"
+#line 1521 "frame/ds9parser.Y"
     {
 	  switch (localEpanda) {
 	  case 0: /* ignore it */
@@ -4979,7 +4981,7 @@ yyreduce:
     break;
 
   case 327:
-#line 1543 "frame/ds9parser.Y"
+#line 1545 "frame/ds9parser.Y"
     {
 	  switch (localBpanda) {
 	  case 0: /* ignore it */
@@ -5005,7 +5007,7 @@ yyreduce:
     break;
 
   case 332:
-#line 1573 "frame/ds9parser.Y"
+#line 1575 "frame/ds9parser.Y"
     {
 	  fr->createCompositeCmd(Vector((yyvsp[(3) - (8)].vector)),
 	  (yyvsp[(5) - (8)].real), localComposite, cStatus == 2 ? 1 : 0,
@@ -5016,12 +5018,12 @@ yyreduce:
     break;
 
   case 335:
-#line 1586 "frame/ds9parser.Y"
+#line 1588 "frame/ds9parser.Y"
     {polylist.append(new Vertex((yyvsp[(1) - (1)].vector)));;}
     break;
 
   case 338:
-#line 1594 "frame/ds9parser.Y"
+#line 1596 "frame/ds9parser.Y"
     {
 	  if (aNum < MAXANNULI)
 	    aAnnuli[aNum++] = (yyvsp[(1) - (1)].real);
@@ -5029,7 +5031,7 @@ yyreduce:
     break;
 
   case 341:
-#line 1605 "frame/ds9parser.Y"
+#line 1607 "frame/ds9parser.Y"
     {
 	  if (aAngNum < MAXANGLES)
 	    aAngles[aAngNum++] = (yyvsp[(1) - (1)].real);
@@ -5037,12 +5039,12 @@ yyreduce:
     break;
 
   case 344:
-#line 1615 "frame/ds9parser.Y"
+#line 1617 "frame/ds9parser.Y"
     {aVector[aNum++] = Vector((yyvsp[(1) - (3)].real),(yyvsp[(3) - (3)].real));;}
     break;
 
   case 345:
-#line 1619 "frame/ds9parser.Y"
+#line 1621 "frame/ds9parser.Y"
     {
 	  // old style annulus
 	  switch (aStatus) {
@@ -5073,7 +5075,7 @@ yyreduce:
 
 
 /* Line 1267 of yacc.c.  */
-#line 5077 "frame/ds9parser.C"
+#line 5079 "frame/ds9parser.C"
       default: break;
     }
   YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
@@ -5287,7 +5289,7 @@ yyreturn:
 }
 
 
-#line 1646 "frame/ds9parser.Y"
+#line 1648 "frame/ds9parser.Y"
 
 
 static void setProps(unsigned short* props, unsigned short prop, int value)

@@ -236,6 +236,38 @@ void FitsImage::listFromRef(ostream& str1, ostream& str2, const Vector& vv,
   }
 }
 
+// A WCS mosaic tile writes and reads its IMAGE (PHYSICAL, ...) lengths and
+// angles through the sky, the way the tile loaded on its own would: a
+// region that lists as 20" at 30 deg in fk5 lists in a tile's image
+// coordinates exactly as that tile alone lists the same fk5 region. The
+// frame's ref is tile 1's (blocked) pixels, or the TAN grid built from
+// them, so a ref length gains tile 1's pixel size over this tile's, and a
+// ref angle tile 1's WCS rotation less this tile's. Returns 0 -- use
+// refToImage as before -- for anything else: a single image, an IRAF
+// mosaic, a tile without a celestial WCS, or one flipped against tile 1.
+int FitsImage::wcsTileToImage(double* ratio, double* rot)
+{
+  if (!context_ || !context_->isMosaic() || !context_->isWCSMosaic())
+    return 0;
+  FitsImage* key = context_->fits;
+  if (!key || !hasWCSCel(Coord::WCS) || !key->hasWCSCel(Coord::WCS))
+    return 0;
+  if (getWCSOrientation(Coord::WCS,Coord::FK5) != Coord::NORMAL ||
+      key->getWCSOrientation(Coord::WCS,Coord::FK5) != Coord::NORMAL)
+    return 0;
+  double s1 = key->getWCSSize(Coord::WCS);
+  double sk = getWCSSize(Coord::WCS);
+  if (!(s1>0) || !(sk>0))
+    return 0;
+
+  if (ratio)
+    *ratio = s1/sk;
+  if (rot)
+    *rot = key->getWCSRotation(Coord::WCS,Coord::FK5) -
+      getWCSRotation(Coord::WCS,Coord::FK5);
+  return 1;
+}
+
 // Map Length
 
 Vector FitsImage::mapLen(const Vector& vv, const Matrix& mx)
@@ -266,6 +298,24 @@ double FitsImage::mapLenFromRef(double dd, Coord::CoordSystem sys,
 Vector FitsImage::mapLenFromRef(const Vector& vv, Coord::CoordSystem sys,
 				Coord::DistFormat dist)
 {
+  double ratio;
+  if (sys>=Coord::IMAGE && sys<Coord::WCS && wcsTileToImage(&ratio,NULL)) {
+    // ref lengths are tile 1's image lengths (blocking does not change
+    // them), so ratio takes them to this tile's image lengths
+    switch (sys) {
+    case Coord::IMAGE:
+      return vv*ratio;
+    case Coord::PHYSICAL:
+      return mapLen(vv*ratio,imageToPhysical);
+    case Coord::AMPLIFIER:
+      return mapLen(vv*ratio,imageToPhysical * physicalToAmplifier);
+    case Coord::DETECTOR:
+      return mapLen(vv*ratio,imageToPhysical * physicalToDetector);
+    default:
+      break;
+    }
+  }
+
   switch (sys) {
   case Coord::IMAGE:
     return mapLen(vv,refToImage);
@@ -307,6 +357,22 @@ double FitsImage::mapLenToRef(double dd, Coord::CoordSystem sys,
 Vector FitsImage::mapLenToRef(const Vector& vv, Coord::CoordSystem sys,
 			      Coord::DistFormat dist)
 {
+  double ratio;
+  if (sys>=Coord::IMAGE && sys<Coord::WCS && wcsTileToImage(&ratio,NULL)) {
+    switch (sys) {
+    case Coord::IMAGE:
+      return vv/ratio;
+    case Coord::PHYSICAL:
+      return mapLen(vv,physicalToImage)/ratio;
+    case Coord::AMPLIFIER:
+      return mapLen(vv,amplifierToPhysical * physicalToImage)/ratio;
+    case Coord::DETECTOR:
+      return mapLen(vv,detectorToPhysical * physicalToImage)/ratio;
+    default:
+      break;
+    }
+  }
+
   switch (sys) {
   case Coord::IMAGE:
     return mapLen(vv,imageToRef);

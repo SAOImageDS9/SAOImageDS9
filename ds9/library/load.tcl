@@ -160,10 +160,17 @@ proc ProcessLoad {{err 1}} {
     # Masks and other overlay layers do not replace the frame image.
     if {$current(frame) != {} && $loadParam(load,layer) == {}} {
 	BookmarksClearFrame $current(frame)
-	# likewise any cached ASDF tree - the frame is about to hold a
-	# different file, possibly not an ASDF one at all
-	AsdfClearTree $current(frame)
-	XisfClearFile $current(frame)
+	# likewise any cached ASDF tree, XISF file or AVM tags - the frame
+	# is about to hold a different file, possibly not one of those at
+	# all. Not for a mosaic tile, which is appended to the tiles already
+	# there (Context::loadMosaic) and keeps theirs; `mosaic image'
+	# replaces the frame (unloadFits) and so still clears.
+	set mm $loadParam(file,mode)
+	if {[lindex $mm 0] ne {mosaic} || [lindex $mm 1] eq {image}} {
+	    AsdfClearTree $current(frame)
+	    XisfClearFile $current(frame)
+	    AVMClearFrame $current(frame)
+	}
     }
 
     # restrict load type for windows
@@ -284,7 +291,10 @@ proc ProcessLoad {{err 1}} {
 		# family to choose from. The extra argument is the array
 		# path inside the container, which the display name only
 		# abbreviates.
+		# A WCS mosaic tile is the one exception to "no file,mode":
+		# `load asdf mosaic <sys> ...' (LoadMosaicWCSFile).
 		$current(frame) load $loadParam(file,type) \
+		    [LoadMosaicMode $loadParam(file,mode)] \
 		    \{$loadParam(file,name)\} \
 		    \{$loadParam(asdf,file)\} \
 		    \{$loadParam(asdf,path)\} \
@@ -292,8 +302,11 @@ proc ProcessLoad {{err 1}} {
 	    }
 	    xisf {
 		# As for asdf: the reader seeks the file itself. The extra
-		# argument picks the image, {} for the first.
+		# argument picks the image, {} for the first. file,mode may be
+		# `rgb cube', which is for backup only, so only a mosaic mode
+		# is passed on.
 		$current(frame) load $loadParam(file,type) \
+		    [LoadMosaicMode $loadParam(file,mode)] \
 		    \{$loadParam(file,name)\} \
 		    \{$loadParam(xisf,file)\} \
 		    \{$loadParam(xisf,key)\} \
@@ -346,6 +359,12 @@ proc ProcessLoad {{err 1}} {
 	    Error $msg
 	}
 	return 0
+    }
+
+    # ASDF and AVM attach their WCS only after this returns, and check
+    # for themselves once they have.
+    if {[lsearch -exact {asdf photo tiff} $loadParam(file,type)] < 0} {
+	MosaicWCSCheckPending $current(frame) $loadParam(file,mode)
     }
 
     # save loadParam

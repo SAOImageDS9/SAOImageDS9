@@ -1287,7 +1287,7 @@ int Context::load(Base::MemType which, const char* fn,
       next = new FitsImageFitsNextVar(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
       break;
     case Base::ASDF:
-      next = new FitsImageAsdfNext(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
+      next = new FitsImageAsdfNext(this, parent_->interp, fn, ptr, ii+1);
       break;
     case Base::XISF:
       next = new FitsImageXisfNext(this, parent_->interp, fn, ptr->fitsFile(), ii+1);
@@ -1303,7 +1303,7 @@ int Context::load(Base::MemType which, const char* fn,
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       ptr->setNextSlice(next);
       ptr = next;
     }
@@ -1379,7 +1379,7 @@ int Context::loadExtCube(Base::MemType which, const char* fn, FitsImage* img)
     }
 
     // first check if fits_ is a known extension, aka we loaded something
-    if (next->isImage() || next->isTable()) {
+    if (next && (next->isImage() || next->isTable())) {
       // now check to see if it resolved into an image, no event tables
       // since any table can be a valid event table
       if (next->isValid() && !next->isHist()) {
@@ -1511,12 +1511,18 @@ int Context::loadMosaic(Base::MemType which, const char* fn,
     case Base::PHOTO:
       next = new FitsImagePhotoCubeNext(this, parent_->interp, fn, sptr->baseFile(), ii+1);
       break;
+    case Base::ASDF:
+      next = new FitsImageAsdfNext(this, parent_->interp, fn, sptr, ii+1);
+      break;
+    case Base::XISF:
+      next = new FitsImageXisfNext(this, parent_->interp, fn, sptr->fitsFile(), ii+1);
+      break;
     default:
       // na
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       sptr->setNextSlice(next);
       sptr = next;
     }
@@ -1616,7 +1622,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
       break;
     }
 
-    if (next->isValid()) {
+    if (next && next->isValid()) {
       sptr->setNextSlice(next);
       sptr = next;
     }
@@ -1674,7 +1680,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
     }
 
     // first check if fits_ is a known extension, aka we loaded something
-    if (!next->isImage() && !next->isTable()) {
+    if (!next || (!next->isImage() && !next->isTable())) {
       // ok, we're done
       delete next;
       break;
@@ -1741,7 +1747,7 @@ int Context::loadMosaicImage(Base::MemType which, const char* fn,
 	  break;
 	}
 
-	if (snext->isValid()) {
+	if (snext && snext->isValid()) {
 	  next->setNextSlice(snext);
 	  next = snext;
 	}
@@ -1827,7 +1833,7 @@ int Context::loadMosaicWFPC2(Base::MemType which, const char* fn,
 	break;
       }
 
-      if (next->isValid()) {
+      if (next && next->isValid()) {
 	ptr->setNextMosaic(next);
 	ptr = next;
 	mosaicCount_++;
@@ -2084,8 +2090,62 @@ int Context::nhdu()
   return dd;
 }
 
+// ref pixels: how closely a WCS mosaic tile must be placed before it
+// needs no warp, and how closely the warp must then place it. Measured
+// meshes land at 0.05-0.07 px (TODO_support_asdf_mosaics.md 2.5/2.6) and
+// cost no measurable render time, so this is fixed rather than a
+// preference. 0 would turn warps (and the TAN reference) off.
+double Context::mosaicWarpTol()
+{
+  return .1;
+}
+#define MOSAIC_WARP_TOL mosaicWarpTol()
+
+// D-2a: which reference a WCS mosaic is placed on. If the reference tile
+// (fits) is itself distorted beyond tol against an undistorted TAN grid
+// tangent at its centre, every tile, fits included, is placed on that TAN
+// grid; then no tile goes through fits's distortion polynomial outside
+// fits's own footprint. Otherwise fits's own pixels stay the reference, as
+// before D-2a, so undistorted mosaics come out exactly as they always
+// have. Sets fits's placement (and its cache) either way, and returns 1 for
+// TAN, 0 for fits's pixels. *tan gets the TAN grid when it was built.
+int Context::mosaicUseTan(double tol, void** tan)
+{
+  if (tol <= 0)
+    return 0;
+
+  // decided, and fits placed, on an earlier walk
+  if (fits->warpCached(fits->wcsKey(), mosaicSystem, tol))
+    return fits->warp() ? 1 : 0;
+
+  Matrix aff;
+  TileWarp* ww = NULL;
+  *tan = parent_->mosaicTanRef(fits, mosaicSystem, Coord::ICRS);
+  if (*tan && parent_->calcAlignWarpTan(*tan, fits, mosaicSystem, Coord::ICRS,
+					tol, &aff, &ww) && ww) {
+    fits->setwcsToRef(aff);
+    fits->setWarp(ww);
+    fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+    return 1;
+  }
+
+  fits->setwcsToRef(Matrix());
+  fits->setWarp(NULL);
+  fits->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+  return 0;
+}
+
 int Context::processMosaicKeywords(FitsImage* ptr)
 {
+  void* tan = NULL;
+  int rr = processMosaicKeywordsWalk(ptr, &tan);
+  parent_->mosaicTanFree(tan);
+  return rr;
+}
+
+int Context::processMosaicKeywordsWalk(FitsImage* ptr, void** tan)
+{
+  int useTan = -1; // undecided
   while (ptr) {
     FitsImage* sptr = ptr;
     while (sptr) {
@@ -2096,12 +2156,71 @@ int Context::processMosaicKeywords(FitsImage* ptr)
 	break;
       case Base::WCSMOSAIC:
 	{
-	  if (!sptr->hasWCS(mosaicSystem))
-	    return 0;
+	  // A tile with no WCS yet is left pending - placed unaligned, at
+	  // the reference tile's origin - rather than failing the load.
+	  // ASDF and AVM attach their WCS from Tcl only after the C++ load
+	  // has returned, and a failure here would unload every tile, not
+	  // just this one. The `wcs replace/append/reset' commands re-run
+	  // this walk, which aligns the tile once its WCS is there. The
+	  // reference tile (fits) is checked too: until it has a WCS,
+	  // nothing can be aligned to it. See mosaicPending().
+	  if (!fits->hasWCS(mosaicSystem) || !sptr->hasWCS(mosaicSystem)) {
+	    sptr->setwcsToRef(Matrix());
+	    sptr->setWarp(NULL);
+	    sptr->clearWarpCached();
+	    break;
+	  }
+
+	  // Placing a distorted tile costs a few hundred thousand WCS
+	  // evaluations; reuse the last result when neither this tile's
+	  // WCS nor the reference tile's has been rebuilt since.
+	  double tol = MOSAIC_WARP_TOL;
+	  if (useTan < 0)
+	    useTan = mosaicUseTan(tol, tan);
+	  if (sptr->warpCached(fits->wcsKey(), mosaicSystem, tol))
+	    break;
+
+	  // D-2a: placed on the TAN grid, like fits
+	  if (useTan) {
+	    if (!*tan)
+	      *tan = parent_->mosaicTanRef(fits, mosaicSystem,
+						 Coord::ICRS);
+	    Matrix aff;
+	    TileWarp* ww = NULL;
+	    if (parent_->calcAlignWarpTan(*tan, sptr, mosaicSystem,
+					  Coord::ICRS, tol, &aff, &ww)) {
+	      sptr->setwcsToRef(aff);
+	      sptr->setWarp(ww);
+	      sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	      break;
+	    }
+
+	    // can't reach the TAN grid: approximate, through fits's pixels
+	    // and fits's own affine onto the grid
+	    Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem,
+					     mosaicSystem, Coord::ICRS);
+	    sptr->setwcsToRef(mm * fits->wcsToRef());
+	    sptr->setWarp(NULL);
+	    sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
+	    break;
+	  }
 
 	  Matrix mm = parent_->calcAlignWCS(fits, sptr, mosaicSystem, 
 					   mosaicSystem, Coord::ICRS);
+
+	  // A tile with real distortion gets an exact mesh as well, and
+	  // its affine becomes the mesh's footprint fit (D-2).
+	  TileWarp* ww = tol > 0 ?
+	    parent_->calcAlignWarp(fits, sptr, mosaicSystem, mosaicSystem,
+				   Coord::ICRS, tol) : NULL;
+	  if (ww) {
+	    double a, b, c, d, e, f;
+	    ww->affine(&a, &b, &c, &d, &e, &f);
+	    mm = Matrix(a, b, c, d, e, f);
+	  }
 	  sptr->setwcsToRef(mm);
+	  sptr->setWarp(ww);
+	  sptr->setWarpCached(fits->wcsKey(), mosaicSystem, tol);
 	}
 	break;
       default:
@@ -2114,6 +2233,23 @@ int Context::processMosaicKeywords(FitsImage* ptr)
   }
 
   return 1;
+}
+
+// Number of tiles of a WCS mosaic that processMosaicKeywords() left
+// pending (unaligned) because the tile, or the reference tile, has no WCS
+// in mosaicSystem. 0 for any other kind of frame.
+int Context::mosaicPending()
+{
+  if (mosaicType != Base::WCSMOSAIC || !fits)
+    return 0;
+
+  int cnt =0;
+  int refok = fits->hasWCS(mosaicSystem);
+  for (FitsImage* ptr=fits; ptr; ptr=ptr->nextMosaic())
+    if (!refok || !ptr->hasWCS(mosaicSystem))
+      cnt++;
+
+  return cnt;
 }
 
 void* reorder132(void* tt)

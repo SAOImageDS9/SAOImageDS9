@@ -27,7 +27,7 @@ static void build(t_fvcontour_arg* tt);
 static void trace(long xdim, long ydim, double cntr,
 		  long xCell, long yCell, int side, 
 		  double** rows, char* usedGrid, 
-		  Matrix& mx, ContourLevel* cl);
+		  t_fvcontour_arg* tt, ContourLevel* cl);
 
 // It is a modified version of contour code found in Fv 2.4
 // Fv may be obtained from the HEASARC (High Energy Astrophysics Science
@@ -392,6 +392,8 @@ void FVContour::unity(FitsImage* fits, pthread_t* thread, void* targ)
   tt->height = height;
   tt->r = 0;
   tt->mm = mm;
+  tt->fits = fits;
+  tt->pre = Matrix();
   tt->parent = parent_;
   tt->numcontour = numcontour;
   tt->contour = contour;
@@ -471,6 +473,8 @@ void FVContour::smooth(FitsImage* fits, pthread_t* thread, void* targ)
   tt->height = height;
   tt->r = smooth_-1;
   tt->mm = mm;
+  tt->fits = fits;
+  tt->pre = Matrix();
   tt->parent = parent_;
   tt->numcontour = numcontour;
   tt->contour = contour;
@@ -572,6 +576,8 @@ void FVContour::block(FitsImage* fits, pthread_t* thread, void* targ)
   tt->height = h2;
   tt->r = 0;
   tt->mm = mm;
+  tt->fits = fits;
+  tt->pre = n;
   tt->parent = parent_;
   tt->numcontour = numcontour;
   tt->contour = contour;
@@ -592,7 +598,6 @@ void build(t_fvcontour_arg* tt)
   long xdim = tt->width;
   long ydim = tt->height;
   double* image = tt->dest;
-  Matrix& mx = tt->mm;
   Base* parent = tt->parent;
   int numcontour = tt->numcontour;
   double* contour = tt->contour;
@@ -624,22 +629,22 @@ void build(t_fvcontour_arg* tt)
     //  Search top
     for (jj=0, ii=0; ii<xdim-1; ii++)
       if (rows[jj][ii]<ct && ct<=rows[jj][ii+1])
-	trace(xdim, ydim, ct, ii, jj, TOP, rows, usedGrid, mx, cl);
+	trace(xdim, ydim, ct, ii, jj, TOP, rows, usedGrid, tt, cl);
 
     //  Search right
     for (jj=0; jj<ydim-1; jj++)
       if (rows[jj][ii]<ct && ct<=rows[jj+1][ii])
-	trace(xdim, ydim, ct, ii-1, jj, RIGHT, rows, usedGrid, mx, cl);
+	trace(xdim, ydim, ct, ii-1, jj, RIGHT, rows, usedGrid, tt, cl);
 
     //  Search Bottom
     for (ii--; ii>=0; ii--)
       if (rows[jj][ii+1]<ct && ct<=rows[jj][ii])
-	trace(xdim, ydim, ct, ii, jj-1, BOTTOM, rows, usedGrid, mx, cl);
+	trace(xdim, ydim, ct, ii, jj-1, BOTTOM, rows, usedGrid, tt, cl);
 
     //  Search Left
     for (ii=0, jj--; jj>=0; jj--)
       if (rows[jj+1][ii]<ct && ct<=rows[jj][ii])
-	trace(xdim, ydim, ct, ii, jj, LEFT, rows, usedGrid, mx, cl);
+	trace(xdim, ydim, ct, ii, jj, LEFT, rows, usedGrid, tt, cl);
 
     //  Search each row of the image
     for (jj=1; jj<ydim-1; jj++)
@@ -647,7 +652,7 @@ void build(t_fvcontour_arg* tt)
 	if (!usedGrid[jj*xdim + ii] && 
 	    rows[jj][ii]<ct && 
 	    ct<=rows[jj][ii+1])
-	  trace(xdim, ydim, ct, ii, jj, TOP, rows, usedGrid, mx, cl);
+	  trace(xdim, ydim, ct, ii, jj, TOP, rows, usedGrid, tt, cl);
 
     if (!cl->lcontour().isEmpty())
       lcl->append(cl);
@@ -661,7 +666,7 @@ void build(t_fvcontour_arg* tt)
 void trace(long xdim, long ydim, double cntr,
 	   long xCell, long yCell, int side, 
 	   double** rows, char* usedGrid, 
-	   Matrix& mx, ContourLevel* cl)
+	   t_fvcontour_arg* tt, ContourLevel* cl)
 {
   long ii = xCell;
   long jj = yCell;
@@ -756,7 +761,10 @@ void trace(long xdim, long ydim, double cntr,
 	done = 1;
     }
 
-    cc->lvertex().append(new Vertex(Vector(X+.5,Y+.5) * mx));
+    Vector gg(X+.5,Y+.5);
+    cc->lvertex().append(new Vertex(tt->fits && tt->fits->warp() ?
+				    tt->fits->dataToRefV(gg * tt->pre) :
+				    gg * tt->mm));
   }
 
   if (!cc->lvertex().isEmpty())

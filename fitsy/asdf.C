@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <math.h>
+#include <ctype.h>
 
 #include <zlib.h>
 #include <lz4.h>
@@ -2054,4 +2056,553 @@ int FitsAsdf::build(const char* path)
   setByteSwap();
 
   return 1;
+}
+
+// ------------------------------------------------------------ GWCS (T-A)
+//
+// The array's GWCS as AST-ready text, built here so FitsImageAsdf can set
+// it before the image is first built (see asdfWcs in asdf.h). A port of
+// what ds9/library/asdf.tcl used to do after the load: same keys, same
+// text surgery, same outcomes. Text based on purpose, like the Tcl it
+// replaces, so the documents AST sees are unchanged.
+
+static string asdfKeySubtree(const string& tree, const string& key,
+			     const string& indent)
+{
+  string marker = "\n" + indent + key + ":";
+  size_t start = tree.find(marker);
+  if (start == string::npos)
+    return "";
+  size_t bodyStart = start + 1;
+
+  // ends at the next key at this indent
+  size_t bodyEnd = tree.size();
+  for (size_t pp = tree.find('\n', bodyStart); pp != string::npos;
+       pp = tree.find('\n', pp+1)) {
+    if (tree.compare(pp+1, indent.size(), indent))
+      continue;
+    size_t kk = pp + 1 + indent.size();
+    if (kk >= tree.size() ||
+	!(isalpha((unsigned char)tree[kk]) || tree[kk] == '_'))
+      continue;
+    while (kk < tree.size() &&
+	   (isalnum((unsigned char)tree[kk]) || tree[kk] == '_'))
+      kk++;
+    if (kk < tree.size() && tree[kk] == ':') {
+      bodyEnd = pp;
+      break;
+    }
+  }
+
+  string sub = tree.substr(bodyStart, bodyEnd - bodyStart);
+  while (!sub.empty() && isspace((unsigned char)sub.back()))
+    sub.pop_back();
+  if (sub.size() >= 3 && !sub.compare(sub.size()-3, 3, "...")) {
+    sub.erase(sub.size()-3);
+    while (!sub.empty() && isspace((unsigned char)sub.back()))
+      sub.pop_back();
+  }
+
+  // dedent by indent
+  string out;
+  size_t pos = 0;
+  while (pos <= sub.size()) {
+    size_t nl = sub.find('\n', pos);
+    string line = sub.substr(pos, nl == string::npos ? string::npos : nl-pos);
+    if (!line.compare(0, indent.size(), indent))
+      line.erase(0, indent.size());
+    out += line;
+    out += '\n';
+    if (nl == string::npos)
+      break;
+    pos = nl + 1;
+  }
+  return out;
+}
+
+static string asdfWrapBareTransform(const string& sub)
+{
+  size_t colon = sub.find(':');
+  string val = sub.substr(colon == string::npos ? 0 : colon+1);
+  size_t ff = val.find_first_not_of(" \t\n\r");
+  val = ff == string::npos ? "" : val.substr(ff);
+  while (!val.empty() && val.back() == '\n')
+    val.pop_back();
+
+  string re;
+  size_t pos = 0;
+  int first = 1;
+  while (1) {
+    size_t nl = val.find('\n', pos);
+    string line = val.substr(pos, nl == string::npos ? string::npos : nl-pos);
+    if (first)
+      re += line;
+    else {
+      re += '\n';
+      if (line.find_first_not_of(" \t\r") != string::npos)
+	re += "    ";
+      re += line;
+    }
+    first = 0;
+    if (nl == string::npos)
+      break;
+    pos = nl + 1;
+  }
+
+  return string("wcs: !<tag:stsci.edu:gwcs/wcs-1.4.0>\n"
+		"  name: distortion_shell\n"
+		"  steps:\n"
+		"  - !<tag:stsci.edu:gwcs/step-1.3.0>\n"
+		"    frame: !<tag:stsci.edu:gwcs/frame2d-1.2.0>\n"
+		"      axes_names: [x, y]\n"
+		"      axes_order: [0, 1]\n"
+		"      axis_physical_types: [\"custom:x\", \"custom:y\"]\n"
+		"      name: detector\n"
+		"      unit: [!unit/unit-1.0.0 pixel, !unit/unit-1.0.0 pixel]\n"
+		"    transform: ") + re + "\n" +
+    "  - !<tag:stsci.edu:gwcs/step-1.3.0>\n"
+    "    frame: !<tag:stsci.edu:gwcs/frame2d-1.2.0>\n"
+    "      axes_names: [v2, v3]\n"
+    "      axes_order: [0, 1]\n"
+    "      axis_physical_types: [\"custom:v2\", \"custom:v3\"]\n"
+    "      name: output\n"
+    "      unit: [!unit/unit-1.0.0 arcsec, !unit/unit-1.0.0 arcsec]\n";
+}
+
+// One decoded value as a YAML 1.1 number: a float needs a '.', or YAML
+// 1.1 - and so AST - reads it as a string and silently uses 0. Tcl's
+// 6e-05 did exactly that to block-stored polynomial coefficients
+// (Tests/mosaicwcs/tile1_blocks.asdf is the regression check).
+static string asdfYamlNum(double vv, int isfloat, int digits)
+{
+  if (isnan(vv))
+    return ".nan";
+  if (isinf(vv))
+    return vv < 0 ? "-.inf" : ".inf";
+  char buf[64];
+  if (!isfloat) {
+    snprintf(buf, sizeof(buf), "%.0f", vv);
+    return buf;
+  }
+  snprintf(buf, sizeof(buf), "%.*g", digits, vv);
+  string ss = buf;
+  if (ss.find_first_of(".") == string::npos) {
+    size_t ee = ss.find_first_of("eE");
+    if (ee == string::npos)
+      ss += ".0";
+    else
+      ss.insert(ee, ".0");
+  }
+  return ss;
+}
+
+static string asdfNest(const vector<string>& vals, size_t off,
+		       const long long* dim, int ndim)
+{
+  string out = "[";
+  if (ndim == 1) {
+    for (long long ii=0; ii<dim[0]; ii++) {
+      if (ii)
+	out += ", ";
+      out += vals[off+ii];
+    }
+  }
+  else {
+    long long step = 1;
+    for (int jj=1; jj<ndim; jj++)
+      step *= dim[jj];
+    for (long long ii=0; ii<dim[0]; ii++) {
+      if (ii)
+	out += ", ";
+      out += asdfNest(vals, off+ii*step, dim+1, ndim-1);
+    }
+  }
+  return out + "]";
+}
+
+// Decode one block-stored coefficient array into YAML number strings.
+static bool asdfDecode(const char* buf, size_t size, const FitsAsdfNode& aa,
+		       long long nn, vector<string>& vals, string& err)
+{
+  const string& dt = aa.datatype_;
+  int sz = 0, isfloat = 0, issigned = 1;
+  if (dt == "float64") {sz = 8; isfloat = 1;}
+  else if (dt == "float32") {sz = 4; isfloat = 1;}
+  else if (dt == "int64") sz = 8;
+  else if (dt == "uint64") {sz = 8; issigned = 0;}
+  else if (dt == "int32") sz = 4;
+  else if (dt == "uint32") {sz = 4; issigned = 0;}
+  else if (dt == "int16") sz = 2;
+  else if (dt == "uint16") {sz = 2; issigned = 0;}
+  else if (dt == "int8") sz = 1;
+  else if (dt == "uint8") {sz = 1; issigned = 0;}
+  else {
+    err = "unsupported ndarray datatype: " + dt;
+    return false;
+  }
+  if ((unsigned long long)nn*sz > size) {
+    err = "short GWCS coefficient block";
+    return false;
+  }
+
+  for (long long ii=0; ii<nn; ii++) {
+    unsigned char bb[8];
+    for (int kk=0; kk<sz; kk++)
+      bb[kk] = buf[ii*sz + (aa.big_ ? sz-1-kk : kk)];  // little endian
+    uint64_t uu = 0;
+    for (int kk=sz-1; kk>=0; kk--)
+      uu = (uu<<8) | bb[kk];
+    double vv;
+    if (isfloat) {
+      if (sz == 8) {
+	double dd;
+	memcpy(&dd, &uu, 8);
+	vv = dd;
+      }
+      else {
+	uint32_t u4 = (uint32_t)uu;
+	float f4;
+	memcpy(&f4, &u4, 4);
+	vv = f4;
+      }
+    }
+    else if (issigned) {
+      int shift = 64 - 8*sz;
+      vv = (double)((int64_t)(uu << shift) >> shift);
+    }
+    else
+      vv = (double)uu;
+    vals.push_back(asdfYamlNum(vv, isfloat, sz == 8 ? 17 : 9));
+  }
+  return true;
+}
+
+// AST requires inline coefficients: replace each `source: n' entry of a
+// GWCS ndarray with its decoded values.
+static bool asdfResolveNdarrays(FitsAsdfFile* ff, string& text, string& err)
+{
+  vector<FitsAsdfYamlNode> nodes;
+  if (!asdfYaml(text.c_str(), text.size(), nodes, err))
+    return false;
+
+  string out;
+  long long pos = 0;
+  for (int ii=0; ii<(int)nodes.size(); ii++) {
+    if (!nodes[ii].ndarray_)
+      continue;
+    FitsAsdfNode aa;
+    int source;
+    if (!asdfArray(nodes, ii, aa, source) || aa.unsupported_ ||
+	aa.view_ || aa.ndim_ > ASDF_MAXDIM) {
+      err = (aa.unsupported_ & ASDF_BYTEORDER) ?
+	"missing or invalid byteorder for GWCS ndarray" :
+	aa.view_ ? "unsupported GWCS ndarray view (offset or strides)" :
+	"unsupported GWCS ndarray";
+      return false;
+    }
+    if (source < 0)
+      continue;
+    if (aa.ndim_ < 1) {
+      err = "invalid GWCS ndarray shape";
+      return false;
+    }
+
+    long long nn = 1;
+    for (int jj=0; jj<aa.ndim_; jj++) {
+      if (aa.dim_[jj] <= 0) {
+	err = "invalid GWCS ndarray shape";
+	return false;
+      }
+      nn *= aa.dim_[jj];
+    }
+    size_t size;
+    char* buf = ff->block(aa.source_, &size);
+    if (!buf) {
+      err = ff->error() ? ff->error() : "unable to read GWCS block";
+      return false;
+    }
+    vector<string> vals;
+    bool ok = asdfDecode(buf, size, aa, nn, vals, err);
+    delete [] buf;
+    if (!ok)
+      return false;
+
+    out.append(text, pos, nodes[source].keystart_ - pos);
+    out += "data: " + asdfNest(vals, 0, aa.dim_, aa.ndim_);
+    pos = nodes[source].end_;
+  }
+  out.append(text, pos, string::npos);
+  text = out;
+  return true;
+}
+
+static int asdfLineIndent(const string& line)
+{
+  size_t ii = 0;
+  while (ii < line.size() && line[ii] == ' ')
+    ii++;
+  return (int)ii;
+}
+
+static vector<string> asdfLines(const string& text)
+{
+  vector<string> lines;
+  size_t pos = 0;
+  while (1) {
+    size_t nl = text.find('\n', pos);
+    lines.push_back(text.substr(pos, nl == string::npos ? string::npos : nl-pos));
+    if (nl == string::npos)
+      break;
+    pos = nl + 1;
+  }
+  return lines;
+}
+
+static bool asdfBlank(const string& line)
+{
+  return line.find_first_not_of(" \t\r") == string::npos;
+}
+
+static vector<double> asdfNumberList(const string& ss)
+{
+  vector<double> out;
+  const char* pp = ss.c_str();
+  while (*pp) {
+    if (isdigit((unsigned char)*pp) ||
+	((*pp == '-' || *pp == '+' || *pp == '.') &&
+	 (isdigit((unsigned char)pp[1]) || (pp[1] == '.' && isdigit((unsigned char)pp[2]))))) {
+      char* end;
+      double vv = strtod(pp, &end);
+      if (end > pp) {
+	out.push_back(vv);
+	pp = end;
+	continue;
+      }
+    }
+    pp++;
+  }
+  return out;
+}
+
+// Values of the inline ndarray under `key' in a node body, row major.
+static vector<double> asdfInlineNdarray(const vector<string>& lines,
+					const string& key)
+{
+  vector<double> out;
+  int nn = (int)lines.size();
+  int ki = -1;
+  for (int ii=0; ii<nn; ii++) {
+    size_t ss = lines[ii].find_first_not_of(' ');
+    if (ss != string::npos && !lines[ii].compare(ss, key.size()+1, key + ":") &&
+	(ss+key.size()+1 == lines[ii].size() || lines[ii][ss+key.size()+1] == ' ')) {
+      ki = ii;
+      break;
+    }
+  }
+  if (ki < 0)
+    return out;
+  int kind = asdfLineIndent(lines[ki]);
+  for (int jj=ki+1; jj<nn; jj++) {
+    const string& line = lines[jj];
+    if (asdfBlank(line))
+      continue;
+    if (asdfLineIndent(line) <= kind)
+      break;
+    size_t ss = line.find_first_not_of(' ');
+    if (line.compare(ss, 5, "data:"))
+      continue;
+    string rest = line.substr(ss+5);
+    if (!asdfBlank(rest))
+      return asdfNumberList(rest);
+    for (int kk=jj+1; kk<nn; kk++) {
+      size_t rs = lines[kk].find_first_not_of(' ');
+      if (rs == string::npos || lines[kk][rs] != '-' ||
+	  lines[kk].find('[', rs) == string::npos)
+	break;
+      vector<double> row = asdfNumberList(lines[kk].substr(rs+1));
+      out.insert(out.end(), row.begin(), row.end());
+    }
+    return out;
+  }
+  return out;
+}
+
+static string asdfFitsCard(const char* key, const string& value)
+{
+  char buf[128];
+  snprintf(buf, sizeof(buf), "%-8s= %20s", key, value.c_str());
+  string card = buf;
+  card.resize(80, ' ');
+  return card;
+}
+
+static string asdfFitsNum(double vv)
+{
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%.17g", vv);
+  return buf;
+}
+
+// A gwcs/fitswcs_imaging node - plain FITS TAN in all but spelling, which
+// AstYamlChan has no handler for - as FITS cards, or "".
+static string asdfFitsWcsImagingCards(const string& yaml)
+{
+  vector<string> lines = asdfLines(yaml);
+  int nn = (int)lines.size();
+  int start = -1;
+  for (int ii=0; ii<nn; ii++)
+    if (lines[ii].find("gwcs/fitswcs_imaging") != string::npos) {
+      start = ii;
+      break;
+    }
+  if (start < 0)
+    return "";
+  int base = asdfLineIndent(lines[start]);
+  vector<string> body;
+  for (int jj=start+1; jj<nn; jj++) {
+    if (asdfBlank(lines[jj]))
+      continue;
+    if (asdfLineIndent(lines[jj]) <= base)
+      break;
+    body.push_back(lines[jj]);
+  }
+
+  int gnomonic = 0;
+  for (size_t ii=0; ii<body.size(); ii++) {
+    size_t pp = body[ii].find("projection:");
+    if (pp == string::npos)
+      continue;
+    size_t tt = body[ii].find("!transform/", pp);
+    if (tt != string::npos && !body[ii].compare(tt+11, 9, "gnomonic-"))
+      gnomonic = 1;
+    break;
+  }
+  if (!gnomonic)
+    return "";
+
+  string radesys;
+  size_t fr = yaml.find("coordinates/frames/");
+  if (fr != string::npos) {
+    size_t ee = fr + 19;
+    size_t dd = yaml.find('-', ee);
+    string frame = yaml.substr(ee, dd == string::npos ? 0 : dd-ee);
+    if (frame == "icrs")
+      radesys = "ICRS";
+    else if (frame == "fk5")
+      radesys = "FK5";
+    else if (frame == "fk4")
+      radesys = "FK4";
+  }
+  if (radesys.empty())
+    return "";
+
+  vector<double> crpix = asdfInlineNdarray(body, "crpix");
+  vector<double> crval = asdfInlineNdarray(body, "crval");
+  vector<double> cdelt = asdfInlineNdarray(body, "cdelt");
+  vector<double> pc = asdfInlineNdarray(body, "pc");
+  if (crpix.size() != 2 || crval.size() != 2 || cdelt.size() != 2 ||
+      pc.size() != 4)
+    return "";
+
+  string cards;
+  cards += asdfFitsCard("CRPIX1", asdfFitsNum(crpix[0] + 1));
+  cards += asdfFitsCard("CRPIX2", asdfFitsNum(crpix[1] + 1));
+  cards += asdfFitsCard("CRVAL1", asdfFitsNum(crval[0]));
+  cards += asdfFitsCard("CRVAL2", asdfFitsNum(crval[1]));
+  cards += asdfFitsCard("CTYPE1", "'RA---TAN'");
+  cards += asdfFitsCard("CTYPE2", "'DEC--TAN'");
+  cards += asdfFitsCard("CUNIT1", "'deg'");
+  cards += asdfFitsCard("CUNIT2", "'deg'");
+  cards += asdfFitsCard("CD1_1", asdfFitsNum(cdelt[0] * pc[0]));
+  cards += asdfFitsCard("CD1_2", asdfFitsNum(cdelt[0] * pc[1]));
+  cards += asdfFitsCard("CD2_1", asdfFitsNum(cdelt[1] * pc[2]));
+  cards += asdfFitsCard("CD2_2", asdfFitsNum(cdelt[1] * pc[3]));
+  cards += asdfFitsCard("RADESYS", "'" + radesys + "'");
+  return cards;
+}
+
+// The array the file's WCS describes: `data', resolved as the array
+// browser resolves a bare name (roman/data first, else a unique tail).
+static const FitsAsdfNode* asdfWcsGrid(FitsAsdfFile* ff)
+{
+  const FitsAsdfNode* hit = ff->find("roman/data");
+  if (hit)
+    return hit;
+  int nhit = 0;
+  for (int ii=0; ii<ff->nnode(); ii++) {
+    const string& pp = ff->node(ii)->path_;
+    size_t sl = pp.rfind('/');
+    if ((sl == string::npos ? pp : pp.substr(sl+1)) == "data") {
+      hit = ff->node(ii);
+      nhit++;
+    }
+  }
+  return nhit == 1 ? hit : NULL;
+}
+
+int asdfWcs(FitsAsdfFile* ff, const FitsAsdfNode* arr, string& out,
+	    string& note)
+{
+  out.clear();
+  note.clear();
+  if (!ff || !arr)
+    return ASDF_WCS_NONE;
+
+  string tree = ff->tree();
+  string sub, key;
+  const char* indents[] = {"  ", ""};
+  const char* keys[] = {"wcs", "wcs_l2", "wcs_l1"};
+  for (int ii=0; ii<2 && sub.empty(); ii++)
+    for (int jj=0; jj<3 && sub.empty(); jj++) {
+      sub = asdfKeySubtree(tree, keys[jj], indents[ii]);
+      key = keys[jj];
+    }
+  if (sub.empty()) {
+    sub = asdfKeySubtree(tree, "wcs", "    ");
+    key = "wcs";
+  }
+  if (sub.empty())
+    return ASDF_WCS_NONE;
+
+  // a bare transform, or a gwcs/wcs node under another key
+  string doc;
+  string firstLine = sub.substr(0, sub.find('\n'));
+  if (firstLine.find("gwcs/wcs") == string::npos)
+    doc = asdfWrapBareTransform(sub);
+  else {
+    doc = sub;
+    size_t idx = doc.find(key + ":");
+    if (idx != string::npos)
+      doc.replace(idx, key.size()+1, "wcs:");
+  }
+
+  doc = "#ASDF 1.0.0\n%YAML 1.1\n%TAG ! tag:stsci.edu:asdf/\n"
+    "--- !core/asdf-1.1.0\n" + doc;
+
+  string err;
+  if (!asdfResolveNdarrays(ff, doc, err)) {
+    note = "unable to extract WCS, loading without it " + err;
+    return ASDF_WCS_ERROR;
+  }
+
+  // Only attach it to an array on the WCS's own grid: a reference pixel
+  // strip (roman/amp33) would otherwise read back plausible but wrong
+  // sky. Same-grid siblings (err, dq, ...) keep it.
+  const FitsAsdfNode* grid = asdfWcsGrid(ff);
+  if (!grid) {
+    note = "cannot tell which array the WCS describes, loading without it";
+    return ASDF_WCS_NOGRID;
+  }
+  if (grid->ndim_ < 2 || arr->ndim_ < 2 ||
+      grid->dim_[grid->ndim_-1] != arr->dim_[arr->ndim_-1] ||
+      grid->dim_[grid->ndim_-2] != arr->dim_[arr->ndim_-2])
+    return ASDF_WCS_OFFGRID;
+
+  string cards = asdfFitsWcsImagingCards(doc);
+  if (!cards.empty()) {
+    out = cards;
+    return ASDF_WCS_CARDS;
+  }
+  out = doc;
+  return ASDF_WCS_YAML;
 }

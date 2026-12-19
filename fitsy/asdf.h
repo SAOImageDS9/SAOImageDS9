@@ -180,6 +180,20 @@ class FitsAsdfNext : public FitsFile {
   FitsAsdfNext(FitsFile*);
 };
 
+// The GWCS describing one array of an ASDF file, as text AST can read,
+// built before the image is (T-A, TODO_support_asdf_mosaics.md 1.6): out
+// gets a standalone YAML document (ASDF_WCS_YAML) or, for the plain-TAN
+// gwcs/fitswcs_imaging node AST has no handler for, FITS cards
+// (ASDF_WCS_CARDS). note gets a message for the ERROR and NOGRID cases.
+#define ASDF_WCS_NOGRID  -2   // the WCS's own array can't be identified
+#define ASDF_WCS_ERROR   -1   // found, but extraction failed
+#define ASDF_WCS_NONE     0   // no WCS in the file (normal)
+#define ASDF_WCS_YAML     1
+#define ASDF_WCS_CARDS    2
+#define ASDF_WCS_OFFGRID  3   // the array is not on the WCS's grid (normal)
+extern int asdfWcs(FitsAsdfFile*, const FitsAsdfNode*, std::string& out,
+		   std::string& note);
+
 // asdf/numpy datatype -> the BITPIX fitsy can hold it in, or 0. fitsy
 // accepts exactly {8,16,-16,32,64,-32,-64} (FitsFile::validParams), where
 // -16 is its own private code for unsigned 16 bit.

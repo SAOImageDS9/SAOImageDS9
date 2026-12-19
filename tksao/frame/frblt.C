@@ -87,8 +87,9 @@ void Base::markerAnalysisHistogram(Marker* pp, double** x, double** y,
   double max =-DBL_MAX;
 
   // take the bbox and extend to lower/upper pixel boundaries
-  Vector ll = (bb.ll*ptr->refToData).floor();
-  Vector ur = (bb.ur*ptr->refToData).ceil();
+  BBox dbb = ptr->refBoxToData(bb);
+  Vector ll = dbb.ll;
+  Vector ur = dbb.ur;
 
   int msize = int(ur[1]-ll[1])*int(ur[0]-ll[0]);
   double* marr = new double[msize];
@@ -105,7 +106,7 @@ void Base::markerAnalysisHistogram(Marker* pp, double** x, double** y,
 	    jj>=params->ymin && jj<params->ymax) {
 	  // shift to center of pixel in DATA
 	  Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	  Vector ss = rr*ptr->dataToRef;
+	  Vector ss = ptr->dataToRefV(rr);
 
 	  if (pp->isIn(ss,Coord::REF)) {
 	    double val =ptr->getValueDouble(long(jj)*srcw+long(ii));
@@ -222,7 +223,7 @@ int Base::markerAnalysisPlot2d(Marker* pp, double** x, double** y,
       }
 
       do {
-	Vector zz = tt * sptr->refToData;
+	Vector zz = sptr->refToDataV(tt);
 	if (zz[0]>=params->xmin && zz[0]<params->xmax && 
 	    zz[1]>=params->ymin && zz[1]<params->ymax) {
 
@@ -294,8 +295,9 @@ void Base::markerAnalysisCutout3d(Marker* pp, const char* varname,
   if (srcw <= 0)
     return;
 
-  Vector ll = (bb.ll*ptr->refToData).floor();
-  Vector ur = (bb.ur*ptr->refToData).ceil();
+  BBox dbb = ptr->refBoxToData(bb);
+  Vector ll = dbb.ll;
+  Vector ur = dbb.ur;
 
   int xmin = max((int)ll[0], params->xmin);
   int ymin = max((int)ll[1], params->ymin);
@@ -327,8 +329,8 @@ void Base::markerAnalysisCutout3d(Marker* pp, const char* varname,
     for (int jj=ymin; jj<ymax; jj++) {
       for (int ii=xmin; ii<xmax; ii++) {
 	Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	int inside = pp->isFixed() ? pp->isIn(rr*ptr->dataToRef,Coord::REF) :
-	  pp->isIn(rr*ptr->dataToRef,bck);
+	int inside = pp->isFixed() ? pp->isIn(ptr->dataToRefV(rr),Coord::REF) :
+	  pp->isIn(ptr->dataToRefV(rr),bck);
 	if (inside) {
 	  double val = ptr->getValueDouble(long(jj)*srcw+long(ii));
 	  if (isfinite(val)) {
@@ -428,8 +430,9 @@ int Base::markerAnalysisPlot3d(Marker* pp, double** x, double** y,
   memset(cnt,0,srcd*sizeof(int));
 
   // take the bbox and extend to lower/upper pixel boundaries
-  Vector ll = (bb.ll*ptr->refToData).floor();
-  Vector ur = (bb.ur*ptr->refToData).ceil();
+  BBox dbb = ptr->refBoxToData(bb);
+  Vector ll = dbb.ll;
+  Vector ur = dbb.ur;
 
   // mask
   int ss = (ur[0]-ll[0])*(ur[1]-ll[1]);
@@ -448,7 +451,7 @@ int Base::markerAnalysisPlot3d(Marker* pp, double** x, double** y,
 	    jj>=params->ymin && jj<params->ymax) {
 	  // shift to center of pixel in DATA
 	  Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	  if (pp->isIn(rr*ptr->dataToRef,bck)) {
+	  if (pp->isIn(ptr->dataToRefV(rr),bck)) {
 	    *mptr=1;
 	    *iptr=long(jj)*srcw+long(ii);
 	  }
@@ -463,7 +466,7 @@ int Base::markerAnalysisPlot3d(Marker* pp, double** x, double** y,
 	    jj>=params->ymin && jj<params->ymax) {
 	  // shift to center of pixel in DATA
 	  Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	  if (pp->isIn(rr*ptr->dataToRef,Coord::REF)) {
+	  if (pp->isIn(ptr->dataToRefV(rr),Coord::REF)) {
 	    *mptr=1;
 	    *iptr=long(jj)*srcw+long(ii);
 	  }
@@ -553,8 +556,9 @@ int Base::markerAnalysisRadial(Marker* pp, double** x, double** y, double** e,
 
   for (int kk=0; kk<num; kk++) {
     // take the bbox and extend to lower/upper pixel boundaries
-    Vector ll = (bb[kk+1].ll*ptr->refToData).floor();
-    Vector ur = (bb[kk+1].ur*ptr->refToData).ceil();
+    BBox dbb = ptr->refBoxToData(bb[kk+1]);
+    Vector ll = dbb.ll;
+    Vector ur = dbb.ur;
 
     // main loop
     SETSIGBUS
@@ -564,7 +568,7 @@ int Base::markerAnalysisRadial(Marker* pp, double** x, double** y, double** e,
 	      jj>=params->ymin && jj<params->ymax) {
 	    // shift to center of pixel in DATA
 	    Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	    Vector ss = rr*ptr->dataToRef;
+	    Vector ss = ptr->dataToRefV(rr);
 	  
 	    if (pp->isIn(ss,Coord::REF,kk+1) && !pp->isIn(ss,Coord::REF,kk)) {
 	      double val =ptr->getValueDouble(long(jj)*srcw+long(ii));
@@ -662,8 +666,9 @@ int Base::markerAnalysisPanda(Marker* pp, double** x, double** y, double** e,
 
   for (int kk=0; kk<num; kk++) {
     // take the bbox and extend to lower/upper pixel boundaries
-    Vector ll = (bb[kk+1].ll*ptr->refToData).floor();
-    Vector ur = (bb[kk+1].ur*ptr->refToData).ceil();
+    BBox dbb = ptr->refBoxToData(bb[kk+1]);
+    Vector ll = dbb.ll;
+    Vector ur = dbb.ur;
 
     // main loop
     SETSIGBUS
@@ -673,7 +678,7 @@ int Base::markerAnalysisPanda(Marker* pp, double** x, double** y, double** e,
 	      jj>=params->ymin && jj<params->ymax) {
 	    // shift to center of pixel in DATA
 	    Vector rr = Vector(ii,jj)+Vector(.5,.5);
-	    Vector ss = rr*ptr->dataToRef;
+	    Vector ss = ptr->dataToRefV(rr);
 	  
 	    if (pp->isIn(ss,Coord::REF,kk+1,angnum) && 
 		!pp->isIn(ss,Coord::REF,kk,angnum)) {
@@ -960,8 +965,9 @@ int Base::markerAnalysisStatsJobPrepare(
   FitsBound* params =
     job->image->getDataParams(currentContext->secMode());
   for (int kk=0; kk<radial; kk++) {
-    Vector ll = (bounds[kk].ll*job->image->refToData).floor();
-    Vector ur = (bounds[kk].ur*job->image->refToData).ceil();
+    BBox dbb = job->image->refBoxToData(bounds[kk]);
+    Vector ll = dbb.ll;
+    Vector ur = dbb.ur;
     std::vector<RegionStatisticPixel>& pixels = job->pixelSets[kk];
     const int size = int(ur[1]-ll[1])*int(ur[0]-ll[0]);
     if (size > 0)
@@ -979,7 +985,7 @@ int Base::markerAnalysisStatsJobPrepare(
 	    if (isfinite(value)) {
 	      Vector data = Vector(ii,jj)+Vector(.5,.5);
 	      pixels.push_back(RegionStatisticPixel(
-		data*job->image->dataToRef,value));
+		job->image->dataToRefV(data),value));
 	    }
 	  }
 	}
@@ -1162,8 +1168,9 @@ RegionStatisticResult Base::markerAnalysisStatsData(
   FitsBound* params = ptr->getDataParams(currentContext->secMode());
   std::vector<RegionStatisticAccumulator> accumulators(1);
 
-  Vector ll = (bb.ll*ptr->refToData).floor();
-  Vector ur = (bb.ur*ptr->refToData).ceil();
+  BBox dbb = ptr->refBoxToData(bb);
+  Vector ll = dbb.ll;
+  Vector ur = dbb.ur;
   const int msize = int(ur[1]-ll[1])*int(ur[0]-ll[0]);
   if (msize > 0)
     accumulators[0].reserve(msize);
@@ -1174,7 +1181,7 @@ RegionStatisticResult Base::markerAnalysisStatsData(
         if (ii>=params->xmin && ii<params->xmax &&
             jj>=params->ymin && jj<params->ymax) {
           Vector rr = Vector(ii,jj)+Vector(.5,.5);
-          Vector ss = rr*ptr->dataToRef;
+          Vector ss = ptr->dataToRefV(rr);
           if (pp->isIn(ss,Coord::REF)) {
             double value = ptr->getValueDouble(long(jj)*srcw+long(ii));
             if (isfinite(value))
@@ -1212,8 +1219,9 @@ RegionStatisticResult Base::markerAnalysisStatsData(
   std::vector<RegionStatisticAccumulator> accumulators(num);
 
   for (int kk=0; kk<num; kk++) {
-    Vector ll = (bb[kk+1].ll*ptr->refToData).floor();
-    Vector ur = (bb[kk+1].ur*ptr->refToData).ceil();
+    BBox dbb = ptr->refBoxToData(bb[kk+1]);
+    Vector ll = dbb.ll;
+    Vector ur = dbb.ur;
 
     SETSIGBUS
       for (int jj=ll[1]; jj<ur[1]; jj++) {
@@ -1221,7 +1229,7 @@ RegionStatisticResult Base::markerAnalysisStatsData(
           if (ii>=params->xmin && ii<params->xmax &&
               jj>=params->ymin && jj<params->ymax) {
             Vector rr = Vector(ii,jj)+Vector(.5,.5);
-            Vector ss = rr*ptr->dataToRef;
+            Vector ss = ptr->dataToRefV(rr);
             if (pp->isIn(ss,Coord::REF,kk+1) &&
                 !pp->isIn(ss,Coord::REF,kk)) {
               double value = ptr->getValueDouble(long(jj)*srcw+long(ii));
@@ -1261,8 +1269,9 @@ RegionStatisticResult Base::markerAnalysisStatsData(
   std::vector<RegionStatisticAccumulator> accumulators(num*na);
 
   for (int kk=0; kk<num; kk++) {
-    Vector ll = (bb[kk+1].ll*ptr->refToData).floor();
-    Vector ur = (bb[kk+1].ur*ptr->refToData).ceil();
+    BBox dbb = ptr->refBoxToData(bb[kk+1]);
+    Vector ll = dbb.ll;
+    Vector ur = dbb.ur;
 
     for (int qq=0; qq<na; qq++) {
       RegionStatisticAccumulator& accumulator = accumulators[kk*na+qq];
@@ -1273,7 +1282,7 @@ RegionStatisticResult Base::markerAnalysisStatsData(
             if (ii>=params->xmin && ii<params->xmax &&
                 jj>=params->ymin && jj<params->ymax) {
               Vector rr = Vector(ii,jj)+Vector(.5,.5);
-              Vector ss = rr*ptr->dataToRef;
+              Vector ss = ptr->dataToRefV(rr);
               if (pp->isIn(ss,Coord::REF,kk+1,qq) &&
                   !pp->isIn(ss,Coord::REF,kk,qq)) {
                 double value = ptr->getValueDouble(long(jj)*srcw+long(ii));
@@ -1382,9 +1391,9 @@ void Base::bltCutFits(double* xx, double* yy, int size, Coord::Orientation axis,
 
       do {
 	if (axis == Coord::XX)
-	  img = Vector(1+ii,rr[1]-ww+jj) * sptr->widgetToData;
+	  img = sptr->widgetToDataV(Vector(1+ii,rr[1]-ww+jj));
 	else
-	  img = Vector(rr[0]-ww+jj,1+ii) * sptr->widgetToData;
+	  img = sptr->widgetToDataV(Vector(rr[0]-ww+jj,1+ii));
 
 	if (img[0]>=params->xmin && img[0]<params->xmax && 
 	    img[1]>=params->ymin && img[1]<params->ymax) {

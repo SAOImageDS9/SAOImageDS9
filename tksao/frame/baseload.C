@@ -303,6 +303,48 @@ void Base::loadSliceTiffCmd(const char* path, const char* fn)
   loadDone(currentContext->loadSlice(PHOTO, fn, img));
 }
 
+// *** Mosaic of non-FITS tiles ***
+
+// One tile per file, like loadMosaic*Cmd below for FITS, so no unloadFits():
+// Context::loadMosaic appends to the frame's tiles, or starts them. Only
+// XISF has its WCS by the time the load returns. ASDF and AVM attach theirs
+// from Tcl afterwards, with `wcs replace <tile>', and until then the tile is
+// left pending (Context::processMosaicKeywords) rather than failing the
+// load.
+
+void Base::loadMosaicAsdfCmd(MosaicType type, Coord::CoordSystem sys,
+			     const char* fn, const char* path,
+			     const char* name, LayerType ll)
+{
+  FitsImage* img = new FitsImageAsdf(currentContext, interp, fn, path,
+				     name, 1);
+  loadDone(currentContext->loadMosaic(ASDF, name, img, type, sys));
+}
+
+void Base::loadMosaicXisfCmd(MosaicType type, Coord::CoordSystem sys,
+			     const char* fn, const char* key,
+			     const char* name, LayerType ll)
+{
+  FitsImage* img = new FitsImageXisf(currentContext, interp, fn, key,
+				     name, 1);
+  loadDone(currentContext->loadMosaic(XISF, name, img, type, sys));
+}
+
+void Base::loadMosaicPhotoCmd(MosaicType type, Coord::CoordSystem sys,
+			      const char* ph, const char* fn)
+{
+  FitsImage* img = new FitsImagePhoto(currentContext, interp, ph, fn, 1);
+  loadDone(currentContext->loadMosaic(PHOTO, fn, img, type, sys));
+}
+
+void Base::loadMosaicTiffCmd(MosaicType type, Coord::CoordSystem sys,
+			     const char* path, const char* fn, LayerType ll)
+{
+  FitsImage* img = new FitsImageTiff(currentContext, interp, path, fn,
+				     FitsTiff::TIFF_IMAGE, 1);
+  loadDone(currentContext->loadMosaic(PHOTO, fn, img, type, sys));
+}
+
 // *** Data Cube ***
 
 void Base::loadExtCubeAllocCmd(const char* ch, const char* fn)

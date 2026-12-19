@@ -1939,7 +1939,7 @@ Example:<br>
 $xpaget ds9 mode<br>
 $xpaset -p ds9 mode crosshair</tt><br>
 <p><b><a name="mosaic" id="mosaic"></a>mosaic</b></p>
-<p>Load FITS mosaic segment into current frame.</p>
+<p>Load mosaic segment into current frame. A <tt>wcs</tt> segment given by file name may also be an ASDF or XISF file, or a TIFF, PNG, JPEG or GIF image with AVM tags; data piped to XPA is read as FITS. See <a href="file.html#MosaicOtherFormats">WCS mosaics of ASDF, XISF and AVM images</a>.</p>
 <tt>Syntax:<br>
 mosaic [wcs|wcsa...wcsz|iraf] [new|mask] [&lt;filename&gt;]<br>
 &nbsp;<br>
@@ -1950,6 +1950,7 @@ $xpaset -p ds9 mosaic foo.fits<br>
 $xpaset -p ds9 mosaic wcs foo.fits<br>
 $xpaset -p ds9 mosaic wcs new foo.fits<br>
 $xpaset -p ds9 mosaic wcs mask foo.fits<br>
+$xpaset -p ds9 mosaic wcs foo.asdf<br>
 <br>
 $cat foo.fits | xpaset ds9 mosaic<br>
 $cat foo.fits | xpaset ds9 mosaic wcs<br>

@@ -115,13 +115,13 @@ proc LoadXisfFile {fn layer mode} {
     # only if what precedes the last colon is a file, so a Windows drive
     # letter is never taken for a selector
     lassign [AsdfSplitPath $fn] base key
-    return [XisfLoadImage $base $key $layer]
+    return [XisfLoadImage $base $key $layer $mode]
 }
 
 # Loads one image of an XISF file into the current frame through the
 # frame's `load xisf' command. `key' is an image id or index; empty is
 # the first image. Returns 1 on success, 0 on failure, like ProcessLoad.
-proc XisfLoadImage {fn {key {}} {layer {}}} {
+proc XisfLoadImage {fn {key {}} {layer {}} {mode {}}} {
     global current
     global loadParam
 
@@ -140,8 +140,9 @@ proc XisfLoadImage {fn {key {}} {layer {}}} {
     # Provenance for Backup rides along in loadParam, which ProcessLoad
     # saves per frame (see BackupFrameLoad). Absolute, because a backup
     # may be written from any working directory.
+    # mode is {} or a WCS mosaic's {mosaic <sys>} (LoadMosaicWCSFile)
     set loadParam(file,type) xisf
-    set loadParam(file,mode) {}
+    set loadParam(file,mode) [LoadMosaicMode $mode]
     set loadParam(load,type) xisf
     set loadParam(file,name) $dispname
     set loadParam(load,layer) $layer
@@ -152,7 +153,8 @@ proc XisfLoadImage {fn {key {}} {layer {}}} {
     # at once (FrameRGB::loadXisfCmd); record that as the `rgb cube' load
     # it is, so ProcessLoad saves it against the frame rather than the
     # current channel. The rule is the C++ one, asked rather than copied.
-    if {$layer eq {} && [$current(frame) get type] eq {rgb} &&
+    if {$layer eq {} && $loadParam(file,mode) eq {} &&
+	[$current(frame) get type] eq {rgb} &&
 	![catch {fitsy xisf isrgb $fn $key} isrgb] && $isrgb} {
 	set loadParam(file,mode) {rgb cube}
     }
@@ -164,36 +166,38 @@ proc XisfLoadImage {fn {key {}} {layer {}}} {
     # the frame keeps reporting the image as its file. After ProcessLoad,
     # which clears it for every load.
     if {$rr && $layer eq {}} {
-	XisfSetFile $current(frame) [file normalize $fn]
+	XisfSetFile $current(frame) [file normalize $fn] \
+	    [LoadedTileWhich $current(frame)]
     }
     return $rr
 }
 
-# The XISF file behind a frame, for the header viewer.
-proc XisfSetFile {frame fn} {
+# The XISF file behind each tile of a frame, for the header viewer. `id'
+# as for AsdfSetTree: the tile's number, 1 for a plain frame.
+proc XisfSetFile {frame fn {id 1}} {
     global xisf
     if {$frame != {}} {
-	set xisf(file,$frame) $fn
+	set xisf(file,$frame,$id) $fn
     }
 }
 
 proc XisfClearFile {frame} {
     global xisf
     if {$frame != {}} {
-	unset -nocomplain xisf(file,$frame)
+	array unset xisf "file,$frame,*"
     }
 }
 
 # The XML header of the frame's XISF file, indented and with long data
 # elided (FitsXisfFile::prettyHeader), or {} for any other frame. Read
 # afresh, not cached: it is only wanted when the viewer opens.
-proc XisfHeaderText {frame} {
+proc XisfHeaderText {frame {id 1}} {
     global xisf
 
-    if {$frame == {} || ![info exists xisf(file,$frame)]} {
+    if {$frame == {} || ![info exists xisf(file,$frame,$id)]} {
 	return {}
     }
-    if {[catch {fitsy xisf header $xisf(file,$frame)} hh]} {
+    if {[catch {fitsy xisf header $xisf(file,$frame,$id)} hh]} {
 	return {}
     }
     return $hh

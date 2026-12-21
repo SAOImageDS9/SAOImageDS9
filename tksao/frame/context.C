@@ -121,6 +121,9 @@ void Context::analysis()
   if (DebugPerf)
     cerr << "Context::analysis()" << endl;
 
+  // 3d raytrace threads read the analysis data about to be rebuilt
+  parent_->cancelDetach();
+
   if (thread_)
     delete [] thread_;
   thread_ = new pthread_t[parent_->nthreads_];
@@ -544,6 +547,9 @@ int Context::block()
 {
   if (DebugPerf)
     cerr << "Context::block()" << endl;
+
+  // 3d raytrace threads read the block data about to be rebuilt
+  parent_->cancelDetach();
 
   int doBlock = (blockFactor_[0] != 1 && blockFactor_[1] != 1) ? 1 : 0;
   int rr =1;

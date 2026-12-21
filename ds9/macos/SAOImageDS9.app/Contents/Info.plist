@@ -40,6 +40,8 @@ Copyright 1999-2026
 Smithsonian Astrophysical Observatory"</string>
 	<key>CFBundleIconFile</key>
 	<string>App.icns</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.sao.SAOImageDS9</string>
 	<key>CFBundleInfoDictionaryVersion</key>

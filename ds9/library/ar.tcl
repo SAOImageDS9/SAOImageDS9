@@ -48,7 +48,9 @@ proc ARDestroy {varname} {
 
     ARCancel $varname
 
-    if {[winfo exists $var(top)]} {
+    # an array left without var(top) (a request that outlived its dialog)
+    # must still be removable, or Restore stops here
+    if {[info exists var(top)] && [winfo exists $var(top)]} {
 	destroy $var(top)
 	destroy $var(mb)
     }

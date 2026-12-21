@@ -67,7 +67,8 @@ $(LIBDIR)/tkblt	: $(prefix)/tkblt/library/*.tcl
 
 #--------------------------tkcon
 
-$(LIBDIR)/tkcon	: $(prefix)/tkcon
+$(LIBDIR)/tkcon	: $(prefix)/tkcon/tkcon.tcl
+	mkdir -p "$@"
 	cp -rf $? "$@"
 # must do it this way for win
 	cd "$@"; \

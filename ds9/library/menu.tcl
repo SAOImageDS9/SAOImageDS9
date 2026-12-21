@@ -792,7 +792,7 @@ proc ColorFillMenuButton {w varname color fill cmd1 cmd2} {
     global $varname
 
     ttk::menubutton $w -textvariable ${varname}($color) -menu $w.menu
-    ColorFillMenu $w.menu $varname $color $fill $cmd1 $cmd
+    ColorFillMenu $w.menu $varname $color $fill $cmd1 $cmd2
 }
 
 # FontMenu

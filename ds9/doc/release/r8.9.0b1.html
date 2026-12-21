@@ -378,6 +378,28 @@ Parameters</em> you can select, restyle, reset or delete each set; new
 <code>contour aux</code> commands do the same from the command line, XPA
 and SAMP. Backups save each set to its own file.</li>
 </ul>
+<h3 id="masks">Masks</h3>
+<ul>
+<li><strong>Edit loaded masks:</strong> A mask's color, block-pixel
+mark and range were fixed when it was loaded. The <em>Mask
+Parameters</em> dialog now has a table with one row per mask, where
+each can be changed, shown or hidden, moved in the blend order, or
+deleted. New commands do the same from the command line, XPA and SAMP:
+<code>mask &lt;n&gt; color|mark|range|view|delete|up|down</code>, and
+<code>mask count</code> and <code>mask color|mark|range|view|file
+&lt;n&gt;</code> to query them. Masks are numbered in the order they
+were loaded; without a number, <code>mask color|mark|range</code> still
+set the defaults for the next mask. Backups keep each mask's current
+settings and order.</li>
+<li><strong>Bit-flag masks:</strong> A new block-pixel mark,
+<code>logicaland</code>, is for masks whose pixels are bit flags, such
+as JWST and Roman data quality (DQ) arrays. It marks the pixels whose
+value has any of a chosen set of bits on: <code>mask mark logicaland
+6</code> marks bits 1 and 2. The bits are set with the mark on the
+command line, XPA and SAMP, and in the Mask Parameters dialog and its
+table (which also take hex, such as <code>0x6</code>). Values are read
+whole, so the high bits of 32-bit flags work too.</li>
+</ul>
 <h3 id="opening-and-reading-files">Opening and reading files</h3>
 <ul>
 <li><strong>Open Recent:</strong> DS9 keeps a list of recently opened
@@ -533,6 +555,8 @@ an extension past the end of an unpadded file.</li>
 <code>COMMENT</code> cards longer than one card.</li>
 <li>Fixed AST warning when saving a file without a WCS.</li>
 <li>Fixed a crash when saving or listing a contour with no points.</li>
+<li>A mask load that fails no longer leaves an empty mask behind, which
+threw off the mask count and the masks restored from a backup.</li>
 <li>Contours on a HEALPix projection view are now restored to the right
 place from a backup (they are saved in sky coordinates).</li>
 <li>Contour dashes now scale correctly with zoom.</li>

@@ -63,6 +63,10 @@ proc OpsThemeCreate {} {
     set ::ops::scale [expr {max(1.0,round([tk scaling]/(96/72.)*2)/2.)}]
 
     foreach theme {ops opsdark} {
+	# awthemes' combobox listbox <Map> binding (awCboxHandler) does
+	# namespace upvar ::ttk::theme::<current theme>, which errors when
+	# a combobox is posted under a theme with no such namespace
+	namespace eval ::ttk::theme::$theme {}
 	if {[lsearch -exact [ttk::style theme names] $theme] == -1} {
 	    ttk::style theme create $theme -parent clam
 	}

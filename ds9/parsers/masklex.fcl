@@ -10,7 +10,10 @@
 blend       {return $BLEND_}
 close	    {return $CLOSE_}
 clear	    {return $CLEAR_}
+delete	    {return $DELETE_}
+down	    {return $DOWN_}
 load	    {return $LOAD_}
+logicaland  {return $LOGICALAND_}
 mark	    {return $MARK_}
 nan	    {return $NAN_}
 nonnan	    {return $NONNAN_}
@@ -19,9 +22,12 @@ open	    {return $OPEN_}
 range	    {return $RANGE_}
 system	    {return $SYSTEM_}
 transparency {return $TRANSPARENCY_}
+up	    {return $UP_}
+view	    {return $VIEW_}
 zero	    {return $ZERO_}
 
 #include blend.fin
+#include yesno.fin
 #include coordsys.fin
 #include wcssys.fin
 #include numeric.fin

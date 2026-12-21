@@ -34,6 +34,7 @@
 <a href="#ExternalAnalysisSupport">External Analysis Support</a><br>
 <a href="#RegionFiles">Region Files</a><br>
 <a href="#ContourFiles">Contour Files</a><br>
+<a href="#Masks">Masks</a><br>
 <a href="#ColorLookupTable">Color Lookup Table</a><br>
 <a href="#WCS">WCS</a><br>
 <a href="#PreferenceFile">Preference File</a><br>
@@ -622,6 +623,28 @@ DS9 can read and write a number of region file formats. See <a href="region.html
 <a href="region.html#XY">X Y</a><br></tt></blockquote>
 <p><b><a name="ContourFiles" id="ContourFiles"></a>Contour Files</b></p>
 See <a href="contour.html#ContourFiles">Contours</a> documentation for more information.<br>
+<p><b><a name="Masks" id="Masks"></a>Masks</b></p>
+<p>A mask is an image laid over the current frame in a single color, to show which pixels are flagged: bad pixels, saturated pixels, a data quality array, or any pixels selected by value. A mask can be read from any image format DS9 loads, FITS, ASDF, XISF, NRRD, array and native TIFF included, and a frame can hold several masks at once. Masks are not available in RGB or 3D frames.</p>
+<p><b>Loading.</b> Open <b>Analysis&nbsp;&#8594;&nbsp;Mask Parameters</b> and use its <b>File&nbsp;&#8594;&nbsp;Open</b>, or <b>File&nbsp;&#8594;&nbsp;Open&nbsp;as</b> for ASDF, XISF and the mosaic forms. You are asked for the mask's color and which pixels it marks. From the command line, XPA or SAMP, set those first with <tt>mask color</tt> and <tt>mask mark</tt>; they apply to every mask loaded after them. Then load the file with <tt>mask load</tt>, or with <tt>-mask</tt> placed before a load option, which loads into the mask layer until <tt>-nomask</tt>.</p>
+<p><b>Which pixels are marked.</b> Each mask has a block-pixel mark that chooses which of its pixels are colored:</p>
+<blockquote><table>
+<tr><td><tt>zero</tt></td><td>pixels equal to 0</td></tr>
+<tr><td><tt>nonzero</tt></td><td>pixels not equal to 0 (the default)</td></tr>
+<tr><td><tt>nan</tt></td><td>NaN or infinite pixels</td></tr>
+<tr><td><tt>nonnan</tt></td><td>finite pixels</td></tr>
+<tr><td><tt>range</tt></td><td>pixels from low to high, inclusive, set with <tt>mask range</tt></td></tr>
+<tr><td><tt>logicaland &lt;bits&gt;</tt></td><td>pixels with any of &lt;bits&gt; set</td></tr>
+</table></blockquote>
+<p><b>Bit-flag masks.</b> Data quality arrays such as those of JWST and Roman hold one flag per bit, so a value of 6 means flags 1 and 2 are both set. The <tt>logicaland</tt> mark selects flags rather than values: a pixel is marked when its value ANDed with &lt;bits&gt; is not zero. For example, in JWST's DQ array bit 0 is DO_NOT_USE and bit 1 is SATURATED, so <tt>logicaland 1</tt> shows the pixels not to use, <tt>logicaland 2</tt> the saturated ones, and <tt>logicaland 3</tt> both. Add up the powers of two of the flags you want; the Mask Parameters dialog also accepts hexadecimal, such as <tt>0x3</tt>. The flags are read exactly, including the high bits of 32-bit unsigned arrays, and loading the same DQ array more than once with different bits and colors shows different flags side by side.</p>
+<blockquote><tt>Example:<br>
+$ds9 jw_cal.fits[SCI] -mask color red -mask mark logicaland 1 -mask jw_cal.fits[DQ] -nomask<br>
+$ds9 r_cal.asdf -mask color red -mask mark logicaland 1 -asdf -mask r_cal.asdf:roman/dq -nomask<br>
+$xpaset -p ds9 mask color yellow<br>
+$xpaset -p ds9 mask mark logicaland 2<br>
+$xpaset -p ds9 mask load jw_cal.fits[DQ]<br></tt></blockquote>
+<p><b>Several masks.</b> Masks are numbered from 1 in the order they were loaded, which is also the order they are blended in. The table in the Mask Parameters dialog has one row per mask, where its color, mark, range and bits can be changed, it can be shown or hidden, moved up or down the blending order, or deleted. The same can be done with <tt>mask &lt;n&gt; ...</tt> commands. Transparency, blend mode and the coordinate system used to align masks with the image (<b>Align</b>, physical by default) apply to all of a frame's masks. Each segment of a mosaic mask is a mask of its own, with its own row.</p>
+<p><b>Backup.</b> A backup reloads each mask with its current color, mark, range, bits and visibility, in the same order. See <a href="backup.html">Backup</a>.</p>
+<p>See <a href="command.html#mask">mask</a> for the full syntax.</p>
 <p><b><a name="ColorLookupTable" id="ColorLookupTable"></a>Color Lookup Table</b></p>
 DS9 has a number of default colormaps available to the user. DS9 also supports reading and writing color lookup table formats from the following programs:
 <blockquote><tt><a href="http://tdc-www.harvard.edu/software/saoimage/saoimage.color.html#cmap">SAOimage</a><br>

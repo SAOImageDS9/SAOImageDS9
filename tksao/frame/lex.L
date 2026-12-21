@@ -225,6 +225,7 @@ list		{return LIST_;}
 load		{return LOAD_;}
 local		{return LOCAL_;}
 log		{return LOG_;}
+logicaland	{return LOGICALAND_;}
 luminosity	{return LUMINOSITY_;}
 macosx		{return MACOSX_;}
 magnifier	{return MAGNIFIER_;}
@@ -423,7 +424,12 @@ zmax		{return ZMAX_;}
 zscale		{return ZSCALE_;}
 zoom		{return ZOOM_;}
 
-[+-]?{D}+	{ // Integer
+[+-]?{D}+	{ // Integer; one too big for an int is a Real (atoi overflows)
+		  double dd = atof(yytext);
+		  if (dd < -2147483648. || dd > 2147483647.) {
+		    frlval->real = dd;
+		    return REAL;
+		  }
 		  frlval->integer = atoi(yytext);
 		  return INT;
 		}

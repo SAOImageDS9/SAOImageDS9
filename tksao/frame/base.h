@@ -1770,10 +1770,27 @@ public:
   virtual void maskClearCmd() {};
   virtual void maskColorCmd(const char*) {};
   virtual void maskMarkCmd(FitsMask::MaskType) {};
+  virtual void maskMarkCmd(FitsMask::MaskType, double) {};
   virtual void maskRangeCmd(double,double) {};
   virtual void maskTransparencyCmd(float) {};
   virtual void maskBlendCmd(FitsMask::MaskBlend) {};
   virtual void maskSystemCmd(Coord::CoordSystem) {};
+
+  // one loaded mask, 1-based in load order; only a Frame has masks
+  virtual void getMaskColorCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskMarkCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskRangeCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskViewCmd(int) {result = TCL_ERROR;}
+  virtual void getMaskFileNameCmd(int, FileNameType) {result = TCL_ERROR;}
+  virtual void maskColorCmd(int, const char*) {result = TCL_ERROR;}
+  virtual void maskMarkCmd(int, FitsMask::MaskType) {result = TCL_ERROR;}
+  virtual void maskMarkCmd(int, FitsMask::MaskType, double)
+    {result = TCL_ERROR;}
+  virtual void maskRangeCmd(int, double, double) {result = TCL_ERROR;}
+  virtual void maskViewCmd(int, int) {result = TCL_ERROR;}
+  virtual void maskDeleteCmd(int) {result = TCL_ERROR;}
+  virtual void maskUpCmd(int) {result = TCL_ERROR;}
+  virtual void maskDownCmd(int) {result = TCL_ERROR;}
 
   // Multi-color Layer Commands
   virtual void getLayerCountCmd() {};

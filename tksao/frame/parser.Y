@@ -308,6 +308,7 @@ static void setProps(unsigned short* props, unsigned short prop, int value);
 %token LIST_
 %token LOAD_
 %token LOCAL_
+%token LOGICALAND_
 %token LOG_
 %token LUMINOSITY_
 %token MACOSX_
@@ -707,6 +708,7 @@ maskType : /* empty */ {$$ = FitsMask::NONZERO;}
 	| NAN_ {$$ = FitsMask::NaN;}
 	| NONNAN_ {$$ = FitsMask::NONNaN;}
 	| RANGE_ {$$ = FitsMask::RANGE;}
+	| LOGICALAND_ {$$ = FitsMask::LOGICALAND;}
 	;
 
 maskBlend : /* empty */ {$$ = FitsMask::SOURCE;}
@@ -1443,6 +1445,13 @@ getMask	: COLOR_ {fr->getMaskColorCmd();}
 	| TRANSPARENCY_ {fr->getMaskTransparencyCmd();}
 	| COUNT_ {fr->getMaskCountCmd();}
 	| BLEND_ {fr->getMaskBlendCmd();}
+	/* one loaded mask, 1-based in load order */
+	| COLOR_ INT {fr->getMaskColorCmd($2);}
+	| MARK_ INT {fr->getMaskMarkCmd($2);}
+	| RANGE_ INT {fr->getMaskRangeCmd($2);}
+	| VIEW_ INT {fr->getMaskViewCmd($2);}
+	| FILE_ NAME_ fileNameType INT
+	  {fr->getMaskFileNameCmd($4, (Base::FileNameType)$3);}
 	;
 
 layerRef : /* empty */ {$$ = 0;}
@@ -2960,6 +2969,8 @@ layer	: /* empty */ {fr->layerCreateCmd();}
 mask	: CLEAR_ {fr->maskClearCmd();}
 	| COLOR_ STRING {fr->maskColorCmd($2);}
         | MARK_ maskType {fr->maskMarkCmd((FitsMask::MaskType)$2);}
+	| MARK_ LOGICALAND_ numeric
+	  {fr->maskMarkCmd(FitsMask::LOGICALAND,$3);}
 	| RANGE_ numeric numeric {fr->maskRangeCmd($2,$3);}
         | SYSTEM_ coordSystem {fr->maskSystemCmd((Coord::CoordSystem)$2);}
 	| TRANSPARENCY_ numeric {fr->maskTransparencyCmd($2);}
@@ -2968,6 +2979,16 @@ mask	: CLEAR_ {fr->maskClearCmd();}
 	  // backward compatibility
 	  fr->maskMarkCmd((FitsMask::MaskType)$2);
 	}
+	/* one loaded mask, 1-based in load order */
+	| INT COLOR_ STRING {fr->maskColorCmd($1,$3);}
+	| INT MARK_ maskType {fr->maskMarkCmd($1,(FitsMask::MaskType)$3);}
+	| INT MARK_ LOGICALAND_ numeric
+	  {fr->maskMarkCmd($1,FitsMask::LOGICALAND,$4);}
+	| INT RANGE_ numeric numeric {fr->maskRangeCmd($1,$3,$4);}
+	| INT VIEW_ yesno {fr->maskViewCmd($1,$3);}
+	| INT DELETE_ {fr->maskDeleteCmd($1);}
+	| INT UP_ {fr->maskUpCmd($1);}
+	| INT DOWN_ {fr->maskDownCmd($1);}
 	;
 
 orient	: 'X' {fr->orientCmd(Coord::XX);}

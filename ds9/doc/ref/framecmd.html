@@ -129,7 +129,7 @@ $::current(frame) marker create circle 256 256 20</tt>
 <dd><tt>auto</tt> | <tt>scan</tt> | <tt>sample</tt> | <tt>datamin</tt> | <tt>irafmin</tt>.</dd>
 
 <dt><a name="t-maskType" id="t-maskType"></a><tt>&lt;maskType&gt;</tt></dt>
-<dd><tt>zero</tt> | <tt>nonzero</tt> (default) | <tt>nan</tt> | <tt>nonnan</tt> | <tt>range</tt>.</dd>
+<dd><tt>zero</tt> | <tt>nonzero</tt> (default) | <tt>nan</tt> | <tt>nonnan</tt> | <tt>range</tt> | <tt>logicaland</tt> (marks a pixel whose integer value shares a set bit with the mask's bit pattern, given by <tt>mask mark logicaland &lt;bits&gt;</tt>; read back as <tt>logicaland &lt;bits&gt;</tt>).</dd>
 
 <dt><a name="t-maskBlend" id="t-maskBlend"></a><tt>&lt;maskBlend&gt;</tt></dt>
 <dd><tt>source</tt> (default) | <tt>multiply</tt> | <tt>screen</tt> | <tt>overlay</tt> | <tt>darken</tt> | <tt>lighten</tt> | <tt>color-dodge</tt> | <tt>color-burn</tt> | <tt>hard-light</tt> | <tt>soft-light</tt> | <tt>difference</tt> | <tt>exclusion</tt> | <tt>hue</tt> | <tt>saturation</tt> | <tt>color</tt> | <tt>luminosity</tt>. Also used by <a href="#layer">layer</a> for image-layer blending.</dd>
@@ -547,7 +547,11 @@ $::current(frame) fitsy has ext WCSDVARR</tt>
 <tr><td><tt>get layer count</tt></td><td>the number of image layers</td></tr>
 <tr><td><tt>get layer no</tt></td><td>the active layer number</td></tr>
 <tr><td><tt>get layer color [&lt;n&gt;]</tt> / <tt>blend [&lt;n&gt;]</tt> / <tt>transparency [&lt;n&gt;]</tt> / <tt>view [&lt;n&gt;]</tt></td><td>that image layer's property (layer 0/omitted = active layer)</td></tr>
-<tr><td><tt>get mask color</tt> / <tt>mark</tt> / <tt>range</tt> / <tt>system</tt> / <tt>transparency</tt> / <tt>count</tt> / <tt>blend</tt></td><td>the corresponding pixel-mask setting (see <a href="#mask">mask</a>)</td></tr>
+<tr><td><tt>get mask color</tt> / <tt>mark</tt> / <tt>range</tt></td><td>the default for the next mask loaded (see <a href="#mask">mask</a>)</td></tr>
+<tr><td><tt>get mask system</tt> / <tt>transparency</tt> / <tt>blend</tt></td><td>the frame-wide mask setting, shared by all its masks</td></tr>
+<tr><td><tt>get mask count</tt></td><td>the number of masks loaded</td></tr>
+<tr><td><tt>get mask color &lt;n&gt;</tt> / <tt>mark &lt;n&gt;</tt> / <tt>range &lt;n&gt;</tt> / <tt>view &lt;n&gt;</tt></td><td>loaded mask &lt;n&gt;'s property; an &lt;n&gt; outside 1..count is an error</td></tr>
+<tr><td><tt>get mask file name [&lt;fileNameType&gt;] &lt;n&gt;</tt></td><td>loaded mask &lt;n&gt;'s file name (see <a href="#t-fileNameType">&lt;fileNameType&gt;</a>)</td></tr>
 <tr><td><tt>get nan color</tt></td><td>the NaN-pixel display color</td></tr>
 <tr><td><tt>get orient</tt></td><td>the current orientation (see <a href="#orient">orient</a>)</td></tr>
 <tr><td><tt>get pan preserve</tt></td><td>whether pan position is preserved across new images</td></tr>
@@ -687,7 +691,7 @@ Example:<br>
 $::current(frame) iraf align 1</tt>
 
 <h4><a name="layer" id="layer"></a>layer</h4>
-<p>Manages the frame's stack of image layers (the base image plus any additional loaded/mask layers), including their color, blend mode, transparency, visibility, and stacking order. Most forms take an optional leading &lt;n&gt; selecting which layer to affect (a layer number of <tt>0</tt>, or the argument omitted, means "the active layer", and setting a layer's color/blend/transparency/view also makes it the active layer). <tt>up</tt>/<tt>down</tt> swap a layer with its neighbor above/below in the stack; <tt>top</tt>/<tt>bottom</tt> move it to the front/back; the last remaining layer cannot be deleted. Distinct from the marker/region <a href="#t-markerLayer">&lt;markerLayer&gt;</a> prefix used by <a href="#marker">marker</a>/<a href="#region">region</a>.</p>
+<p>Manages a multicolor frame's stack of image layers, including their color, blend mode, transparency, visibility, and stacking order. Most forms take an optional leading &lt;n&gt; selecting which layer to affect (a layer number of <tt>0</tt>, or the argument omitted, means "the active layer", and setting a layer's color/blend/transparency/view also makes it the active layer). <tt>up</tt>/<tt>down</tt> swap a layer with its neighbor above/below in the stack; <tt>top</tt>/<tt>bottom</tt> move it to the front/back; the last remaining layer cannot be deleted. Distinct from the marker/region <a href="#t-markerLayer">&lt;markerLayer&gt;</a> prefix used by <a href="#marker">marker</a>/<a href="#region">region</a>.</p>
 <tt>Syntax:<br>
 layer<br>
 layer create<br>
@@ -695,7 +699,7 @@ layer &lt;n&gt;<br>
 layer no &lt;n&gt;<br>
 layer [&lt;n&gt;] color &lt;color&gt;<br>
 layer [&lt;n&gt;] blend &lt;maskBlend&gt;<br>
-layer [&lt;n&gt;] transparency &lt;value&gt;<br>
+layer [&lt;n&gt;] transparency &lt;value&gt; # 0&ndash;100<br>
 layer [&lt;n&gt;] view &lt;yesno&gt;<br>
 layer [&lt;n&gt;] show<br>
 layer [&lt;n&gt;] hide<br>
@@ -709,7 +713,7 @@ Example:<br>
 $::current(frame) layer create<br>
 $::current(frame) layer 2 color red<br>
 $::current(frame) layer 2 blend multiply<br>
-$::current(frame) layer 2 transparency 0.5<br>
+$::current(frame) layer 2 transparency 50<br>
 $::current(frame) layer 2 top</tt>
 <p>See <a href="#t-maskBlend">&lt;maskBlend&gt;</a>.</p>
 
@@ -939,22 +943,36 @@ $::current(frame) marker create annulus 256 256 10 40 4</tt>
 </table>
 
 <h4><a name="mask" id="mask"></a>mask</h4>
-<p>Controls how a loaded pixel-mask layer is interpreted and displayed.</p>
+<p>Controls how the frame's pixel masks are interpreted and displayed. A frame can hold several masks, numbered 1..count in the order they were loaded; that is also the order they are blended in, mask 1 being the first backdrop. Without a mask number, <tt>color</tt>, <tt>mark</tt> and <tt>range</tt> set the defaults the <em>next</em> mask is loaded with, and change no mask already loaded. With a leading &lt;n&gt; they change loaded mask &lt;n&gt;; <tt>view</tt> shows or hides it, <tt>delete</tt> removes it (the masks after it are renumbered), and <tt>up</tt>/<tt>down</tt> swap it with its neighbor toward/away from mask 1 (a move past either end does nothing). An &lt;n&gt; outside 1..count is an error, and so is an unknown color given to <tt>mask &lt;n&gt; color</tt> (the unnumbered <tt>mask color</tt> does not check it). <tt>system</tt>, <tt>transparency</tt> (0&ndash;100) and <tt>blend</tt> apply to all the frame's masks. <tt>clear</tt> removes every mask. A mask load that fails adds no mask. The <tt>logicaland</tt> mark reads each pixel as a double, so its bits are exact for 32-bit integer data (signed values keep their two's complement bits); &lt;bits&gt; may be any integer, and one too big for an <tt>int</tt> is read exactly as a real.</p>
 <tt>Syntax:<br>
 mask clear<br>
 mask color &lt;color&gt;<br>
 mask mark &lt;maskType&gt;<br>
+mask mark logicaland &lt;bits&gt; # set the bit pattern too; the default is 1<br>
 mask mark &lt;int&gt; # backward compatibility, numeric &lt;maskType&gt;<br>
 mask range &lt;low&gt; &lt;high&gt;<br>
 mask system &lt;coordSystem&gt;<br>
 mask transparency &lt;value&gt;<br>
 mask blend &lt;maskBlend&gt;<br>
+mask &lt;n&gt; color &lt;color&gt;<br>
+mask &lt;n&gt; mark &lt;maskType&gt;<br>
+mask &lt;n&gt; mark logicaland &lt;bits&gt;<br>
+mask &lt;n&gt; range &lt;low&gt; &lt;high&gt;<br>
+mask &lt;n&gt; view &lt;yesno&gt;<br>
+mask &lt;n&gt; delete<br>
+mask &lt;n&gt; up<br>
+mask &lt;n&gt; down<br>
 &nbsp;<br>
 Example:<br>
 $::current(frame) mask color red<br>
 $::current(frame) mask mark nonzero<br>
+$::current(frame) mask mark logicaland 6<br>
 $::current(frame) mask range 1 100<br>
-$::current(frame) mask transparency 0.5</tt>
+$::current(frame) mask transparency 50<br>
+$::current(frame) mask 2 color blue<br>
+$::current(frame) mask 2 view no<br>
+$::current(frame) mask 2 up<br>
+$::current(frame) mask 1 delete</tt>
 <p>See <a href="#t-maskType">&lt;maskType&gt;</a> and <a href="#t-maskBlend">&lt;maskBlend&gt;</a>.</p>
 
 <h4><a name="match" id="match"></a>match</h4>

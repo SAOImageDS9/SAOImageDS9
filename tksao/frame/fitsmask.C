@@ -169,8 +169,21 @@ const char* FitsMask::blendName(MaskBlend blend)
   return names[blend];
 }
 
-FitsMask::FitsMask(Base* pp, char* clr, MaskType mm, double ll, double hh)
-  : mark_(mm), low_(ll), high_(hh)
+// a bit pattern given as a number: negative values keep their two's
+// complement bits, so a signed 32/64-bit pixel tests its sign bit too
+unsigned long long FitsMask::toBits(double vv)
+{
+  if (!isfinite(vv))
+    return 0;
+  if (vv < 0)
+    return vv < -9.2233720368547758e18 ? 0x8000000000000000ULL :
+      (unsigned long long)(long long)vv;
+  return vv >= 1.8446744073709552e19 ? ~0ULL : (unsigned long long)vv;
+}
+
+FitsMask::FitsMask(Base* pp, char* clr, MaskType mm, double ll, double hh,
+		   unsigned long long bb)
+  : mark_(mm), low_(ll), high_(hh), bits_(bb), view_(1)
 {
   context_ = new Context();
   context_->parent(pp);
@@ -179,6 +192,13 @@ FitsMask::FitsMask(Base* pp, char* clr, MaskType mm, double ll, double hh)
 
   next_ = NULL;
   previous_ = NULL;
+}
+
+void FitsMask::setColorName(const char* clr)
+{
+  if (colorName_)
+    delete [] colorName_;
+  colorName_ = dupstr(clr);
 }
 
 FitsMask::~FitsMask()

@@ -3931,7 +3931,7 @@ proc cat::yyparse {} {
                     164 { CatalogCmdSymbolLoad $2 }
                     165 { CatalogCmdSymbolSave $2 }
                     166 { CatalogCmdSymbol angle $2 }
-                    167 { CatalogCmdSymbol color $2 }
+                    167 { if {[CheckColor $2]} {CatalogCmdSymbol color $2} }
                     168 { CatalogCmdSymbol condition $2 }
                     169 { CatalogCmdSymbol font $2 }
                     170 { CatalogCmdSymbol fontsize $2 }

@@ -735,9 +735,14 @@ proc ColorMenuOther {varname id cmd} {
     upvar #0 $varname var
     global $varname
 
+    set prev $var($id)
     if {[EntryDialogGlobal [msgcat::mc {Color}] [msgcat::mc {Enter Color}] 20 $varname $id]} {
 	# we might have been closed while waiting
 	if {![info exists $varname]} {
+	    return
+	}
+	if {![CheckColor $var($id)]} {
+	    set var($id) $prev
 	    return
 	}
 	eval $cmd

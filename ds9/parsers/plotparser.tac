@@ -199,7 +199,7 @@ plot : line
  | FONT_ fontt
  | FOREGROUND_ STRING_ {PlotCmdCVAR canvas,foreground $2 PlotUpdateCanvasElement}
  | BACKGROUND_ STRING_ {PlotCmdCVAR canvas,background $2 PlotUpdateAllElement}
- | GRID_ COLOR_ STRING_ {PlotCmdCVAR canvas,grid,color $3 PlotUpdateCanvasElement}
+ | GRID_ COLOR_ STRING_ {if {[CheckColor $3]} {PlotCmdCVAR canvas,grid,color $3 PlotUpdateCanvasElement}}
  | THEME_ yesno {PlotCmdCVAR canvas,theme $2 PlotUpdateAllElement}
 
  # Graph Menu
@@ -259,11 +259,11 @@ line : {PlotCmdNew {}; PlotCmdLine {} {} {} xy}
  | STRING_ STDIN_ {PlotCmdNew $1; PlotCmdAnalysisPlotStdin line}
 
  | SMOOTH_ smooth {PlotCmdUpdateElement graph,ds,line,smooth $2}
- | COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,line,color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,line,color $2}}
  | WIDTH_ INT_ {PlotCmdUpdateElement graph,ds,line,width $2}
  | DASH_ yesno {PlotCmdUpdateElement graph,ds,line,dash $2}
  | FILL_ yesno {PlotCmdUpdateElement graph,ds,line,fill $2}
- | FILL_ COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,line,fill,color $3}
+ | FILL_ COLOR_ STRING_ {if {[CheckColor $3]} {PlotCmdUpdateElement graph,ds,line,fill,color $3}}
  | SHAPE_ lineshape
 
  # backward compatibility
@@ -274,7 +274,7 @@ line : {PlotCmdNew {}; PlotCmdLine {} {} {} xy}
 lineshape : linesymbol {PlotCmdUpdateElement graph,ds,line,shape,symbol $1}
  | SYMBOL_ linesymbol {PlotCmdUpdateElement graph,ds,line,shape,symbol $2}
  | SIZE_ INT_ {PlotCmdUpdateElement graph,ds,line,shape,size $2}
- | COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,line,shape,color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,line,shape,color $2}}
  | FILL_ yesno {PlotCmdUpdateElement graph,ds,line,shape,fill $2}
  ;
 
@@ -317,10 +317,10 @@ bar : {PlotCmdNew {}; PlotCmdBar {} {} {} xy}
  | STDIN_ {PlotCmdNew {}; PlotCmdAnalysisPlotStdin bar}
  | STRING_ STDIN_ {PlotCmdNew $1; PlotCmdAnalysisPlotStdin bar}
 
- | BORDER_ COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,bar,border,color $3}
+ | BORDER_ COLOR_ STRING_ {if {[CheckColor $3]} {PlotCmdUpdateElement graph,ds,bar,border,color $3}}
  | BORDER_ WIDTH_ INT_ {PlotCmdUpdateElement graph,ds,bar,border,width $3}
  | FILL_ yesno {PlotCmdUpdateElement graph,ds,bar,fill $2}
- | COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,bar,color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,bar,color $2}}
  | WIDTH_ INT_ {PlotCmdUpdateElement graph,ds,bar,width $2}
  ;
 
@@ -347,7 +347,7 @@ scatter : {PlotCmdNew {}; PlotCmdScatter {} {} {} xy}
  | scattersymbol {PlotCmdUpdateElement graph,ds,scatter,shape,symbol $1}
  | SYMBOL_ scattersymbol {PlotCmdUpdateElement graph,ds,scatter,shape,symbol $2}
  | SIZE_ INT_ {PlotCmdUpdateElement graph,ds,scatter,shape,size $2}
- | COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,scatter,shape,color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,scatter,shape,color $2}}
  | FILL_ yesno {PlotCmdUpdateElement graph,ds,scatter,shape,fill $2}
  ;
 
@@ -366,7 +366,7 @@ scattersymbol : CIRCLE_ {set _ circle}
 
 errorr : yesno {PlotCmdUpdateElement graph,ds,error $1}
  | CAP_ yesno {PlotCmdUpdateElement graph,ds,error,cap $2}
- | COLOR_ STRING_ {PlotCmdUpdateElement graph,ds,error,color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,error,color $2}}
  | WIDTH_ INT_ {PlotCmdUpdateElement graph,ds,error,width $2}
  ;
 

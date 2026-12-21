@@ -5586,7 +5586,7 @@ proc region::yyparse {} {
                     96 { ProcessCmdSet marker strip $2 }
                     97 { ProcessCmdSet marker strip $2 }
                     98 { ProcessCmdSet marker shape $2 }
-                    99 { ProcessCmdSet marker color $2 MarkerColor }
+                    99 { ProcessCmdSetColor marker color $2 MarkerColor }
                     100 { ProcessCmdSet marker fill $2 MarkerColor }
                     101 { ProcessCmdSet marker width $2 MarkerWidth }
                     102 { ProcessCmdSet marker dash $2 MarkerWidth }
@@ -5709,7 +5709,7 @@ proc region::yyparse {} {
                     228 { RegionCmdGroupUpdate }
                     229 { RegionCmdGroup delete }
                     230 { RegionCmdGroup select }
-                    231 { RegionCmdGroup color $2 }
+                    231 { if {[CheckColor $2]} {RegionCmdGroup color $2} }
                     232 { RegionCmdGroup copy }
                     233 { RegionCmdGroup cut }
                     234 { RegionCmdGroupFont $2 }

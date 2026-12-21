@@ -1629,13 +1629,13 @@ proc mask::yyparse {} {
                     62 { Open $2 fits mask {} wcs }
                     63 { MaskDestroyDialog }
                     64 { MaskClear }
-                    65 { ProcessCmdSet mask color $2 MaskColor }
+                    65 { ProcessCmdSetColor mask color $2 MaskColor }
                     66 { MaskSetMark $2 }
                     67 { ProcessCmdSet2 mask low $2 high $3 MaskRange }
                     69 { ProcessCmdSet mask transparency $2 MaskTransparency }
                     70 { ProcessCmdSet mask mark $2 MaskMark }
                     71 { ProcessCmdSet mask blend $2 MaskBlend }
-                    72 { MaskIndexedCmd $1 color $3 }
+                    72 { if {[CheckColor $3]} {MaskIndexedCmd $1 color $3} }
                     73 { MaskIndexedCmd $1 mark $3 }
                     74 { MaskIndexedCmd $1 range [list $3 $4] }
                     75 { MaskIndexedCmd $1 view $3 }

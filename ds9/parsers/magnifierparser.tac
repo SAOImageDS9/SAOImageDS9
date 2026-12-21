@@ -22,7 +22,7 @@ command : magnifier
  | magnifier {global ds9; if {!$ds9(init)} {YYERROR} else {yyclearin; YYACCEPT}} STRING_
  ;
 
-magnifier : COLOR_ STRING_ {ProcessCmdSet pmagnifier color $2 MagnifierColor}
+magnifier : COLOR_ STRING_ {ProcessCmdSetColor pmagnifier color $2 MagnifierColor}
  | ZOOM_ numeric {ProcessCmdSet pmagnifier zoom $2 MagnifierZoom}
  | CURSOR_ yesno {ProcessCmdSet pmagnifier cursor $2 MagnifierCursor}
  | REGION_ yesno {ProcessCmdSet pmagnifier region $2 MagnifierRegion}

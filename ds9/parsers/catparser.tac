@@ -243,7 +243,7 @@ symbol : ADD_ {CatalogCmdSymbolAdd}
  | SAVE_ STRING_ {CatalogCmdSymbolSave $2}
 
  | ANGLE_ symbolCol {CatalogCmdSymbol angle $2}
- | COLOR_ STRING_ {CatalogCmdSymbol color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {CatalogCmdSymbol color $2}}
  | CONDITION_ STRING_ {CatalogCmdSymbol condition $2}
  | FONT_ font {CatalogCmdSymbol font $2}
  | FONTSIZE_ INT_ {CatalogCmdSymbol fontsize $2}

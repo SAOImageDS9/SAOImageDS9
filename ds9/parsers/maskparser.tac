@@ -47,7 +47,7 @@ mask : {global parse; set parse(result) mask}
  | LOAD_ STRING_ {Open $2 fits mask {} wcs}
  | CLOSE_ {MaskDestroyDialog}
  | CLEAR_ {MaskClear}
- | COLOR_ STRING_ {ProcessCmdSet mask color $2 MaskColor}
+ | COLOR_ STRING_ {ProcessCmdSetColor mask color $2 MaskColor}
  | MARK_ mark {MaskSetMark $2}
  | RANGE_ numeric numeric {ProcessCmdSet2 mask low $2 high $3 MaskRange}
  | SYSTEM_ system
@@ -56,7 +56,7 @@ mask : {global parse; set parse(result) mask}
  | MARK_ INT_ {ProcessCmdSet mask mark $2 MaskMark}
  | BLEND_ blend {ProcessCmdSet mask blend $2 MaskBlend}
 # one loaded mask, 1-based in load order
- | INT_ COLOR_ STRING_ {MaskIndexedCmd $1 color $3}
+ | INT_ COLOR_ STRING_ {if {[CheckColor $3]} {MaskIndexedCmd $1 color $3}}
  | INT_ MARK_ mark {MaskIndexedCmd $1 mark $3}
  | INT_ RANGE_ numeric numeric {MaskIndexedCmd $1 range [list $3 $4]}
  | INT_ VIEW_ yesno {MaskIndexedCmd $1 view $3}

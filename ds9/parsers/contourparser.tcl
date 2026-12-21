@@ -3461,7 +3461,7 @@ proc contour::yyparse {} {
                     58 { ContourCmdLoadLevels $2 }
                     59 { ContourCmdSaveLevels $2 }
                     60 { ContourCCopyDialog }
-                    62 { ContourDialog; ProcessCmdSet contour color $2 UpdateContour }
+                    62 { ContourDialog; ProcessCmdSetColor contour color $2 UpdateContour }
                     63 { ContourDialog; ProcessCmdSet contour width $2 UpdateContour }
                     64 { ContourDialog; ProcessCmdSet contour dash $2 UpdateContour }
                     65 { ContourCmdGenerateDialog smooth $2 }

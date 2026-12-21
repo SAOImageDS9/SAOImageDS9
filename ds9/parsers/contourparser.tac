@@ -83,7 +83,7 @@ contour : yesno {ProcessCmdSet contour view $1 UpdateContour}
 
  | COPY_ {ContourCCopyDialog}
  | PASTE_ paste
- | COLOR_ STRING_ {ContourDialog; ProcessCmdSet contour color $2 UpdateContour}
+ | COLOR_ STRING_ {ContourDialog; ProcessCmdSetColor contour color $2 UpdateContour}
  | WIDTH_ INT_ {ContourDialog; ProcessCmdSet contour width $2 UpdateContour}
  | DASH_ yesno {ContourDialog; ProcessCmdSet contour dash $2 UpdateContour}
  | SMOOTH_ INT_ {ContourCmdGenerateDialog smooth $2}

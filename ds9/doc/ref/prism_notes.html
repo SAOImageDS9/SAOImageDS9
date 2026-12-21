@@ -1,0 +1,73 @@
+<!DOCTYPE doctype PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">
+<html>
+<head>
+<meta name="generator" content="HTML Tidy for Mac OS X (vers 31 October 2006 - Apple Inc. build 17.1), see www.w3.org">
+<meta http-equiv="Content-Type" content="text/html; charset=us-ascii">
+<meta name="GENERATOR" content="Mozilla/4.78 [en] (X11; U; Linux 2.4.7-10 i686) [Netscape]">
+<title>Prism and Notes</title>
+</head>
+<body link="#0000EE" alink="#FF0000" bgcolor="#FFFFFF" text="#000000" vlink="#551A8B">
+<h3><img alt="" src="../sun.png" align="middle"> Prism and Notes</h3>
+<blockquote>
+<p>Prism and Notes are two windows that sit alongside the image display. Prism is a browser for the contents of a FITS file: its extensions, their headers and their table data, with simple plotting and histograms of table columns. Notes is a notebook: a single block of free text that stays with the DS9 session. Both are opened from the File menu, from the file group of the button bar, or with the <tt>prism</tt> and <tt>notes</tt> commands.</p>
+
+<p><b><a name="Prism" id="Prism"></a>Prism</b></p>
+<p>Prism looks inside a FITS file without loading it into a frame. It lists every extension in the file, shows the header of the one selected, and, when that extension is a binary or ASCII table, shows its rows and columns. From there a column can be plotted against another or made into a histogram, and an image extension can be loaded into a new frame.</p>
+
+<p><b>Opening a File</b></p>
+<p>File&nbsp;&rarr;&nbsp;Prism opens a Prism window. If the current frame holds an image that was read from a file on disk, Prism opens that file; otherwise the window opens empty and a file can be chosen with Open. Every time Prism is invoked a new window is opened, so several files can be browsed at once. The windows are named <tt>prism</tt>, <tt>prism1</tt>, <tt>prism2</tt> and so on.</p>
+<p>Besides FITS files, Prism can import a table from a VOTable, Starbase (RDB) or tab-separated-value file with File&nbsp;&rarr;&nbsp;Import, and the table shown can be written out in any of those formats with File&nbsp;&rarr;&nbsp;Export. An imported file is shown as a single table; it has no header and no image.</p>
+<p>Clear empties the window. Close closes it.</p>
+
+<p><b>Extensions</b></p>
+<p>The Extensions list at the upper left has one row for each HDU in the file, with its name, its type, and its dimensions (the size of an image, or the number of columns and rows of a table). Click a row to select that extension. When a file is opened, Prism selects the first extension that is not empty, so a file whose primary HDU has no data opens at its first extension.</p>
+
+<p><b>Header</b></p>
+<p>The Header panel to the right shows the FITS header of the selected extension, with the keywords highlighted. Edit&nbsp;&rarr;&nbsp;Find and Find Next search it.</p>
+
+<p><b>Extension Data</b></p>
+<p>When the selected extension is a table, the Extension Data panel shows its contents: one column per table column and one row per table row, with the row number at the left. Large tables are read in blocks of 1000 rows, so a table of any size opens quickly. The Table menu moves through it: First Block, Next Block, Previous Block and Last Block step a block at a time, and Goto Row jumps to, and highlights, a given row. Edit&nbsp;&rarr;&nbsp;Copy and Copy Cell copy values from the table.</p>
+<p>When the selected extension is an image, the panel is empty, and Image loads the extension into a new frame.</p>
+
+<p><b>Plot</b></p>
+<p>Plot draws one table column against another in a plot window, optionally with error bars from a third and fourth column. The Plot dialog chooses the X Column, Y Column, X Error Column and Y Error Column, and the color, width and shape of the points and error bars. Clicking in a column of the Extension Data panel selects that column; select two columns before choosing Plot and the dialog starts with the first as X and the second as Y.</p>
+
+<p><b>Histogram</b></p>
+<p>Histogram draws a histogram of one column as a bar plot. The dialog chooses the Column, the number of Bins, and the Min and Max of the range to bin; choosing a column fills Min and Max with that column's range. A column selected in the Extension Data panel becomes the starting column.</p>
+
+<p><b>Behavior</b></p>
+<p>Both the Plot and Histogram dialogs have a Behavior setting that says where the result goes. New Plot opens a new plot window. New Graph adds a new graph to the last plot window. Overplot adds the result as another data set on the last graph, for example to compare the same column from two extensions.</p>
+
+<p><b>Backup</b></p>
+<p>A <a href="backup.html">backup</a> saves each Prism window that has a file open, along with the file itself, and Restore reopens them at the same extension.</p>
+
+<p><b>Commands</b></p>
+<p>Everything above can also be done with the <tt>prism</tt> command, from the <a href="command.html#prism">command line</a>, <a href="xpa.html#prism">XPA</a> or <a href="samp.html#prism">SAMP</a>. The commands act on the most recently opened Prism window; <tt>prism current</tt> chooses another by name, and <tt>xpaget ds9 prism</tt> lists the names of the open windows. For example, to open a file, move to its <tt>EVENTS</tt> extension and plot two columns:</p>
+<blockquote><tt>$xpaset -p ds9 prism load foo.fits<br>
+$xpaset -p ds9 prism ext EVENTS<br>
+$xpaset -p ds9 prism plot RAWX RAWY xy<br>
+$xpaset -p ds9 prism histogram PHA 40</tt></blockquote>
+
+<p><b><a name="Notes" id="Notes"></a>Notes</b></p>
+<p>Notes is a notebook for the DS9 session: a single text window in which to write down observations, the parameters used, file names, or anything else worth keeping while working with the data. There is one notebook per session. File&nbsp;&rarr;&nbsp;Notes opens it; the text is kept when the window is closed and shown again when it is reopened.</p>
+
+<p><b>The Notes Window</b></p>
+<p>Text is typed directly into the window. Its menus provide:</p>
+<blockquote>
+<p><tt>File</tt>&nbsp;&nbsp;Open replaces the text with the contents of a text file. Save writes the text to a file. Print prints it.<br>
+<tt>Edit</tt>&nbsp;&nbsp;Cut, Copy, Paste, Clear, Select All, Select None, Find and Find Next.<br>
+<tt>Font</tt>&nbsp;&nbsp;The font, size and style of the text.</p>
+</blockquote>
+
+<p><b>Backup</b></p>
+<p>The notebook is saved in every <a href="backup.html">backup</a> and restored with it, so notes written about a set of images travel with them.</p>
+
+<p><b>Commands</b></p>
+<p>The <tt>notes</tt> command, from the <a href="command.html#notes">command line</a>, <a href="xpa.html#notes">XPA</a> or <a href="samp.html#notes">SAMP</a>, lets scripts and analysis tasks write to the notebook: <tt>append</tt> adds a line at the end, <tt>insert</tt> adds one at the beginning, and <tt>clear</tt> empties it. Each of these also opens the window, to show the change. <tt>load</tt> and <tt>save</tt> read and write the notebook as a text file, and <tt>xpaget ds9 notes</tt> returns its text. For example, a script can record what it did:</p>
+<blockquote><tt>$xpaset -p ds9 notes append {Smoothed with a gaussian of radius 3}<br>
+$xpaset -p ds9 notes save session.txt</tt></blockquote>
+<p>The commands see text typed into an open Notes window: <tt>xpaget ds9 notes</tt> and <tt>notes save</tt> include it, and <tt>append</tt> and <tt>insert</tt> add to it. <tt>clear</tt> and <tt>load</tt> replace the whole notebook, typed text included.</p>
+<p><br></p>
+</blockquote>
+</body>
+</html>

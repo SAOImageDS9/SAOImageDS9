@@ -630,10 +630,18 @@ char* FitsHead::findIndex(const char* key)
   int hi = length;
   int cut = length/2;
 
+  // A keyword may appear more than once (it should not, but files do:
+  // a recompressed image can carry ZQUANTIZ/ZDITHER0 twice). Like
+  // cfitsio, and like findSeq, answer with the first in header order:
+  // the index sorts equal keywords by position (compare), so step back
+  // to the first of them.
   while (hi-lo > 1) {
     int i = strncmp(k, base[cut], 8);
-    if (!i)
+    if (!i) {
+      while (cut > 0 && !strncmp(k, base[cut-1], 8))
+	cut--;
       return base[cut];
+    }
  
     if (i < 0) {
       hi = cut;
@@ -645,8 +653,11 @@ char* FitsHead::findIndex(const char* key)
     } 
   }
 
-  if (!strncmp(k, base[cut], 8))
+  if (!strncmp(k, base[cut], 8)) {
+    while (cut > 0 && !strncmp(k, base[cut-1], 8))
+      cut--;
     return base[cut];
+  }
 
   return NULL;
 }
@@ -655,7 +666,11 @@ static int compare(const void* a, const void* b)
 {
   char** aa = (char**)a;
   char** bb = (char**)b;
-  return strncmp(*aa, *bb, 8);
+  int rr = strncmp(*aa, *bb, 8);
+  if (rr)
+    return rr;
+  // equal keywords keep header order (qsort is not stable): see findIndex
+  return (*aa < *bb) ? -1 : (*aa > *bb) ? 1 : 0;
 }
 
 void FitsHead::buildIndex()

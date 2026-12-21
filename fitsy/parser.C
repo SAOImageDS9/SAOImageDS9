@@ -171,6 +171,13 @@
 #define GOTOFILT(x) {yyclearin; ffFilter(x);}
 #define GOTOARR(x) {yyclearin; ffArray(x);}
 
+// dim@cen: dim pixels centered on cen. An odd dim is cen-dim/2..cen+dim/2;
+// an even one has no middle pixel, so the extra pixel goes below cen:
+// cen-dim/2..cen+dim/2-1 (256@400 is 272..527). Before, an even dim ran to
+// cen+dim/2 and loaded dim+1 pixels.
+#define DIMLO(dim,cen) ((cen)-(dim)/2)
+#define DIMHI(dim,cen) (DIMLO(dim,cen)+(dim)-1)
+
 #include <stdlib.h>
 
 #include "file.h"
@@ -209,7 +216,7 @@ extern void ffArray(int);
 
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 typedef union YYSTYPE
-#line 34 "parser.Y"
+#line 41 "parser.Y"
 {
   float real;
   double dbl;
@@ -218,7 +225,7 @@ typedef union YYSTYPE
   void* ptr;
 }
 /* Line 193 of yacc.c.  */
-#line 222 "parser.C"
+#line 229 "parser.C"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1
@@ -231,7 +238,7 @@ typedef union YYSTYPE
 
 
 /* Line 216 of yacc.c.  */
-#line 235 "parser.C"
+#line 242 "parser.C"
 
 #ifdef short
 # undef short
@@ -573,20 +580,20 @@ static const yytype_int8 yyrhs[] =
 /* YYRLINE[YYN] -- source line where rule number YYN was defined.  */
 static const yytype_uint16 yyrline[] =
 {
-       0,    93,    93,    94,    95,    96,    97,    99,   100,   101,
-     102,   103,   104,   105,   107,   108,   109,   110,   111,   112,
-     113,   115,   116,   117,   118,   118,   120,   120,   124,   125,
-     135,   136,   139,   140,   143,   145,   146,   147,   148,   149,
-     150,   151,   152,   153,   156,   157,   158,   161,   168,   170,
-     178,   180,   182,   185,   192,   194,   196,   199,   202,   204,
-     205,   208,   209,   210,   211,   214,   215,   216,   217,   218,
-     219,   222,   225,   226,   229,   230,   231,   232,   233,   234,
-     235,   236,   237,   238,   241,   242,   243,   244,   247,   250,
-     251,   252,   253,   254,   255,   256,   257,   260,   261,   262,
-     266,   267,   270,   271,   272,   275,   278,   279,   282,   283,
-     286,   287,   288,   289,   290,   291,   292,   293,   294,   295,
-     296,   300,   301,   310,   311,   312,   313,   316,   317,   320,
-     321,   322
+       0,   100,   100,   101,   102,   103,   104,   106,   107,   108,
+     109,   110,   111,   112,   114,   115,   116,   117,   118,   119,
+     120,   122,   123,   124,   125,   125,   127,   127,   131,   132,
+     142,   143,   146,   147,   150,   152,   153,   154,   155,   156,
+     157,   158,   159,   160,   163,   164,   165,   168,   175,   177,
+     185,   187,   189,   192,   199,   201,   203,   206,   209,   211,
+     212,   215,   216,   217,   218,   221,   222,   223,   224,   225,
+     226,   229,   232,   233,   236,   237,   238,   239,   240,   241,
+     242,   243,   244,   245,   248,   249,   250,   251,   254,   257,
+     258,   259,   260,   261,   262,   263,   264,   267,   268,   269,
+     273,   274,   277,   278,   279,   282,   285,   286,   289,   290,
+     293,   294,   295,   296,   297,   298,   299,   300,   301,   302,
+     303,   307,   308,   317,   318,   319,   320,   323,   324,   327,
+     328,   329
 };
 #endif
 
@@ -1670,62 +1677,62 @@ yyreduce:
   switch (yyn)
     {
         case 24:
-#line 118 "parser.Y"
+#line 125 "parser.Y"
     {GOTOARR(0);}
     break;
 
   case 26:
-#line 120 "parser.Y"
+#line 127 "parser.Y"
     {GOTOFILT(0);}
     break;
 
   case 27:
-#line 121 "parser.Y"
+#line 128 "parser.Y"
     {ff->setValid(1);ff->setpFilter(ff_filter);;}
     break;
 
   case 29:
-#line 125 "parser.Y"
+#line 132 "parser.Y"
     {ff->setpName((yyvsp[(1) - (1)].str));;}
     break;
 
   case 30:
-#line 135 "parser.Y"
+#line 142 "parser.Y"
     {ff->setpExt((yyvsp[(2) - (3)].str));;}
     break;
 
   case 31:
-#line 136 "parser.Y"
+#line 143 "parser.Y"
     {ff->setpIndex((yyvsp[(2) - (3)].integer));;}
     break;
 
   case 32:
-#line 139 "parser.Y"
+#line 146 "parser.Y"
     {ff->setpExt((yyvsp[(1) - (2)].str));;}
     break;
 
   case 33:
-#line 140 "parser.Y"
+#line 147 "parser.Y"
     {ff->setpIndex((yyvsp[(1) - (2)].integer));;}
     break;
 
   case 44:
-#line 156 "parser.Y"
+#line 163 "parser.Y"
     {ff->setpcoord(0);;}
     break;
 
   case 45:
-#line 157 "parser.Y"
+#line 164 "parser.Y"
     {ff->setpcoord(1);;}
     break;
 
   case 46:
-#line 158 "parser.Y"
+#line 165 "parser.Y"
     {ff->setpcoord(1);;}
     break;
 
   case 47:
-#line 162 "parser.Y"
+#line 169 "parser.Y"
     {
 	  // this is not a mistake
 	  // need to fool parser into processing "xy0:xy1,block"
@@ -1735,12 +1742,12 @@ yyreduce:
     break;
 
   case 48:
-#line 169 "parser.Y"
-    {ff->setpxmin((yyvsp[(3) - (3)].integer)-(yyvsp[(1) - (3)].integer)/2); ff->setpxmax((yyvsp[(3) - (3)].integer)+(yyvsp[(1) - (3)].integer)/2); ff->setpxvalid(1);;}
+#line 176 "parser.Y"
+    {ff->setpxmin(DIMLO((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpxmax(DIMHI((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpxvalid(1);;}
     break;
 
   case 49:
-#line 171 "parser.Y"
+#line 178 "parser.Y"
     {
 	  // this is not a mistake
 	  // need to fool parser into processing "*,block"
@@ -1749,275 +1756,275 @@ yyreduce:
     break;
 
   case 50:
-#line 179 "parser.Y"
+#line 186 "parser.Y"
     {ff->setpymin((yyvsp[(1) - (3)].integer)); ff->setpymax((yyvsp[(3) - (3)].integer)); ff->setpyvalid(1);;}
     break;
 
   case 51:
-#line 181 "parser.Y"
-    {ff->setpymin((yyvsp[(3) - (3)].integer)-(yyvsp[(1) - (3)].integer)/2); ff->setpymax((yyvsp[(3) - (3)].integer)+(yyvsp[(1) - (3)].integer)/2); ff->setpyvalid(1);;}
+#line 188 "parser.Y"
+    {ff->setpymin(DIMLO((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpymax(DIMHI((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpyvalid(1);;}
     break;
 
   case 52:
-#line 182 "parser.Y"
+#line 189 "parser.Y"
     {ff->setpyvalid(0);;}
     break;
 
   case 53:
-#line 186 "parser.Y"
+#line 193 "parser.Y"
     {
-	  ff->setpxmin((yyvsp[(3) - (5)].integer)-(yyvsp[(1) - (5)].integer)/2); ff->setpxmax((yyvsp[(3) - (5)].integer)+(yyvsp[(1) - (5)].integer)/2); ff->setpxvalid(1);
-	  ff->setpymin((yyvsp[(5) - (5)].integer)-(yyvsp[(1) - (5)].integer)/2); ff->setpymax((yyvsp[(5) - (5)].integer)+(yyvsp[(1) - (5)].integer)/2); ff->setpyvalid(1);
+	  ff->setpxmin(DIMLO((yyvsp[(1) - (5)].integer),(yyvsp[(3) - (5)].integer))); ff->setpxmax(DIMHI((yyvsp[(1) - (5)].integer),(yyvsp[(3) - (5)].integer))); ff->setpxvalid(1);
+	  ff->setpymin(DIMLO((yyvsp[(1) - (5)].integer),(yyvsp[(5) - (5)].integer))); ff->setpymax(DIMHI((yyvsp[(1) - (5)].integer),(yyvsp[(5) - (5)].integer))); ff->setpyvalid(1);
  	;}
     break;
 
   case 54:
-#line 193 "parser.Y"
+#line 200 "parser.Y"
     {ff->setpzmin((yyvsp[(1) - (3)].integer)); ff->setpzmax((yyvsp[(3) - (3)].integer)); ff->setpzvalid(1);;}
     break;
 
   case 55:
-#line 195 "parser.Y"
-    {ff->setpzmin((yyvsp[(3) - (3)].integer)-(yyvsp[(1) - (3)].integer)/2); ff->setpzmax((yyvsp[(3) - (3)].integer)+(yyvsp[(1) - (3)].integer)/2); ff->setpzvalid(1);;}
+#line 202 "parser.Y"
+    {ff->setpzmin(DIMLO((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpzmax(DIMHI((yyvsp[(1) - (3)].integer),(yyvsp[(3) - (3)].integer))); ff->setpzvalid(1);;}
     break;
 
   case 56:
-#line 196 "parser.Y"
+#line 203 "parser.Y"
     {ff->setpzvalid(0);;}
     break;
 
   case 57:
-#line 199 "parser.Y"
+#line 206 "parser.Y"
     {ff->setpblock((yyvsp[(1) - (1)].integer)); ff->setpbvalid(1);;}
     break;
 
   case 65:
-#line 214 "parser.Y"
+#line 221 "parser.Y"
     {ff->setpBinXY((yyvsp[(2) - (5)].str),(yyvsp[(4) - (5)].str));;}
     break;
 
   case 66:
-#line 215 "parser.Y"
+#line 222 "parser.Y"
     {ff->setpBinXY((yyvsp[(1) - (3)].str),(yyvsp[(3) - (3)].str));;}
     break;
 
   case 67:
-#line 216 "parser.Y"
+#line 223 "parser.Y"
     {ff->setpBinXYZ((yyvsp[(2) - (7)].str),(yyvsp[(4) - (7)].str),(yyvsp[(6) - (7)].str));;}
     break;
 
   case 68:
-#line 217 "parser.Y"
+#line 224 "parser.Y"
     {ff->setpBinXYZ((yyvsp[(1) - (5)].str),(yyvsp[(3) - (5)].str),(yyvsp[(5) - (5)].str));;}
     break;
 
   case 69:
-#line 218 "parser.Y"
+#line 225 "parser.Y"
     {ff->setpBinZ((yyvsp[(2) - (3)].str));;}
     break;
 
   case 70:
-#line 219 "parser.Y"
+#line 226 "parser.Y"
     {ff->setpBinZ((yyvsp[(1) - (1)].str));;}
     break;
 
   case 74:
-#line 229 "parser.Y"
+#line 236 "parser.Y"
     {ff->setpWidth((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 75:
-#line 230 "parser.Y"
+#line 237 "parser.Y"
     {ff->setpHeight((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 76:
-#line 231 "parser.Y"
+#line 238 "parser.Y"
     {ff->setpDepth((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 77:
-#line 232 "parser.Y"
+#line 239 "parser.Y"
     {ff->setpWidth((yyvsp[(3) - (3)].integer));ff->setpHeight((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 78:
-#line 233 "parser.Y"
+#line 240 "parser.Y"
     {ff->setpWidth((yyvsp[(3) - (3)].integer));ff->setpHeight((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 79:
-#line 234 "parser.Y"
+#line 241 "parser.Y"
     {ff->setpBitpix((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 80:
-#line 235 "parser.Y"
+#line 242 "parser.Y"
     {ff->setpSkip((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 81:
-#line 236 "parser.Y"
+#line 243 "parser.Y"
     {ff->setpArch((FitsFile::ArchType)(yyvsp[(3) - (3)].integer));;}
     break;
 
   case 82:
-#line 237 "parser.Y"
+#line 244 "parser.Y"
     {ff->setpArch((FitsFile::ArchType)(yyvsp[(3) - (3)].integer));;}
     break;
 
   case 83:
-#line 238 "parser.Y"
+#line 245 "parser.Y"
     {ff->setpArch((FitsFile::ArchType)(yyvsp[(1) - (1)].integer));;}
     break;
 
   case 84:
-#line 241 "parser.Y"
+#line 248 "parser.Y"
     {(yyval.integer) = FitsFile::BIG;;}
     break;
 
   case 85:
-#line 242 "parser.Y"
+#line 249 "parser.Y"
     {(yyval.integer) = FitsFile::BIG;;}
     break;
 
   case 86:
-#line 243 "parser.Y"
+#line 250 "parser.Y"
     {(yyval.integer) = FitsFile::LITTLE;;}
     break;
 
   case 87:
-#line 244 "parser.Y"
+#line 251 "parser.Y"
     {(yyval.integer) = FitsFile::LITTLE;;}
     break;
 
   case 89:
-#line 250 "parser.Y"
+#line 257 "parser.Y"
     {ff->setpBitpix(8);;}
     break;
 
   case 90:
-#line 251 "parser.Y"
+#line 258 "parser.Y"
     {ff->setpBitpix(16);;}
     break;
 
   case 91:
-#line 252 "parser.Y"
+#line 259 "parser.Y"
     {ff->setpBitpix(-16);;}
     break;
 
   case 92:
-#line 253 "parser.Y"
+#line 260 "parser.Y"
     {ff->setpBitpix(32);;}
     break;
 
   case 93:
-#line 254 "parser.Y"
+#line 261 "parser.Y"
     {ff->setpBitpix(64);;}
     break;
 
   case 94:
-#line 255 "parser.Y"
+#line 262 "parser.Y"
     {ff->setpBitpix(-32);;}
     break;
 
   case 95:
-#line 256 "parser.Y"
+#line 263 "parser.Y"
     {ff->setpBitpix(-32);;}
     break;
 
   case 96:
-#line 257 "parser.Y"
+#line 264 "parser.Y"
     {ff->setpBitpix(-64);;}
     break;
 
   case 97:
-#line 260 "parser.Y"
+#line 267 "parser.Y"
     {ff->setpWidth((yyvsp[(1) - (1)].integer));ff->setpHeight((yyvsp[(1) - (1)].integer));;}
     break;
 
   case 98:
-#line 261 "parser.Y"
+#line 268 "parser.Y"
     {ff->setpWidth((yyvsp[(1) - (3)].integer));ff->setpHeight((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 99:
-#line 263 "parser.Y"
+#line 270 "parser.Y"
     {ff->setpWidth((yyvsp[(1) - (5)].integer));ff->setpHeight((yyvsp[(3) - (5)].integer));ff->setpDepth((yyvsp[(5) - (5)].integer));;}
     break;
 
   case 101:
-#line 267 "parser.Y"
+#line 274 "parser.Y"
     {ff->setpSkip((yyvsp[(2) - (2)].integer));;}
     break;
 
   case 103:
-#line 271 "parser.Y"
+#line 278 "parser.Y"
     {ff->setpArch(FitsFile::LITTLE);;}
     break;
 
   case 104:
-#line 272 "parser.Y"
+#line 279 "parser.Y"
     {ff->setpArch(FitsFile::BIG);;}
     break;
 
   case 110:
-#line 286 "parser.Y"
+#line 293 "parser.Y"
     {ff->setpHiPSOrder((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 111:
-#line 287 "parser.Y"
+#line 294 "parser.Y"
     {ff->setpMocOrder((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 112:
-#line 288 "parser.Y"
+#line 295 "parser.Y"
     {ff->setpHiPSSlice((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 113:
-#line 289 "parser.Y"
+#line 296 "parser.Y"
     {ff->setpHiPSFormat((yyvsp[(3) - (3)].str));;}
     break;
 
   case 115:
-#line 291 "parser.Y"
+#line 298 "parser.Y"
     {ff->setpHPXColumn((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 116:
-#line 292 "parser.Y"
+#line 299 "parser.Y"
     {ff->setpHPXQuad((yyvsp[(3) - (3)].integer));;}
     break;
 
   case 117:
-#line 293 "parser.Y"
+#line 300 "parser.Y"
     {ff->setpHPXProj((yyvsp[(3) - (3)].str));;}
     break;
 
   case 118:
-#line 294 "parser.Y"
+#line 301 "parser.Y"
     {ff->setpHPXLon0((yyvsp[(3) - (3)].dbl));;}
     break;
 
   case 119:
-#line 295 "parser.Y"
+#line 302 "parser.Y"
     {ff->setpHPXLat0((yyvsp[(3) - (3)].dbl));;}
     break;
 
   case 120:
-#line 296 "parser.Y"
+#line 303 "parser.Y"
     {ff->setpHPXFov((yyvsp[(3) - (3)].dbl));;}
     break;
 
   case 121:
-#line 300 "parser.Y"
+#line 307 "parser.Y"
     {(yyval.dbl) = (yyvsp[(1) - (1)].integer);;}
     break;
 
   case 122:
-#line 302 "parser.Y"
+#line 309 "parser.Y"
     {
 	  char* end;
 	  (yyval.dbl) = strtod((yyvsp[(1) - (1)].str), &end);
@@ -2027,53 +2034,53 @@ yyreduce:
     break;
 
   case 123:
-#line 310 "parser.Y"
+#line 317 "parser.Y"
     {ff->setpHPXSystem(FitsHPX::EQU);;}
     break;
 
   case 124:
-#line 311 "parser.Y"
+#line 318 "parser.Y"
     {ff->setpHPXSystem(FitsHPX::GAL);;}
     break;
 
   case 125:
-#line 312 "parser.Y"
+#line 319 "parser.Y"
     {ff->setpHPXSystem(FitsHPX::ECL);;}
     break;
 
   case 126:
-#line 313 "parser.Y"
+#line 320 "parser.Y"
     {ff->setpHPXSystem(FitsHPX::UNKNOWN);;}
     break;
 
   case 127:
-#line 316 "parser.Y"
+#line 323 "parser.Y"
     {ff->setpHPXOrder(FitsHPX::RING);;}
     break;
 
   case 128:
-#line 317 "parser.Y"
+#line 324 "parser.Y"
     {ff->setpHPXOrder(FitsHPX::NESTED);;}
     break;
 
   case 129:
-#line 320 "parser.Y"
+#line 327 "parser.Y"
     {ff->setpHPXLayout(FitsHPX::EQUATOR);;}
     break;
 
   case 130:
-#line 321 "parser.Y"
+#line 328 "parser.Y"
     {ff->setpHPXLayout(FitsHPX::NORTH);;}
     break;
 
   case 131:
-#line 322 "parser.Y"
+#line 329 "parser.Y"
     {ff->setpHPXLayout(FitsHPX::SOUTH);;}
     break;
 
 
 /* Line 1267 of yacc.c.  */
-#line 2077 "parser.C"
+#line 2084 "parser.C"
       default: break;
     }
   YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
@@ -2287,6 +2294,6 @@ yyreturn:
 }
 
 
-#line 325 "parser.Y"
+#line 332 "parser.Y"
 
 

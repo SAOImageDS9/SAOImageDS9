@@ -13,6 +13,13 @@
 #define GOTOFILT(x) {yyclearin; ffFilter(x);}
 #define GOTOARR(x) {yyclearin; ffArray(x);}
 
+// dim@cen: dim pixels centered on cen. An odd dim is cen-dim/2..cen+dim/2;
+// an even one has no middle pixel, so the extra pixel goes below cen:
+// cen-dim/2..cen+dim/2-1 (256@400 is 272..527). Before, an even dim ran to
+// cen+dim/2 and loaded dim+1 pixels.
+#define DIMLO(dim,cen) ((cen)-(dim)/2)
+#define DIMHI(dim,cen) (DIMLO(dim,cen)+(dim)-1)
+
 #include <stdlib.h>
 
 #include "file.h"
@@ -166,7 +173,7 @@ rangex	: INT ':' INT
 	  ff->setpymin($1); ff->setpymax($3); ff->setpyvalid(1);
 	}
 	| INT '@' INT 
-	  {ff->setpxmin($3-$1/2); ff->setpxmax($3+$1/2); ff->setpxvalid(1);}
+	  {ff->setpxmin(DIMLO($1,$3)); ff->setpxmax(DIMHI($1,$3)); ff->setpxvalid(1);}
 	| '*'
 	{
 	  // this is not a mistake
@@ -178,21 +185,21 @@ rangex	: INT ':' INT
 rangey	: INT ':' INT
 	  {ff->setpymin($1); ff->setpymax($3); ff->setpyvalid(1);}
 	| INT '@' INT
-	  {ff->setpymin($3-$1/2); ff->setpymax($3+$1/2); ff->setpyvalid(1);}
+	  {ff->setpymin(DIMLO($1,$3)); ff->setpymax(DIMHI($1,$3)); ff->setpyvalid(1);}
 	| '*' {ff->setpyvalid(0);}
 	;
 
 rangexy : INT '@' INT '@' INT
 	{
-	  ff->setpxmin($3-$1/2); ff->setpxmax($3+$1/2); ff->setpxvalid(1);
-	  ff->setpymin($5-$1/2); ff->setpymax($5+$1/2); ff->setpyvalid(1);
+	  ff->setpxmin(DIMLO($1,$3)); ff->setpxmax(DIMHI($1,$3)); ff->setpxvalid(1);
+	  ff->setpymin(DIMLO($1,$5)); ff->setpymax(DIMHI($1,$5)); ff->setpyvalid(1);
  	}
         ;
 
 rangez	: INT ':' INT
 	  {ff->setpzmin($1); ff->setpzmax($3); ff->setpzvalid(1);}
 	| INT '@' INT
-	  {ff->setpzmin($3-$1/2); ff->setpzmax($3+$1/2); ff->setpzvalid(1);}
+	  {ff->setpzmin(DIMLO($1,$3)); ff->setpzmax(DIMHI($1,$3)); ff->setpzvalid(1);}
 	| '*' {ff->setpzvalid(0);}
 	;
 

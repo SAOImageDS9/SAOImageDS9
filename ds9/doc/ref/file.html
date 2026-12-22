@@ -126,6 +126,9 @@ sect:<br>
 [dim@xcen@ycen,zdim@zcen]<br>
 [dim@xcen@ycen,block,zdim@zcen]<br>
 <br>
+dim@cen is dim pixels centered on cen. An even dim has no middle pixel,
+so the extra pixel goes below cen: 256@512 is 384:639.<br>
+<br>
 Example:<br>
 $ds9 foo.fits # default load<br>
 $ds9 foo.fits[1] # load first extension<br>

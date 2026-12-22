@@ -447,6 +447,10 @@ description, credit, facility and so on) are listed after the header in
 the image (photo) file types.</li>
 <li><strong>Blocking with NaNs:</strong> A new option treats NaN pixels
 as 0 when blocking.</li>
+<li><strong>Image sections:</strong> A <code>dim@cen</code> section
+with an even <code>dim</code> (<code>foo.fits[256@512@512]</code>) now
+loads <code>dim</code> pixels on each axis, with the extra pixel below
+the center (384:639). It used to load <code>dim</code>+1.</li>
 </ul>
 <h3 id="advanced-view-and-appearance">Advanced View and appearance</h3>
 <ul>

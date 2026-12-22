@@ -168,7 +168,6 @@ PREQS	= \
 	$(LIBDIR)/base64 \
 	$(LIBDIR)/ftp \
 	$(LIBDIR)/log \
-	$(LIBDIR)/textutil \
 	$(LIBDIR)/math \
 	$(LIBDIR)/pdf4tcl \
 	$(LIBDIR)/tooltip \

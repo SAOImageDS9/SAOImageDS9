@@ -985,6 +985,7 @@ distclean : tcldistclean tkdistclean \
 	  vectordistclean fitsydistclean astdistclean \
 	  vectordistclean fitsydistclean astdistclean \
 	  funtoolsdistclean ds9distclean \
+	  zlibdistclean libyamldistclean \
 	  tksaodistclean osdistclean dirsdistclean localdistclean scrub
 
 dirsdistclean:
@@ -1008,15 +1009,7 @@ localdistclean :
 openssldistclean :
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C openssl clean
-	$(RM) -f openssl/Makefile
-	$(RM) -fr openssl/include
-	$(RM) -f openssl/crypto/opensslconf.h
-	$(RM) -f openssl/apps/CA.pl
-	$(RM) -f openssl/tools/c_rehash
-	find openssl/test -type l -exec rm {} \;
-	find openssl/apps -type l -exec rm {} \;
-	find openssl/certs/demo -type l -exec rm {} \;
+	$(MAKE) -C openssl distclean
 
 tclfitsydistclean :
 	@echo ""
@@ -1110,7 +1103,7 @@ fitsydistclean :
 libyamldistclean :
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C libyaml distclean
+	$(MAKE) -C libyaml clean distclean
 
 funtoolsdistclean :
 	@echo ""
@@ -1132,7 +1125,7 @@ xpadistclean :
 zlibdistclean :
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C zlib distclean
+	$(MAKE) -C zlib clean distclean
 
 lz4distclean :
 	@echo ""

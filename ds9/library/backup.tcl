@@ -836,7 +836,7 @@ proc BackupFrameLoadAlloc {which varname fdir rdir} {
 
 		{rgb cube} {$which save fits rgb cube file \"$ffn\"}
 		{rgb image} {$which save fits rgb image file \"$ffn\"}
-		{ext cube} {$which save fits image file \"$ffn\"}
+		{ext cube} {$which save fits ext cube file \"$ffn\"}
 
 		default {
 		    if {[string range $param(file,mode) 0 5] == {mosaic}} {

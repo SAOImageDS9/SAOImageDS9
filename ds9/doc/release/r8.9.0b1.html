@@ -115,6 +115,17 @@ whole into memory.</li>
 <code>Header</code> shows the file’s YAML tree; this is adapted from
 @embray 's implementation. Backups copy the ASDF
 file, so the WCS is preserved and the save set stays portable.</li>
+<li><strong>More arrays:</strong> Small arrays written inline in the
+YAML tree, and arrays that are views onto part of a block (with an
+<code>offset</code> or <code>strides</code>, as numpy writes for a
+slice or flip), are listed and load like any other. An array whose
+<code>byteorder</code> is missing or invalid is refused rather than
+guessed, which would silently byte-swap every pixel. Signed 8-bit
+arrays load as 16-bit integers, so negative values are kept.</li>
+<li><strong>Array picker on the command line:</strong>
+<code>ds9 -asdf foo.asdf</code> on a file with no default array opens
+the array picker instead of failing. XPA, SAMP and backups still report
+an error, since a script cannot answer a dialog.</li>
 <li><strong>Mosaics:</strong> ASDF arrays can be the segments of a WCS
 mosaic, for example neighboring Roman level 3 skycells, or the detectors
 of a level 2 exposure (see Mosaics below).</li>
@@ -137,6 +148,8 @@ crop, masks and RGB channels follow this placement.</li>
 now drawn unaligned, with a warning, instead of unloading the whole
 mosaic. It moves into place when it is given a WCS with
 <code>wcs replace</code> or <code>wcs append</code>.</li>
+<li><strong>Matching cubes:</strong> A segment whose number of slices
+differs from the first segment’s is now refused.</li>
 <li><strong>Header and backups:</strong> <code>File</code> →
 <code>Header</code> lists every segment in its own form (ASDF tree, XISF
 header, AVM tags), and backups restore every segment with its
@@ -236,7 +249,10 @@ one-click actions.</li>
 when <code>plot</code> commands (for example over XPA) run but no plot
 is created.</li>
 <li><strong>Several live-linked plots:</strong> A catalog can now drive
-more than one live-linked plot.</li>
+more than one live-linked plot. The catalog tool’s <code>Plot</code> and
+<code>Histogram</code> menu items and buttons open a new window each
+time. The <code>catalog plot</code> and <code>catalog hist</code>
+commands still update the current window.</li>
 <li><strong>Live histograms:</strong> Histogram plots are live-linked to
 the catalog. Selecting a bin selects every row whose value falls in that
 bin. Several histograms can be open at once.</li>
@@ -409,8 +425,8 @@ manager (for example Nautilus or Dolphin on Linux, Finder on macOS, File
 Explorer on Windows) onto the DS9 canvas to load them. This works for
 images such as <code>*.fits</code> and for every other file type DS9
 supports, including regions (<code>*.reg</code>), contours
-(<code>*.ctr</code>), color maps (<code>*.lut</code>) and catalogs
-(<code>*.vot</code>). Not available on macOS X11. Building from source
+(<code>*.ctr</code>), color maps (<code>*.lut</code>), catalogs
+(<code>*.vot</code>), and ASDF and XISF files. Not available on macOS X11. Building from source
 on Linux now requires <code>libXcursor</code>.</li>
 <li><strong>Loading by content:</strong> A file name given with no
 type option (<code>ds9 foo.asdf</code>), a file opened from the Finder,
@@ -420,7 +436,8 @@ load with their own readers, anything else as FITS. An explicit
 <code>-fits</code> or <code>fits</code> load of one of those formats
 now says what the file is instead of failing in the FITS reader.</li>
 <li><strong>Native TIFF:</strong> TIFF images are read at their full
-native data depth, including 16-bit integers.</li>
+native data depth, including 16-bit integers. Strips and tiles are
+decoded on several threads (see <a href="#performance">Performance</a>).</li>
 <li><strong>XISF:</strong> (Experimental) Images in XISF, the native
 format of PixInsight, load with <code>File</code> → <code>Open as</code>
 → <code>XISF</code>, <code>-xisf</code>, or the <code>xisf</code>
@@ -466,6 +483,14 @@ smooth).</li>
 <code>ops</code> and <code>opsdark</code>.</li>
 <li><strong>Scrollable preferences:</strong> Preference windows now
 scroll when they have many options.</li>
+<li><strong>Color checking:</strong> Colors are checked wherever they
+are typed or set: <code>Other Color...</code> in any color menu,
+Preferences, and every command that takes a color (<code>bg</code>,
+<code>nan</code>, <code>regions color</code>, <code>grid ... color</code>,
+<code>plot ... color</code>, <code>mask color</code> and so on). An
+invalid color is reported as <code>Invalid color: &lt;value&gt;</code>
+and the previous color is kept. Before, a value such as
+<code>foo</code> was accepted without complaint.</li>
 </ul>
 <h3 id="languages">Languages</h3>
 <ul>
@@ -488,10 +513,18 @@ waiting forever.</li>
 <li><strong>System certificates:</strong> On macOS, DS9 uses the system
 keychain certificates instead of <code>/etc/ssl/cert.pem</code>. That
 file falls behind the keychain, which made some sites unreachable.</li>
+<li><strong>New app icon:</strong> A full-size app icon for macOS 26
+(Liquid Glass), with glass, dark, tinted and clear variants, so the icon
+is no longer shrunk onto a gray plate. Older macOS versions get the same
+artwork at Retina resolution.</li>
 </ul>
 <h3 id="performance">Performance</h3>
 <ul>
 <li><strong>Blocking:</strong> Blocking is now multi-threaded.</li>
+<li><strong>TIFF:</strong> TIFF strips and tiles are decoded on up to
+the <code>threads</code> setting’s number of threads. A 45680×28406
+deflate-compressed RGB BigTIFF loads in about 10 seconds instead of
+37.</li>
 <li><strong>HEALPix:</strong> Much faster loading (see <a
 href="#healpix">HEALPix</a>).</li>
 <li><strong>Overall:</strong> Compiler optimization is now on for the
@@ -520,6 +553,10 @@ correctly.</li>
 <li>Fixed the font weight menu in the catalog preferences.</li>
 <li>Frame <code>graph</code> axis fonts whose family name contains a
 space (for example Windows <code>Segoe UI</code>) now work.</li>
+<li>On a WCS mosaic, a region on any segment but the first is now listed
+in image (and physical) coordinates with the right size and angle for
+that segment, the same as with that segment loaded alone. Before,
+sizes and angles were taken from the first segment.</li>
 </ul>
 <h3 id="catalogs-plots-and-tables-1">Catalogs, plots and tables</h3>
 <ul>
@@ -558,6 +595,28 @@ an extension past the end of an unpadded file.</li>
 <li>Fixed memory corruption caused by <code>HISTORY</code> or
 <code>COMMENT</code> cards longer than one card.</li>
 <li>Fixed AST warning when saving a file without a WCS.</li>
+<li><code>save fits resample</code> of a north-up image at zoom 1 no
+longer writes a broken WCS (a huge <code>CDELT</code> and a wrong
+<code>CRPIX</code>), caused by a bug in AST’s map simplification.</li>
+<li>When a keyword appears more than once in a header, DS9 now uses the
+first one, as cfitsio does. Before, the choice was arbitrary. Some
+tile-compressed files repeat <code>ZQUANTIZ</code> and
+<code>ZDITHER0</code>, and dithered data from them was decoded with the
+wrong random seed (for example a DECam <code>.fz</code> file).</li>
+<li>A backup of a multi-extension cube read from stdin now restores
+every plane. It used to restore only the first.</li>
+<li>Fixed a crash (or <code>stack smashing detected</code> on Linux)
+when restoring a backup of a 3D frame that is smoothed or blocked:
+smoothing and blocking now stop the background 3D render before
+rebuilding the data.</li>
+<li><code>saveimage</code> of a 3D frame now waits for the 3D render to
+finish, instead of sometimes capturing a partly drawn cube.</li>
+<li><code>xpaget notes</code> and <code>notes append</code>,
+<code>insert</code> and <code>save</code> now include text typed into
+an open Notes window. Before, they read only the stored notebook, and
+<code>append</code>/<code>insert</code> discarded what had been typed.
+<code>notes append</code> starts on a new line, and a backup no longer
+adds a blank line to the notes each time.</li>
 <li>Fixed a crash when saving or listing a contour with no points.</li>
 <li>A mask load that fails no longer leaves an empty mask behind, which
 threw off the mask count and the masks restored from a backup.</li>
@@ -580,6 +639,10 @@ RGB/HSV/HLS frame (for example an RGB HiPS) no longer fails. At startup
 <code>ds9 -fits foo.fits[3]</code> or <code>-hips dir[norder=2]</code>,
 were silently ignored. Region file names such as <code>foo[bar]</code>
 were affected on every platform.</li>
+<li>Loading from stdin (<code>-fits -</code>, <code>-array -</code>
+and the like) now reads the data in binary mode. A <code>0x1A</code>
+byte in the data ended the load with “Unable to load fits stdin”, and a
+CR LF pair was read as LF, shifting every pixel after it.</li>
 <li>Listing a local directory in the web viewer no longer depends on
 <code>ls</code>, and handles names with spaces and special
 characters.</li>
@@ -594,6 +657,12 @@ Before, it only selected it.</li>
 for the first slice in a data cube.</li>
 <li>SAMP replies containing double quotes, and names, titles and paths
 containing spaces, are no longer broken or cut short.</li>
+<li>Closing an image server dialog (for example <code>dsseso
+close</code> over SAMP) while an XPA or SAMP request from it was still
+waiting no longer breaks the next backup restore with
+<code>can't read "var(top)"</code>. The same applies to name lookups
+for the image servers, catalogs, Footprint, SIA and Name
+Resolution.</li>
 </ul>
 <h3 id="macos-1">macOS</h3>
 <ul>
@@ -698,8 +767,17 @@ XISF data</td>
 </table>
 <h3 id="build">Build</h3>
 <ul>
-<li>Compiler optimization is turned on for <code>tksao</code> and
-<code>fitsy</code> (see <a href="#performance">Performance</a>).</li>
+<li>Compiler optimization is turned on for <code>tksao</code>,
+<code>fitsy</code> and <code>tkimg</code> (see <a
+href="#performance">Performance</a>). <code>tkimg</code> (libtiff,
+libjpeg, zlib and the image decoders) was built with no optimization
+at all.</li>
+<li>Only the tcllib files DS9 loads (<code>base64</code>,
+<code>ftp</code>, <code>log</code> and <code>math::fuzzy</code>) are
+shipped, instead of whole tcllib modules with their docs and tests;
+<code>textutil</code> is no longer built.</li>
+<li>tkcon is installed into the bundle as its script alone, without its
+build directory.</li>
 <li>Fixed a parallel build problem on Linux where <code>tclsh</code> was
 not built before it was needed during configure.</li>
 <li>Removed dead <code>tclzipfs</code> build code.</li>

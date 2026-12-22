@@ -1125,7 +1125,7 @@ xpadistclean :
 zlibdistclean :
 	@echo ""
 	@echo "*** $@ ***"
-	$(MAKE) -C zlib clean distclean
+	$(MAKE) -C zlib distclean
 
 lz4distclean :
 	@echo ""

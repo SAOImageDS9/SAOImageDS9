@@ -54,7 +54,7 @@ illustrate : {IllustrateCmdLoad}
  | CLOSE_ {IllustrateCmdClose}
 
  | SHAPE_ shape {ProcessCmdSet illustrate shape $2 {}}
- | COLOR_ STRING_ {ProcessCmdSet illustrate color $2 IllustrateColor}
+ | COLOR_ STRING_ {ProcessCmdSetColor illustrate color $2 IllustrateColor}
  | FILL_ yesno {ProcessCmdSet illustrate fill $2 IllustrateColor}
  | WIDTH_ INT_ {ProcessCmdSet illustrate width $2 IllustrateWidth}
  | DASH_ yesno {ProcessCmdSet illustrate dash $2 IllustrateWidth}

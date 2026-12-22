@@ -184,7 +184,7 @@ region : {RegionCmdLoad}
  | DELIM_ delim {ProcessCmdSet marker strip $2}
 
  | SHAPE_ shape {ProcessCmdSet marker shape $2}
- | COLOR_ STRING_ {ProcessCmdSet marker color $2 MarkerColor}
+ | COLOR_ STRING_ {ProcessCmdSetColor marker color $2 MarkerColor}
  | FILL_ yesno {ProcessCmdSet marker fill $2 MarkerColor}
  | WIDTH_ INT_ {ProcessCmdSet marker width $2 MarkerWidth}
  | DASH_ yesno {ProcessCmdSet marker dash $2 MarkerWidth}
@@ -369,7 +369,7 @@ groupTag : NEW_ {RegionCmdGroupNew}
  | UPDATE_ {RegionCmdGroupUpdate}
  | DELETE_ {RegionCmdGroup delete}
  | SELECT_ {RegionCmdGroup select}
- | COLOR_ STRING_ {RegionCmdGroup color $2}
+ | COLOR_ STRING_ {if {[CheckColor $2]} {RegionCmdGroup color $2}}
  | COPY_ {RegionCmdGroup copy}
  | CUT_ {RegionCmdGroup cut}
  | FONT_ STRING_ {RegionCmdGroupFont $2}

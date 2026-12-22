@@ -77,15 +77,15 @@ bg : NONE_ {set _ none}
  | EL_ {set _ elevation}
  ;
 
-highlite : COLOR_ STRING_ {ProcessCmdSet threed highlite,color $2 3DHighliteColor}
+highlite : COLOR_ STRING_ {ProcessCmdSetColor threed highlite,color $2 3DHighliteColor}
  | yesno {ProcessCmdSet threed highlite $1 3DHighlite}
  ;
  
-border : COLOR_ STRING_ {ProcessCmdSet threed border,color $2 3DBorderColor}
+border : COLOR_ STRING_ {ProcessCmdSetColor threed border,color $2 3DBorderColor}
  | yesno {ProcessCmdSet threed border $1 3DBorder}
  ;
  
-compass : COLOR_ STRING_ {ProcessCmdSet threed compass,color $2 3DCompassColor}
+compass : COLOR_ STRING_ {ProcessCmdSetColor threed compass,color $2 3DCompassColor}
  | yesno {ProcessCmdSet threed compass $1 3DCompass}
  ;
  

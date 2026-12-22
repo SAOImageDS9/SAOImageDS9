@@ -735,9 +735,14 @@ proc ColorMenuOther {varname id cmd} {
     upvar #0 $varname var
     global $varname
 
+    set prev $var($id)
     if {[EntryDialogGlobal [msgcat::mc {Color}] [msgcat::mc {Enter Color}] 20 $varname $id]} {
 	# we might have been closed while waiting
 	if {![info exists $varname]} {
+	    return
+	}
+	if {![CheckColor $var($id)]} {
+	    set var($id) $prev
 	    return
 	}
 	eval $cmd
@@ -787,7 +792,7 @@ proc ColorFillMenuButton {w varname color fill cmd1 cmd2} {
     global $varname
 
     ttk::menubutton $w -textvariable ${varname}($color) -menu $w.menu
-    ColorFillMenu $w.menu $varname $color $fill $cmd1 $cmd
+    ColorFillMenu $w.menu $varname $color $fill $cmd1 $cmd2
 }
 
 # FontMenu

@@ -1120,7 +1120,7 @@ proc illustrate::yyparse {} {
                     14 { IllustrateCmdOpen }
                     15 { IllustrateCmdClose }
                     16 { ProcessCmdSet illustrate shape $2 {} }
-                    17 { ProcessCmdSet illustrate color $2 IllustrateColor }
+                    17 { ProcessCmdSetColor illustrate color $2 IllustrateColor }
                     18 { ProcessCmdSet illustrate fill $2 IllustrateColor }
                     19 { ProcessCmdSet illustrate width $2 IllustrateWidth }
                     20 { ProcessCmdSet illustrate dash $2 IllustrateWidth }

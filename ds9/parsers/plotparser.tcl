@@ -5879,7 +5879,7 @@ proc plot::yyparse {} {
                     46 { PlotCmdCVAR canvas,layout,strip,scale $4 PlotChangeLayout }
                     48 { PlotCmdCVAR canvas,foreground $2 PlotUpdateCanvasElement }
                     49 { PlotCmdCVAR canvas,background $2 PlotUpdateAllElement }
-                    50 { PlotCmdCVAR canvas,grid,color $3 PlotUpdateCanvasElement }
+                    50 { if {[CheckColor $3]} {PlotCmdCVAR canvas,grid,color $3 PlotUpdateCanvasElement} }
                     51 { PlotCmdCVAR canvas,theme $2 PlotUpdateAllElement }
                     52 { PlotCmdCVAR graph,ds,current $3 PlotCurrentDataSet }
                     53 { PlotCmdCVAR graph,ds,current $2 PlotCurrentDataSet }
@@ -5909,15 +5909,15 @@ proc plot::yyparse {} {
                     83 { PlotCmdNew {}; PlotCmdAnalysisPlotStdin line }
                     84 { PlotCmdNew $1; PlotCmdAnalysisPlotStdin line }
                     85 { PlotCmdUpdateElement graph,ds,line,smooth $2 }
-                    86 { PlotCmdUpdateElement graph,ds,line,color $2 }
+                    86 { if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,line,color $2} }
                     87 { PlotCmdUpdateElement graph,ds,line,width $2 }
                     88 { PlotCmdUpdateElement graph,ds,line,dash $2 }
                     89 { PlotCmdUpdateElement graph,ds,line,fill $2 }
-                    90 { PlotCmdUpdateElement graph,ds,line,fill,color $3 }
+                    90 { if {[CheckColor $3]} {PlotCmdUpdateElement graph,ds,line,fill,color $3} }
                     93 { PlotCmdUpdateElement graph,ds,line,shape,symbol $1 }
                     94 { PlotCmdUpdateElement graph,ds,line,shape,symbol $2 }
                     95 { PlotCmdUpdateElement graph,ds,line,shape,size $2 }
-                    96 { PlotCmdUpdateElement graph,ds,line,shape,color $2 }
+                    96 { if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,line,shape,color $2} }
                     97 { PlotCmdUpdateElement graph,ds,line,shape,fill $2 }
                     98 { set _ none }
                     99 { set _ circle }
@@ -5946,10 +5946,10 @@ proc plot::yyparse {} {
                     122 { PlotCmdNewParam5 PlotCmdBar $1 $2 $3 $4 $5 }
                     123 { PlotCmdNew {}; PlotCmdAnalysisPlotStdin bar }
                     124 { PlotCmdNew $1; PlotCmdAnalysisPlotStdin bar }
-                    125 { PlotCmdUpdateElement graph,ds,bar,border,color $3 }
+                    125 { if {[CheckColor $3]} {PlotCmdUpdateElement graph,ds,bar,border,color $3} }
                     126 { PlotCmdUpdateElement graph,ds,bar,border,width $3 }
                     127 { PlotCmdUpdateElement graph,ds,bar,fill $2 }
-                    128 { PlotCmdUpdateElement graph,ds,bar,color $2 }
+                    128 { if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,bar,color $2} }
                     129 { PlotCmdUpdateElement graph,ds,bar,width $2 }
                     130 { PlotCmdNew {}; PlotCmdScatter {} {} {} xy }
                     131 { PlotCmdNew {}; PlotCmdScatter {} {} {} xy }
@@ -5966,7 +5966,7 @@ proc plot::yyparse {} {
                     142 { PlotCmdUpdateElement graph,ds,scatter,shape,symbol $1 }
                     143 { PlotCmdUpdateElement graph,ds,scatter,shape,symbol $2 }
                     144 { PlotCmdUpdateElement graph,ds,scatter,shape,size $2 }
-                    145 { PlotCmdUpdateElement graph,ds,scatter,shape,color $2 }
+                    145 { if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,scatter,shape,color $2} }
                     146 { PlotCmdUpdateElement graph,ds,scatter,shape,fill $2 }
                     147 { set _ circle }
                     148 { set _ square }
@@ -5979,7 +5979,7 @@ proc plot::yyparse {} {
                     155 { set _ scross }
                     156 { PlotCmdUpdateElement graph,ds,error $1 }
                     157 { PlotCmdUpdateElement graph,ds,error,cap $2 }
-                    158 { PlotCmdUpdateElement graph,ds,error,color $2 }
+                    158 { if {[CheckColor $2]} {PlotCmdUpdateElement graph,ds,error,color $2} }
                     159 { PlotCmdUpdateElement graph,ds,error,width $2 }
                     160 { PlotCmdLoad $1 xy }
                     161 { PlotCmdLoad $1 $2 }

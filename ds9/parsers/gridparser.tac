@@ -118,7 +118,7 @@ system : coordsys {set _ $1}
  ;
 
 gridgrid : yesno {ProcessCmdSet grid grid $1}
- | COLOR_ STRING_ {ProcessCmdSet grid grid,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid grid,color $2}
  | WIDTH_ INT_ {ProcessCmdSet grid grid,width $2}
  | DASH_ yesno {ProcessCmdSet grid grid,style $2}
  # backward compatible
@@ -129,7 +129,7 @@ gridgrid : yesno {ProcessCmdSet grid grid $1}
  ;
 
 axes : yesno {ProcessCmdSet grid axes $1}
- | COLOR_ STRING_ {ProcessCmdSet grid axes,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid axes,color $2}
  | WIDTH_ INT_ {ProcessCmdSet grid axes,width $2}
  | DASH_ yesno {ProcessCmdSet grid axes,style $2}
  # backward compatible
@@ -149,7 +149,7 @@ origin : LLL_ {set _ lll}
  ;
 
 tickmarks : yesno {ProcessCmdSet grid tick $1}
- | COLOR_ STRING_ {ProcessCmdSet grid tick,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid tick,color $2}
  | WIDTH_ INT_ {ProcessCmdSet grid tick,width $2}
  | DASH_ yesno {ProcessCmdSet grid tick,style $2}
  # backward compatible
@@ -157,7 +157,7 @@ tickmarks : yesno {ProcessCmdSet grid tick $1}
  ;
 
 border : yesno {ProcessCmdSet grid border $1}
- | COLOR_ STRING_ {ProcessCmdSet grid border,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid border,color $2}
  | WIDTH_ INT_ {ProcessCmdSet grid border,width $2}
  | DASH_ yesno {ProcessCmdSet grid border,style $2}
  # backward compatible
@@ -171,7 +171,7 @@ numerics : yesno {ProcessCmdSet grid numlab $1}
  | FONTSLANT_ fontSlant {ProcessCmdSet grid numlab,slant $2}
 # backward compatibility
  | FONTSTYLE_ fontStyle {ProcessCmdFontStyle grid numlab $2}
- | COLOR_ STRING_ {ProcessCmdSet grid numlab,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid numlab,color $2}
  | GAP1_ numeric {ProcessCmdSet grid numlab,gap1 $2}
  | GAP2_ numeric {ProcessCmdSet grid numlab,gap2 $2}
  | GAP3_ numeric {ProcessCmdSet grid numlab,gap3 $2}
@@ -189,7 +189,7 @@ title : yesno {ProcessCmdSet grid title $1}
  | FONTSLANT_ fontSlant {ProcessCmdSet grid title,slant $2}
 # backward compatibility
  | FONTSTYLE_ fontStyle {ProcessCmdFontStyle grid title $2}
- | COLOR_ STRING_ {ProcessCmdSet grid title,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid title,color $2}
  ; 
 
 labels : yesno {ProcessCmdSet grid textlab $1}
@@ -205,7 +205,7 @@ labels : yesno {ProcessCmdSet grid textlab $1}
  | FONTSLANT_ fontSlant {ProcessCmdSet grid textlab,slant $2}
 # backward compatibility
  | FONTSTYLE_ fontStyle {ProcessCmdFontStyle grid textlab $2}
- | COLOR_ STRING_ {ProcessCmdSet grid textlab,color $2}
+ | COLOR_ STRING_ {ProcessCmdSetColor grid textlab,color $2}
  ; 
 
 view : GRID_ yesno {ProcessCmdSet grid grid $1}

@@ -61,10 +61,10 @@ prefs : {PrefsDialog}
  ;
 
 bg : yesno {ProcessCmdSet pds9 bg,use $1 PrefsBgColor}
- | STRING_ {ProcessCmdSet pds9 bg $1 PrefsBgColor}
+ | STRING_ {ProcessCmdSetColor pds9 bg $1 PrefsBgColor}
  ;
  
-nan : STRING_ {ProcessCmdSet pds9 nan $1 PrefsNanColor}
+nan : STRING_ {ProcessCmdSetColor pds9 nan $1 PrefsNanColor}
  ;
 
 autosave : yesno {ProcessCmdSet pds9 autosave $1; AutoSave}

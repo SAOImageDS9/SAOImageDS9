@@ -36,7 +36,7 @@ layer : {MultiColorLayerCreateCmd}
  | CREATE_ {MultiColorLayerCreateCmd}
  | INT_ {MultiColorLayerNoCmd $1}
  | LAYERNO_ INT_ {MultiColorLayerNoCmd $2}
- | layerref COLOR_ STRING_ {MultiColorLayerColorCmd $1 $3}
+ | layerref COLOR_ STRING_ {if {[CheckColor $3]} {MultiColorLayerColorCmd $1 $3}}
  | layerref BLEND_ blend {MultiColorLayerBlendCmd $1 $3}
  | layerref TRANSPARENCY_ numeric {MultiColorLayerTransparencyCmd $1 $3}
  | layerref VIEW_ yesno {MultiColorLayerViewCmd $1 $3}

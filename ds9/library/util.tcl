@@ -319,6 +319,44 @@ proc UpdateMain {} {
     }
 }
 
+# Color validation
+# A color is valid if Tk can resolve it: a named color or #rgb/#rrggbb/...
+# errorInfo/errorCode are restored: XPA and SAMP treat a non-empty
+# errorInfo as a failed command
+proc ValidColor {color} {
+    global errorInfo
+    global errorCode
+
+    if {$color == {}} {
+	return 0
+    }
+
+    set info [expr {[info exists errorInfo] ? $errorInfo : {}}]
+    set code [expr {[info exists errorCode] ? $errorCode : {}}]
+    set rr [catch {winfo rgb . $color}]
+    set errorInfo $info
+    set errorCode $code
+
+    return [expr {!$rr}]
+}
+
+# Report an invalid color the same way as other bad input.
+# Returns 1 if valid, 0 (after reporting) if not.
+proc CheckColor {color} {
+    if {[ValidColor $color]} {
+	return 1
+    }
+    Error "[msgcat::mc {Invalid color}]: $color"
+    return 0
+}
+
+# As ProcessCmdSet, but rejects an invalid color, keeping the old value
+proc ProcessCmdSetColor {varname key value {cmd {}}} {
+    if {[CheckColor $value]} {
+	ProcessCmdSet $varname $key $value $cmd
+    }
+}
+
 proc ProcessCmdSet {varname key value {cmd {}}} {
     global $varname
 

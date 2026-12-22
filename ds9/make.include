@@ -79,21 +79,36 @@ $(LIBDIR)/tkcon	: $(prefix)/tkcon/tkcon.tcl
 
 #--------------------------tcllib
 
-$(LIBDIR)/base64: $(prefix)/tcllib/modules/base64
-	cp -rf $? "$@"
+# Only ship the sources ds9 loads, with a pkgIndex.tcl trimmed to
+# match: base64, ftp (which requires log), log, and math::fuzzy.
 
-$(LIBDIR)/ftp	: $(prefix)/tcllib/modules/ftp
-	cp -rf $? "$@"
+$(LIBDIR)/base64: $(prefix)/tcllib/modules/base64/base64.tcl \
+		  $(prefix)/tcllib/modules/base64/pkgIndex.tcl
+	mkdir -p "$@"
+	cp -p $(prefix)/tcllib/modules/base64/base64.tcl "$@"
+	grep -E '^if |^package ifneeded base64 ' \
+	  $(prefix)/tcllib/modules/base64/pkgIndex.tcl > "$@"/pkgIndex.tcl
 
-$(LIBDIR)/log	: $(prefix)/tcllib/modules/log
-	cp -rf $? "$@"
+$(LIBDIR)/ftp	: $(prefix)/tcllib/modules/ftp/ftp.tcl \
+		  $(prefix)/tcllib/modules/ftp/pkgIndex.tcl
+	mkdir -p "$@"
+	cp -p $(prefix)/tcllib/modules/ftp/ftp.tcl "$@"
+	grep -E '^if |^package ifneeded ftp ' \
+	  $(prefix)/tcllib/modules/ftp/pkgIndex.tcl > "$@"/pkgIndex.tcl
 
-$(LIBDIR)/textutil: $(prefix)/tcllib/modules/textutil
-	cp -rf $? "$@"
-	rm -rf "$@"/build
+$(LIBDIR)/log	: $(prefix)/tcllib/modules/log/log.tcl \
+		  $(prefix)/tcllib/modules/log/pkgIndex.tcl
+	mkdir -p "$@"
+	cp -p $(prefix)/tcllib/modules/log/log.tcl "$@"
+	grep -E '^if |^package ifneeded log ' \
+	  $(prefix)/tcllib/modules/log/pkgIndex.tcl > "$@"/pkgIndex.tcl
 
-$(LIBDIR)/math	: $(prefix)/tcllib/modules/math
-	cp -rf $? "$@"
+$(LIBDIR)/math	: $(prefix)/tcllib/modules/math/fuzzy.tcl \
+		  $(prefix)/tcllib/modules/math/pkgIndex.tcl
+	mkdir -p "$@"
+	cp -p $(prefix)/tcllib/modules/math/fuzzy.tcl "$@"
+	grep -E '^if |^package ifneeded math::fuzzy ' \
+	  $(prefix)/tcllib/modules/math/pkgIndex.tcl > "$@"/pkgIndex.tcl
 
 #--------------------------tklib
 

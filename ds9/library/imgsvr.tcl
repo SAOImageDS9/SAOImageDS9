@@ -244,23 +244,39 @@ proc IMGSVRGetURL {varname url query} {
 
     global ihttp
     if {$var(sync)} {
-	if {![catch {set var(token) [http::geturl $url \
-					 -timeout $ihttp(timeout) \
-					 -channel $var(ch) \
-					 -progress \
-					 [list IMGSVRProgress $varname] \
-					 -binary 1 \
-					 -headers "[ProxyHTTP]" \
-					 -query "$query"]
+	# A sync geturl waits in the event loop, and a SAMP request served
+	# there can close this dialog (ARDestroy unsets the whole array).
+	# Hold the channel and token in locals, and write var again only if
+	# the dialog is still open: a write would recreate the array without
+	# var(top), and the next Restore fails in ARDestroy.
+	set ch $var(ch)
+	set errproc $var(proc,error)
+	if {![catch {set token [http::geturl $url \
+				    -timeout $ihttp(timeout) \
+				    -channel $ch \
+				    -progress \
+				    [list IMGSVRProgress $varname] \
+				    -binary 1 \
+				    -headers "[ProxyHTTP]" \
+				    -query "$query"]
 	}]} {
 	    global errorInfo
 	    set errorInfo {}
 
+	    if {![info exists var(top)]} {
+		catch {close $ch}
+		http::cleanup $token
+		return
+	    }
+	    set var(token) $token
 	    set var(active) 1
 	    IMGSVRGetURLFinish $varname $var(token)
 	} else {
-	    catch {close $var(ch)}
-	    eval [list $var(proc,error) $varname "[msgcat::mc {Unable to locate URL}] $url"]
+	    catch {close $ch}
+	    if {![info exists var(top)]} {
+		return
+	    }
+	    eval [list $errproc $varname "[msgcat::mc {Unable to locate URL}] $url"]
 	}
     } else {
 	if {![catch {set var(token) [http::geturl $url \
@@ -476,6 +492,12 @@ proc IMGSVRParse {varname} {
 proc IMGSVRProgress {varname token totalsize currentsize} {
     upvar #0 $varname var
     global $varname
+
+    # the dialog was closed while the request was running: setting the
+    # status would recreate its array (see IMGSVRGetURL)
+    if {![info exists var(top)]} {
+	return
+    }
 
     # sometimes we get nothing
     if {$totalsize == {} || $currentsize == {}} {

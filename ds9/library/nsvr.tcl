@@ -53,16 +53,29 @@ proc NSVRGetURL {varname url query} {
     global ihttp
     # -query will not work, do it manually
     if {$var(sync)} {
-	if {![catch {set var(token) [http::geturl $url?$query \
-					 -timeout $ihttp(timeout) \
-					 -headers "[ProxyHTTP]"]
+	# A sync geturl waits in the event loop, and a SAMP request served
+	# there can close the dialog this lookup belongs to (ARDestroy unsets
+	# the whole array). Hold the token in a local, and write var again
+	# only if the dialog is still open: a write would recreate the array
+	# without var(top) (see IMGSVRGetURL).
+	if {![catch {set token [http::geturl $url?$query \
+				    -timeout $ihttp(timeout) \
+				    -headers "[ProxyHTTP]"]
 	}]} {
 	    global errorInfo
 	    set errorInfo {}
 
+	    if {![info exists var(top)]} {
+		http::cleanup $token
+		return
+	    }
+	    set var(token) $token
 	    set var(active) 1
 	    NSVRGetURLFinish $varname $var(token)
 	} else {
+	    if {![info exists var(top)]} {
+		return
+	    }
 	    ARError $varname "[msgcat::mc {Unable to locate URL}] $url"
 	}
     } else {

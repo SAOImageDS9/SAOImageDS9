@@ -416,3 +416,138 @@ proc AVMWriteDebug {msg} {
 	puts stderr "AVM write: $msg"
     }
 }
+
+# Part 2: put the packet in the saved file
+
+# The XMP packet for a saveimage grab, UTF-8 encoded, or {}.
+# Call right after the grab: the WCS is read from the current view.
+proc AVMSaveImagePacket {ph} {
+    if {[catch {
+	set wcs [AVMSaveImageWCS $ph]
+	if {$wcs == {}} {
+	    set tags {}
+	} else {
+	    set tags [AVMFromWCS $wcs]
+	}
+	if {$tags == {}} {
+	    set packet {}
+	} else {
+	    set packet [encoding convertto utf-8 [AVMXMPPacket $tags]]
+	}
+    } err]} {
+	AVMWriteDebug "no AVM: $err"
+	return {}
+    }
+    return $packet
+}
+
+# Add the packet to a png, jpeg or gif file already written.
+# On any failure the file is left as written, without AVM.
+proc AVMEmbedFile {fn format packet} {
+    if {$packet == {}} {
+	return
+    }
+    if {[catch {AVMEmbedFileTry $fn $format $packet} err]} {
+	AVMWriteDebug "no AVM in $fn: $err"
+    }
+}
+
+proc AVMEmbedFileTry {fn format packet} {
+    set ch [open $fn rb]
+    set data [read $ch]
+    close $ch
+
+    switch -- $format {
+	png {set data [AVMEmbedPNG $data $packet]}
+	jpeg {set data [AVMEmbedJPEG $data $packet]}
+	gif {set data [AVMEmbedGIF $data $packet]}
+	default {error "format $format"}
+    }
+
+    # write next to it, then replace it
+    set ch [file tempfile tmpfn \
+		[file join [file dirname $fn] ".[file tail $fn].XXXXXX"]]
+    try {
+	fconfigure $ch -translation binary
+	puts -nonewline $ch $data
+	close $ch
+	set ch {}
+	catch {file attributes $tmpfn \
+		   -permissions [file attributes $fn -permissions]}
+	file rename -force $tmpfn $fn
+	set tmpfn {}
+    } finally {
+	if {$ch != {}} {
+	    close $ch
+	}
+	if {$tmpfn != {}} {
+	    file delete -force $tmpfn
+	}
+    }
+}
+
+# PNG: iTXt chunk 'XML:com.adobe.xmp', uncompressed, right after IHDR
+proc AVMEmbedPNG {data packet} {
+    if {[string range $data 0 7] != "\x89PNG\r\n\x1a\n"} {
+	error "not a png"
+    }
+    binary scan $data @8Iua4 size type
+    if {$type != {IHDR}} {
+	error "no IHDR"
+    }
+    set pos [expr {8+12+$size}]
+
+    # keyword\0 flag method lang\0 tkey\0 text
+    set body "iTXt"
+    append body "XML:com.adobe.xmp\0\0\0\0\0" $packet
+    set chunk [binary format Iu [expr {[string length $body]-4}]]
+    append chunk $body [binary format Iu [zlib crc32 $body]]
+
+    return [string range $data 0 $pos-1]$chunk[string range $data $pos end]
+}
+
+# JPEG: APP1 'http://ns.adobe.com/xap/1.0/\0', after SOI and any APP0
+proc AVMEmbedJPEG {data packet} {
+    if {[string range $data 0 1] != "\xff\xd8"} {
+	error "not a jpeg"
+    }
+    set sig "http://ns.adobe.com/xap/1.0/\0"
+    set size [expr {2+[string length $sig]+[string length $packet]}]
+    if {$size > 65535} {
+	error "packet too large for one APP1 segment"
+    }
+
+    set pos 2
+    binary scan $data @2cucuSu ff marker len
+    if {$ff == 0xff && $marker == 0xe0} {
+	incr pos [expr {2+$len}]
+    }
+
+    set seg "\xff\xe1[binary format Su $size]$sig$packet"
+    return [string range $data 0 $pos-1]$seg[string range $data $pos end]
+}
+
+# GIF: application extension 'XMP DataXMP', the packet, a 258 byte
+# magic trailer (0x01 0xff 0xfe ... 0x01 0x00 0x00), before the trailer
+proc AVMEmbedGIF {data packet} {
+    switch -- [string range $data 0 5] {
+	GIF89a {}
+	GIF87a {set data GIF89a[string range $data 6 end]}
+	default {error "not a gif"}
+    }
+    if {[string index $data end] != "\x3b"} {
+	error "no gif trailer"
+    }
+    # bytes 0x01..0xff in the packet would end it early
+    if {[string first "\x01" $packet] >= 0} {
+	error "packet contains 0x01"
+    }
+
+    set ext "\x21\xff\x0bXMP DataXMP$packet\x01"
+    for {set ii 255} {$ii >= 0} {incr ii -1} {
+	append ext [binary format cu $ii]
+    }
+    append ext "\x00"
+
+    return [string range $data 0 end-1]$ext\x3b
+}

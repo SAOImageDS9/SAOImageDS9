@@ -3,9 +3,11 @@
 Status (2026-12-23), branch `avm_write`: **Part 1 done** (committed).
 That is the frame command (`$frame get fits header resample`), the canvas
 shift (`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`), the last two in
-`ds9/library/avmwrite.tcl`. **Part 2: XMP packet done** (`AVMXMPPacket`,
-uncommitted); embedding into PNG/JPEG/GIF/TIFF and the `saveimage` hook
-are not started.
+`ds9/library/avmwrite.tcl`. **Part 2 done** (uncommitted): XMP packet
+(`AVMXMPPacket`, committed), embedding into PNG/JPEG/GIF (`AVMEmbed*`),
+TIFF through a tkimg patch, and the `saveimage` hook. Left: the HiDPI
+and fade checks (open items 2–3), and moving the scratch checks into
+`Tests/`.
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -319,6 +321,40 @@ message, no user error.
   (`AVMExtractXMPGIF`) already handles this layout.
 - **TIFF** — see below.
 
+**Done (2026-12-23).** In `avmwrite.tcl`:
+- `AVMSaveImagePacket ph` → UTF-8 packet bytes or `{}` (all of Part 1 +
+  the packet, inside `catch`; a failure is a debug message, no AVM).
+- `AVMEmbedFile fn format packet` reads the written file, inserts, writes
+  a temp file in the same dir, copies the permissions, `file rename
+  -force`. Any failure leaves the file as written.
+- `AVMEmbedPNG` (iTXt after IHDR), `AVMEmbedJPEG` (APP1 after SOI and any
+  APP0; errors if the packet > 65504 bytes), `AVMEmbedGIF` (extension +
+  magic trailer before `3B`; upgrades a `GIF87a` header to `GIF89a`).
+
+`SaveImagePhoto` (`saveimage.tcl`) computes the packet right after the
+grab, before `HiPSDeepStatusResume`/`TileCanvasResume`, then embeds per
+format after the write; TIFF passes `-metadata [dict create XMP $packet]`.
+
+**Checked** (scratch `svrun.sh`/`svcheck.py`; real `saveimage` over XPA,
+each case saved twice, with AVM and with it switched off):
+- i.fits (fit; zoom 2 + rotate 30 + orient x), GLON-CAR, FK4/B1950,
+  ecliptic, FK5 CAR, × png/jpeg/gif/tiff: our reader (`AVMRead` +
+  `AVMToWCS`) and pyavm `AVM.from_image` both give back the canvas WCS to
+  ≤ 2e-10 px over the image.
+- SIP, tile with 2 frames, cleared frame: no XMP in any format; pyavm
+  finds none.
+- Decoded pixels (Pillow) identical with and without AVM, every case and
+  format. Pillow verifies the PNG chunk CRCs on load; macOS `sips` opens
+  all four. TIFF tag 700 is type BYTE, count 1527. pngcheck / jpeginfo /
+  tiffinfo aren't installed here.
+- tclsh: GIF87a input → GIF89a and extracts; JPEG with no APP0 extracts;
+  a 65505-byte packet is refused, 65504 accepted; a failed embed leaves
+  the file byte-identical and no temp file.
+
+Pre-existing, not ours: `saveimage gif` files are mode 0600, because
+`GIFWritePhoto` writes through `file tempfile` and renames. Our embed
+keeps whatever mode the file has.
+
 ### XMP packet
 
 **Done (2026-12-23):** `AVMXMPPacket tags` in `avmwrite.tcl` returns the
@@ -355,7 +391,16 @@ Not in the first cut: carrying over descriptive tags (Title, Creator,
 Credit, …) when the loaded image was itself AVM-tagged.
 `AVMStoreFrame` keeps them per frame, so it'd be cheap later.
 
-## TIFF (open; likely a tkimg patch)
+## TIFF
+
+**Done (2026-12-23): tkimg patch.** `CommonWrite` in `tkimg/tiff/tiff.c`
+reads key `XMP` from the `-metadata` dict as bytes
+(`Tcl_GetBytesFromObj`) and sets `TIFFTAG_XMLPACKET`. File and
+InlineData writes share `CommonWrite`; only the file path is exercised.
+Recorded in `Manifest.md` note 4. Rebuild: `make -C tkimg/tiff install`
+then `make ds9clean ds9`.
+
+Plan as written:
 
 tkimg's writer already receives the `-metadata` dict:
 `CommonWrite(interp, tif, fileName, opts, blockPtr, metadataIn)` in
@@ -421,12 +466,13 @@ Round trip, per format (png, jpeg, gif, tiff):
    not checked. A grab taken mid-fade is a blend of two frames; the WCS is
    the current one's, which is right only when the frames are aligned. Probably
    acceptable; at most, skip AVM while a fade is in progress.
-4. TIFF: tkimg patch vs our own IFD rewrite.
+4. ~~TIFF: tkimg patch vs our own IFD rewrite.~~ tkimg patch (user
+   decision), done.
 5. ~~Name of the new frame command.~~ `get fits header resample`.
 9. AVM projection vocabulary: TAN SIN ARC AIT CAR CEA matches pyavm's
    controlled vocabulary; still worth a look at the spec text itself.
-10. ~~pyavm cross-check~~ done for the tags (above); redo on real files
-    after Part 2.
+10. ~~pyavm cross-check~~ done for the tags, and on real files of all
+    four formats (Part 2).
 11. ~~Mirrored views~~: keep writing AVM (user decision); correct for
     readers that honour CDMatrix.
 8. ~~Ecliptic `EQUINOX` written as an MJD~~ — upstream AST fix

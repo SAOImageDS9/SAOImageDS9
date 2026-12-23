@@ -519,7 +519,26 @@ Plan as written — round trip, per format (png, jpeg, gif, tiff):
 ## Open items
 
 1. Distorted WCS: skip (first cut) vs AST TAN fit with
-   `Spatial.Quality=Position`.
+   `Spatial.Quality=Position`. **Tried 2026-12-23** (temporary env-var
+   hook in `saveFitsResampleWCS`, reverted; distorted GWCS from the GWCS
+   section, zoom 6, error = TAN cards vs ds9's sky at a 5×5 grid over the
+   inner 80% of the saved image, in saved-image pixels):
+   - `SipOK=0` does make AST fall back to a linear (TAN) fit, gated by
+     `FitsTol`: with the default 0.1 px the write fails (no AVM).
+   - **The FitsChan must be given `NAXIS1/2`** (the output size) before
+     `astWrite`. Without them AST anchors the fit at pixel (1,1)
+     (`FindBasisVectors`) and tests a default box: the strong case passed
+     `FitsTol` 1 and came out **82 px** off. With NAXIS it fails at
+     `FitsTol` 1 and 3, as it should.
+   - With NAXIS: strong distortion (~5 source px at the corners, ~30
+     saved px) passes at `FitsTol` ≥ 10 and is 16 px off; mild (~0.5
+     source px) passes at `FitsTol` 1 and is 1.6 px off. So the error
+     can exceed `FitsTol` (it is per axis, ours is 2-D): ds9 must measure
+     the error itself to choose `Spatial.Quality` (`Full` vs `Position`).
+   - Undistorted control with `SipOK=0`: plain TAN, 0.003 px.
+   - The fit is AST's; ds9 would add: `SipOK=0` + NAXIS + a `FitsTol`
+     on the AVM path only, an error measurement, and the Quality rule
+     (and optionally the exact SIP cards in `Spatial.FITSheader`).
 2. HiDPI grab scale on macOS (Part 1). Handled generically (scale =
    photo size / canvas size, applied about the pixel edge), but **untested**:
    this box's build is X11 (`ds9(wm)=x11`, photo = canvas = 746×528). Needs

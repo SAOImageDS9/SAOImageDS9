@@ -418,6 +418,45 @@ Alternative if the patch is rejected: rewrite IFD0 ourselves (append the
 packet and a copy of IFD0 with tag 700 added at EOF, repoint the header
 offset). ~60 lines; classic TIFF only, which is all tkimg writes.
 
+## GWCS (ASDF) images — checked 2026-12-23
+
+What `get fits header resample` returns for a GWCS frame, and what AVM
+comes of it. Scratch scripts (`gw.tcl`, `gwcheck.py`, `mkdist2.py`), not
+in `Tests/`. "Agrees" = the canvas-shifted cards vs ds9's own sky at
+15 canvas points on the image.
+
+- **No silent approximation.** AST writes either an exact FITS-WCS or
+  nothing. A TAN GWCS with a quadratic polynomial distortion (~5 px at
+  the corners) *and* an inverse comes out as `RA---TAN-SIP` with
+  `A_/B_` (forward) and `AP_/BP_` (inverse, 4th order) cards, agreeing to
+  0.009 px; `AVMFromWCS` refuses it as SIP. The same GWCS with zero
+  distortion comes out as plain TAN, agrees to 0.003 px, and gets AVM.
+- **No inverse → no FITS-WCS → no AVM**, even for a purely linear GWCS
+  (ds9 warns "the WCS has no defined inverse" on load). Real files whose
+  distortion models lack an `inverse:` get no AVM for that reason alone.
+- `Tests/asdf/gwcs/` (27 projections, ICRS): cards agree to ≤ 3e-6 px
+  everywhere (CSC 0.86 px is astropy's CSC approximation, not ours).
+  AVM written for gnomonic (TAN), hammer_aitoff (AIT), plate_carree (CAR),
+  zenithal_equidistant (ARC). Refused, as projections AVM lacks: AIR BON
+  COE COD COO COP CYP HPX XPH MER MOL PAR PCO QSC SFL STG TSC ZEA, and CSC.
+  `zenithal_perspective` (AZP) and `slant_zenithal_perspective` (SZP):
+  AST writes no FITS-WCS at all (out of AVM's vocabulary anyway; maybe
+  an AST writer gap worth a look on the ASDF side).
+- **Was over-strict, fixed:** `cylindrical_equal_area` comes out as CEA
+  with `PV2_1 = 1.0` and `slant_orthographic` as SIN with
+  `PV2_1 = PV2_2 = 0` -- the defaults, i.e. plain CEA and plain SIN.
+  `AVMFromWCS` used to reject any latitude-axis `PV`; it now skips those
+  at their default (within 1e-10) and still refuses any other value
+  (open item 12). Both fixtures now get AVM: saved as PNG and reloaded,
+  ds9 and pyavm put the sky within 0.01 px at 15 points (same as
+  gnomonic). `photo.sh avmwrite` still 100/100.
+- `Tests/asdf/transform/` (pixel → lon/lat with no projection): the
+  linear ones come out as CAR with a non-default `LONPOLE` → refused,
+  correctly (AVM has no native pole). divide, fix_inputs, planar2d,
+  remap_axes, rotate3d, rotate_sequence_3d, ortho_polynomial: no
+  FITS-WCS. None of these fixtures is nonlinear (`polynomial` has degree
+  1 coefficients), hence the hand-made distorted GWCS above.
+
 ## Why not tcllib
 
 Evaluated 2026-12-22 (`tcllib/modules/{png,jpeg,tiff}`); none are shipped
@@ -495,6 +534,9 @@ Plan as written — round trip, per format (png, jpeg, gif, tiff):
    controlled vocabulary; still worth a look at the spec text itself.
 10. ~~pyavm cross-check~~ done for the tags, and on real files of all
     four formats (Part 2).
+12. ~~Accept projection parameters at their defaults~~: done -- CEA
+    `PV2_1 = 1`, SIN `PV2_1 = PV2_2 = 0` (AST writes them for GWCS input;
+    see the GWCS section). A non-default value still refuses AVM.
 11. ~~Mirrored views~~: keep writing AVM (user decision); correct for
     readers that honour CDMatrix.
 8. ~~Ecliptic `EQUINOX` written as an MJD~~ — upstream AST fix

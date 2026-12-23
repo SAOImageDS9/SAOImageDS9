@@ -192,8 +192,24 @@ proc AVMFromWCS {cards} {
 	set lon 2; set lat 1
     }
 
-    # distortion and projection parameters
+    # distortion and projection parameters. A latitude-axis parameter
+    # at its default is the plain projection AVM names: AST writes CEA's
+    # lambda (PV2_1 = 1) and SIN's slant (PV2_1 = PV2_2 = 0) explicitly,
+    # e.g. for GWCS input.
+    switch -- $proj {
+	CEA {set pvdef {1 1.}}
+	SIN {set pvdef {1 0. 2 0.}}
+	default {set pvdef {}}
+    }
     foreach key [dict keys $cards] {
+	if {[regexp "^PV${lat}_(\[0-9\]+)\$" $key -> mm] &&
+	    [dict exists $pvdef $mm]} {
+	    set vv [dict get $cards $key]
+	    if {[string is double -strict $vv] &&
+		abs($vv-[dict get $pvdef $mm]) < 1e-10} {
+		continue
+	    }
+	}
 	if {[regexp {^(A|B|AP|BP)_(ORDER|[0-9]+_[0-9]+)$} $key] ||
 	    [regexp "^(QV|PS|PV${lat}_)" $key] ||
 	    [regexp "^PV${lon}_\[012\]\$" $key]} {

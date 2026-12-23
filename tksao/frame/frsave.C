@@ -432,10 +432,34 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
     }
   }
 
-  // A FITS image can have no WCS. Keep the metadata written above
-  // and skip the AST remapping when there is no FrameSet to copy.
-  if (!currentContext->fits->ast_)
-    return;
+  // native encoding, falling back to FITS-WCS
+  saveFitsResampleWCS(dst, NULL, 0);
+}
+
+// The WCS of the resampled view (options->width x options->height,
+// FITS pixel order) as cards appended to dst. encode NULL: the image's
+// native encoding, falling back to FITS-WCS if AST can't write it.
+// Otherwise exactly that encoding, and no cards if AST can't write it.
+// nativesky: write the sky in the file's own system (Galactic stays
+// Galactic) rather than the display one ('wcs sky'). Not for a
+// TAN-reference mosaic, whose grid is ICRS. Returns the number of cards.
+int FrameBase::saveFitsResampleWCS(FitsHead& dst, const char* encode,
+				   int nativesky)
+{
+  // A FITS image can have no WCS. Skip the AST remapping when there is
+  // no FrameSet to copy.
+  if (!currentContext->fits || !currentContext->fits->ast_)
+    return 0;
+
+  int fallback = !encode;
+  Vector center = Vector(options->width, options->height)/2.;
+
+  // center mx
+  Matrix cc =
+    Translate(-center) *
+    Translate(1,0) *
+    FlipY() *
+    Translate(center);
 
   astClearStatus; // just to make sure
   astBegin; // start memory management
@@ -443,9 +467,11 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
   // create channel and set encoding
   AstFitsChan* chan = astFitsChan(NULL, NULL, "");
   const char* fitswcs = "FITS-WCS";
-  const char* encode = currentContext->fits->encoding_;
-  if (!encode || !*encode)
-    encode = fitswcs;
+  if (fallback) {
+    encode = currentContext->fits->encoding_;
+    if (!encode || !*encode)
+      encode = fitswcs;
+  }
   astSet (chan, "Card=1, Encoding=%s", encode);
 
   // ast
@@ -490,24 +516,34 @@ void FrameBase::saveFitsResampleKeyword(OutFitsStream& str, FitsHead& dst)
   if (cmp)
     astRemapFrame(ast, AST__BASE, cmp);
   // order WCS first, (if WCSP is present)
-  if (!ontan)
+  if (!ontan) {
     wcsSystem(ast,Coord::WCS);
+    if (nativesky)
+      ff->wcsNativeSky(ast);
+  }
 
   // write to channel
-  if (!astWrite(chan, ast)) {
+  int nn = 0;
+  if (astOK && !astWrite(chan, ast) && fallback) {
     // try again
     encode = fitswcs;
     astSet (chan, "Card=1, Encoding=%s", encode);
     astWrite(chan, ast);
   }
-    
-  // dump cards from channel
-  astClear(chan, "Card");
-  char card[81];
-  while (astFindFits(chan, "%f", card, 1))
-    dst.cardins(card,NULL);
 
+  // dump cards from channel
+  if (astOK) {
+    astClear(chan, "Card");
+    char card[81];
+    while (astFindFits(chan, "%f", card, 1)) {
+      dst.cardins(card,NULL);
+      nn++;
+    }
+  }
+
+  astClearStatus;
   astEnd; // now, clean up memory
+  return nn;
 }
 
 void FrameBase::saveFitsResampleFits(OutFitsStream& str)

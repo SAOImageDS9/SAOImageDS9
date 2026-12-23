@@ -1082,6 +1082,8 @@ public:
   virtual void saveFitsResampleFileCmd(const char*) {}
   virtual void saveFitsResampleChannelCmd(const char*) {}
   virtual void saveFitsResampleSocketCmd(int) {}
+  // frames without a 2D resampled view (3D) return nothing
+  virtual void getFitsHeaderResampleCmd() {}
 
   void saveArray(OutFitsStream&, FitsFile::ArchType);
   void saveArrayFileCmd(const char*, FitsFile::ArchType);

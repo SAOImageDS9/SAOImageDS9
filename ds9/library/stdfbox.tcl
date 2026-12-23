@@ -33,10 +33,7 @@ proc InitDialogBox {} {
 			     [list {FITS} {*.FZ}] \
 			     [list {ASDF} {*.asdf}] \
 			     [list {XISF} {*.xisf}] \
-			     [list {TIFF} {*.tif *.tiff}] \
-			     [list {PNG} {*.png}] \
-			     [list {JPEG} {*.jpg *.jpeg}] \
-			     [list {GIF} {*.gif}] \
+			     [list {Photo} {*.png *.jpg *.jpeg *.tif *.tiff *.gif}] \
 			    ]
 
     # Native ASDF loading (ASDF_NATIVE_SUPPORT_DESIGN.md). Roman products
@@ -485,7 +482,7 @@ proc SetFileLast {format item} {
 	nrrd {FileLast nrrdfbox $item}
 	tiff {FileLast tifffbox $item}
 	png {FileLast pngfbox $item}
-	
+
 	sfits -
 	srgbcube -
 	sfits -

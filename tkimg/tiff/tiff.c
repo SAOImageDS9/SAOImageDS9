@@ -1082,6 +1082,26 @@ static int CommonWrite(
     TIFFSetField(tif, TIFFTAG_XRESOLUTION, xres);
     TIFFSetField(tif, TIFFTAG_YRESOLUTION, yres);
 
+    /* DS9: an XMP packet in -metadata key XMP goes in tag 700 (XMLPacket).
+       The value is written as bytes, so pass it already UTF-8 encoded. */
+    if (metadataIn) {
+        Tcl_Obj *xmpObj = NULL;
+        if (TCL_ERROR == Tcl_DictObjGet(interp, metadataIn,
+                Tcl_NewStringObj("XMP", -1), &xmpObj)) {
+            return TCL_ERROR;
+        }
+        if (xmpObj != NULL) {
+            Tcl_Size xmpLen;
+            unsigned char *xmp = Tcl_GetBytesFromObj(interp, xmpObj, &xmpLen);
+            if (xmp == NULL) {
+                return TCL_ERROR;
+            }
+            if (xmpLen > 0) {
+                TIFFSetField(tif, TIFFTAG_XMLPACKET, (uint32_t)xmpLen, xmp);
+            }
+        }
+    }
+
     TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, 8);
     if ((blockPtr->offset[0] == blockPtr->offset[1]) &&
          (blockPtr->offset[0] == blockPtr->offset[2])) {

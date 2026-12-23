@@ -60,7 +60,7 @@ Last updated 2026-11-29
 
 (3) Removed: Tk 9 has built-in SVG support (the core "svg" photo format), so tksvg is no longer needed. Upstream is now https://github.com/tcltk-depot/tksvg (v0.17), which is a no-op on Tk 9.
 
-(4) Upgraded from 2.0.1. Earlier problems were reported with 2.1.1, but 2.1.2 gives byte-identical saveimage jpeg/tiff output to 2.0.1 on Linux. Local changes: tkimg*Config.sh export for gif/jpeg/png/tiff/window, and the Tcl_Size typedef removed from base/tkimgDecls.h.
+(4) Upgraded from 2.0.1. Earlier problems were reported with 2.1.1, but 2.1.2 gives byte-identical saveimage jpeg/tiff output to 2.0.1 on Linux. Local changes: tkimg*Config.sh export for gif/jpeg/png/tiff/window, and the Tcl_Size typedef removed from base/tkimgDecls.h. tiff/tiff.c `CommonWrite`: a `-metadata` key `XMP` (bytes) is written as TIFFTAG_XMLPACKET (tag 700), for AVM in `saveimage tiff` (TODO_avm_write.md).
 
 (5) tls: exports tlsConfig.sh (TEA_EXPORT_CONFIG) and adds `package provide Tls` to library/tls.tcl. The earlier acinclude.m4 static-LIBEXT tweak is upstream as of 2.0.1. The BuildInfoCommand static-link clash with tktable is fixed on the tktable side (made static there) instead of renaming it in tls.
 

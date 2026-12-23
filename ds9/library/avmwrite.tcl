@@ -155,10 +155,223 @@ proc AVMParseCards {hh} {
     return $rr
 }
 
+# FITS WCS (a dict from AVMSaveImageWCS) -> AVM Spatial.* tags, as a
+# dict of tag -> value (a Tcl list for vector tags), the inverse of
+# AVMToWCS. {} if AVM can't say it: AVM describes only a celestial pair,
+# linear pixels -> one 3-letter projection with no parameters, the native
+# pole at its default. So SIP/TPV/TNX distortion, projection parameters
+# and a moved pole all mean no AVM (TODO_avm_write.md: a TAN fit with
+# Spatial.Quality=Position is a possible later step).
+proc AVMFromWCS {cards} {
+    # celestial axes: lon/lat CTYPE prefixes, and the AVM frame for each
+    set lonlat {RA-- DEC- GLON GLAT SLON SLAT ELON ELAT}
+    set ctype1 [AVMDictGet $cards CTYPE1]
+    set ctype2 [AVMDictGet $cards CTYPE2]
+    if {![regexp {^(....)-([A-Z]{3})$} $ctype1 -> t1 proj] ||
+	![regexp {^(....)-([A-Z]{3})$} $ctype2 -> t2 proj2] ||
+	$proj != $proj2} {
+	AVMWriteDebug "not a celestial pair with one plain projection: $ctype1 $ctype2"
+	return {}
+    }
+    # AVM 1.2's closed list, which pyavm (cv.py) enforces. Our own reader
+    # takes any 3 letters, but other readers may reject the whole packet.
+    if {$proj ni {TAN SIN ARC AIT CAR CEA}} {
+	AVMWriteDebug "projection $proj is not one AVM allows"
+	return {}
+    }
+    set i1 [lsearch -exact $lonlat $t1]
+    set i2 [lsearch -exact $lonlat $t2]
+    if {$i1<0 || $i2<0 || $i1/2 != $i2/2 || $i1 == $i2} {
+	AVMWriteDebug "not a celestial pair: $ctype1 $ctype2"
+	return {}
+    }
+    # header axis (1 or 2) of longitude and latitude; AVM wants lon first
+    if {$i1%2 == 0} {
+	set lon 1; set lat 2
+    } else {
+	set lon 2; set lat 1
+    }
+
+    # distortion and projection parameters
+    foreach key [dict keys $cards] {
+	if {[regexp {^(A|B|AP|BP)_(ORDER|[0-9]+_[0-9]+)$} $key] ||
+	    [regexp "^(QV|PS|PV${lat}_)" $key] ||
+	    [regexp "^PV${lon}_\[012\]\$" $key]} {
+	    AVMWriteDebug "distortion or projection parameter $key"
+	    return {}
+	}
+    }
+
+    set crval1 [AVMDictGet $cards CRVAL$lon]
+    set crval2 [AVMDictGet $cards CRVAL$lat]
+    set crpix1 [AVMDictGet $cards CRPIX1]
+    set crpix2 [AVMDictGet $cards CRPIX2]
+    set naxis1 [AVMDictGet $cards NAXIS1]
+    set naxis2 [AVMDictGet $cards NAXIS2]
+    foreach vv {crval1 crval2 crpix1 crpix2 naxis1 naxis2} {
+	if {![string is double -strict [set $vv]]} {
+	    AVMWriteDebug "missing or bad [string toupper $vv]"
+	    return {}
+	}
+    }
+    foreach key {CUNIT1 CUNIT2} {
+	set uu [string tolower [AVMDictGet $cards $key]]
+	if {$uu != {} && $uu != {deg}} {
+	    AVMWriteDebug "$key is $uu"
+	    return {}
+	}
+    }
+
+    # CD (world axis row, pixel axis column), from CD or PC*CDELT, with
+    # the rows in AVM order (lon, lat)
+    set cd {}
+    foreach ii [list $lon $lat] {
+	foreach jj {1 2} {
+	    if {[dict exists $cards CD${ii}_$jj] ||
+		[dict exists $cards CD1_1] || [dict exists $cards CD2_2]} {
+		set vv [AVMDictGet $cards CD${ii}_$jj 0]
+	    } else {
+		set pc [AVMDictGet $cards PC${ii}_$jj [expr {$ii==$jj ? 1 : 0}]]
+		set vv [expr {[AVMDictGet $cards CDELT$ii 1]*$pc}]
+	    }
+	    if {![string is double -strict $vv]} {
+		AVMWriteDebug "bad CD/PC/CDELT"
+		return {}
+	    }
+	    # +0. turns -0.0 into 0.0
+	    lappend cd [expr {double($vv)+0.}]
+	}
+    }
+    lassign $cd cd11 cd12 cd21 cd22
+    set det [expr {$cd11*$cd22-$cd12*$cd21}]
+    if {$det == 0} {
+	AVMWriteDebug "singular CD"
+	return {}
+    }
+
+    # the native pole must be at its default: LONPOLE (also PVlon_3) 0
+    # if CRVAL(lat) >= theta0 else 180, with theta0 90 for zenithal
+    # projections and 0 for the rest; LATPOLE 90 unless zenithal, where
+    # it has no effect. A pole within 1/100 pixel of the default is it.
+    set zenithal [expr {$proj in {AZP SZP TAN STG SIN ARC ZPN ZEA AIR}}]
+    set theta0 [expr {$zenithal ? 90. : 0.}]
+    set deflon [expr {$crval2 >= $theta0 ? 0. : 180.}]
+    set tol [expr {.01*sqrt(abs($det))}]
+    foreach key [list LONPOLE PV${lon}_3] {
+	set vv [AVMDictGet $cards $key]
+	if {$vv == {}} {
+	    continue
+	}
+	set dd [expr {fmod(abs($vv-$deflon),360.)}]
+	if {min($dd,360.-$dd) > $tol} {
+	    AVMWriteDebug "$key $vv is not the default $deflon"
+	    return {}
+	}
+    }
+    if {!$zenithal} {
+	foreach key [list LATPOLE PV${lon}_4] {
+	    set vv [AVMDictGet $cards $key]
+	    if {$vv != {} && abs($vv-90.) > $tol} {
+		AVMWriteDebug "$key $vv is not the default 90"
+		return {}
+	    }
+	}
+    }
+
+    # frame and equinox
+    set equinox [AVMDictGet $cards EQUINOX]
+    if {$equinox != {} && ![string is double -strict $equinox]} {
+	AVMWriteDebug "bad EQUINOX $equinox"
+	return {}
+    }
+    switch -- $t1$t2 {
+	RA--DEC- -
+	DEC-RA-- {
+	    set radesys [string toupper [AVMDictGet $cards RADESYS]]
+	    if {$radesys == {}} {
+		# FITS defaults
+		if {$equinox == {}} {
+		    set radesys ICRS
+		} elseif {$equinox < 1984.} {
+		    set radesys FK4
+		} else {
+		    set radesys FK5
+		}
+	    }
+	    switch -- $radesys {
+		ICRS {set frame ICRS}
+		FK5 {set frame FK5}
+		FK4 {set frame FK4}
+		default {
+		    AVMWriteDebug "RADESYS $radesys"
+		    return {}
+		}
+	    }
+	}
+	GLONGLAT -
+	GLATGLON {set frame GAL}
+	SLONSLAT -
+	SLATSLON {set frame SGAL}
+	ELONELAT -
+	ELATELON {set frame ECL}
+    }
+
+    set rr {}
+    dict set rr Spatial.CoordinateFrame $frame
+    if {$frame in {FK4 FK5 ECL}} {
+	if {$equinox == {}} {
+	    set equinox [expr {$frame == {FK4} ? 1950. : 2000.}]
+	}
+	# J2000 and B1950 as those strings (pyavm takes them, or a bare
+	# number, and rejects e.g. J2000.0); other equinoxes as the number
+	set besselian [expr {$frame == {FK4} || $equinox < 1984.}]
+	if {$equinox == 2000. && !$besselian} {
+	    set equinox J2000
+	} elseif {$equinox == 1950. && $besselian} {
+	    set equinox B1950
+	} else {
+	    set equinox [expr {double($equinox)}]
+	}
+	dict set rr Spatial.Equinox $equinox
+    }
+    dict set rr Spatial.CoordsystemProjection $proj
+    dict set rr Spatial.ReferenceValue [list [expr {double($crval1)}] [expr {double($crval2)}]]
+    dict set rr Spatial.ReferencePixel [list [expr {double($crpix1)}] [expr {double($crpix2)}]]
+    dict set rr Spatial.ReferenceDimension [list [expr {int($naxis1)}] [expr {int($naxis2)}]]
+    dict set rr Spatial.CDMatrix $cd
+
+    # Scale/Rotation for readers that ignore CDMatrix, as CROTA2 with
+    # CD1_1 = s1 cos(r), CD1_2 = -s2 sin(r), CD2_1 = s1 sin(r),
+    # CD2_2 = s2 cos(r): s1 < 0 is the usual east-left sky (det < 0).
+    # A mirrored view (det > 0) is still written: CDMatrix carries it, and
+    # only a reader that ignores CDMatrix (deprecated since AVM 1.1) and
+    # forces east-left from Scale, as pyavm and AVMToWCS do without it,
+    # would show it flipped.
+    set s1 [expr {sqrt($cd11*$cd11+$cd21*$cd21)}]
+    set s2 [expr {sqrt($cd12*$cd12+$cd22*$cd22)}]
+    if {$det < 0} {
+	set s1 [expr {-$s1}]
+    }
+    set rot [expr {atan2($cd21/$s1,$cd11/$s1)*180./acos(-1)+0.}]
+    dict set rr Spatial.Scale [list $s1 $s2]
+    dict set rr Spatial.Rotation $rot
+    dict set rr Spatial.Quality Full
+
+    return $rr
+}
+
+# dict value or default
+proc AVMDictGet {dd key {def {}}} {
+    if {[dict exists $dd $key]} {
+	return [dict get $dd $key]
+    }
+    return $def
+}
+
 proc AVMWriteDebug {msg} {
     global debug
 
     if {$debug(tcl,avm)} {
-	puts stderr "AVMSaveImageWCS: $msg"
+	puts stderr "AVM write: $msg"
     }
 }

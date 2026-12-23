@@ -1,9 +1,10 @@
 # TODO: write AVM tags into images made by `saveimage`
 
-Status (2026-12-23), branch `avm_write`: **Part 1's frame command**
-(`$frame get fits header resample`, committed) **and canvas shift**
-(`AVMSaveImageWCS`, `ds9/library/avmwrite.tcl`, uncommitted) **done**.
-Cards→AVM and Part 2 not started.
+Status (2026-12-23), branch `avm_write`: **Part 1 done**. That is the
+frame command (`$frame get fits header resample`), the canvas shift
+(`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`, uncommitted), the last
+two in `ds9/library/avmwrite.tcl`. Part 2 (XMP packet and embedding)
+not started.
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -171,6 +172,72 @@ How it works, and the notes it was built from:
 
 ### Cards → AVM tags (inverse of `AVMToWCS`, `avm.tcl` ~line 700)
 
+**Done (2026-12-23):** `AVMFromWCS cards` in `avmwrite.tcl` takes the
+dict from `AVMSaveImageWCS` and returns a dict of AVM tag → value (vector
+tags as Tcl lists), or `{}` with a `debug(tcl,avm)` reason. It writes
+CoordinateFrame, Equinox (FK4/FK5/ECL only: exactly `J2000` or `B1950`,
+else the bare number. pyavm takes those or a number, and raises on e.g.
+`J2000.0`; our reader takes all three), CoordsystemProjection, ReferenceValue,
+ReferencePixel, ReferenceDimension, CDMatrix (always), Scale and Rotation,
+and `Quality=Full`. `MetadataVersion` belongs to the packet (Part 2).
+
+- **Axes:** latitude-first headers are swapped back to lon first (CRVAL
+  and the CD *rows*; CRPIX stays).
+- **CD:** from CD, or PC·CDELT. Scale/Rotation use CROTA2 form:
+  `Scale[0] < 0` when det(CD) < 0 (the usual east-left sky), and is positive
+  for a mirrored view. That is why CDMatrix is always written, since our reader
+  forces east-left from Scale alone.
+- **No AVM** (each with a debug reason):
+  - not a celestial pair, or a CTYPE with more than the 3-letter
+    projection (`-SIP`)
+  - SIP/`A_`/`B_`/`AP_`/`BP_`, `QV`/`PS` cards, any `PV` on the latitude
+    axis, `PV<lon>_0..2`
+  - LONPOLE (or `PV<lon>_3`) more than 1/100 pixel from its default (0 if
+    CRVAL(lat) ≥ θ0, else 180; θ0 = 90 zenithal, 0 otherwise)
+  - non-zenithal LATPOLE/`PV<lon>_4` ≠ 90
+  - RADESYS other than ICRS/FK5/FK4; CUNIT not `deg`
+  - **a projection outside AVM's list TAN SIN ARC AIT CAR CEA.** pyavm
+    0.9.10 enforces this as a controlled vocabulary (`cv.py`). The spec PDF
+    itself couldn't be fetched (NOIRLab returned an empty 202,
+    virtualastronomy.org a 502). Our reader accepts any 3 letters, so ZEA,
+    XPH etc. would round-trip in DS9; they are skipped so that other readers
+    don't reject the packet.
+
+**Checked** (scratch scripts, not yet in `Tests/`):
+- In `tclsh` on synthetic headers: SIP, QV, LONPOLE=118.9, linear and empty
+  give `{}`; DEC-first, Galactic CAR with LONPOLE=360, FK4 (`B1950.0`)
+  and ecliptic convert; TAN/SIN/ARC/AIT/CAR/CEA give AVM; ZEA/XPH don't.
+- In ds9, grab → `AVMSaveImageWCS` → `AVMFromWCS` → back through our reader
+  `AVMToWCS`, compared with astropy on a 9×9 grid over the whole canvas:
+  **≤ 2e-9 px**. The cases covered ICRS/FK5/FK4/GAL/ECL; TAN/CAR (and,
+  before the projection rule, ZEA/XPH); zoom 0.5–2, rotation 30/45/200,
+  orient x/y/xy, colorbar left/top; a latitude-first RGB image; and a
+  Galactic image shown under `wcs sky fk5`. TNX, TPV, SIP and ZPN (PV1_1)
+  give no AVM. (astropy's `pixel_to_skycoord` gets latitude-first headers
+  wrong; the check reorders by `wcs.lng`/`wcs.lat` itself.)
+- **pyavm 0.9.10** (installed in `ds9asdf`, 2026-12-23) on the tags from
+  13 ds9 views: it accepts every tag (it validates on assignment). Its
+  `to_wcs()` gives the canvas WCS to **≤ 3e-9 px**, both directly and after
+  its own `to_xml()`/`from_xml()`.
+  - **Mirrored views need CDMatrix.** With CDMatrix removed, pyavm (like
+    our reader) rebuilds from Scale/Rotation with east-left forced. That is
+    exact for east-left views, but ~750 px off for mirrored ones. `i.fits`
+    is mirrored in its default view, as are FK4/ecliptic copies of it and
+    `orient x` views. CDMatrix is deprecated since AVM 1.1, so a reader that
+    ignores it will show a mirrored view's WCS flipped. **Decided
+    (2026-12-23, user): keep writing AVM for mirrored views.** It is right in
+    DS9, pyavm and any reader that honours CDMatrix.
+  - A skewed CD (e.g. `wcs2/a68.fits`) is ~0.26 px off through Scale/Rotation
+    alone, which can't express skew. CDMatrix carries it exactly.
+  - For ICRS and Galactic, pyavm warns "Spatial.Equinox is not present,
+    assuming 2000". This is harmless and correct (no equinox applies).
+  - pyavm's `to_wcs(use_full_header=True)` reads `Spatial.FITSheader`, so
+    the distorted-WCS option (full cards there) would work for pyavm too.
+- Still to do with real files (Part 2): `AVM.from_image` on PNG/JPEG
+  written by DS9.
+
+Original notes:
+
 Read back CTYPEn, CRVALn, CRPIXn, CDi_j (or PCi_j·CDELTi, or CDELT+CROTA2),
 RADESYS, EQUINOX from the cards and emit:
 
@@ -335,6 +402,12 @@ Round trip, per format (png, jpeg, gif, tiff):
    acceptable; at most, skip AVM while a fade is in progress.
 4. TIFF: tkimg patch vs our own IFD rewrite.
 5. ~~Name of the new frame command.~~ `get fits header resample`.
+9. AVM projection vocabulary: TAN SIN ARC AIT CAR CEA matches pyavm's
+   controlled vocabulary; still worth a look at the spec text itself.
+10. ~~pyavm cross-check~~ done for the tags (above); redo on real files
+    after Part 2.
+11. ~~Mirrored views~~: keep writing AVM (user decision); correct for
+    readers that honour CDMatrix.
 8. ~~Ecliptic `EQUINOX` written as an MJD~~ — upstream AST fix
    backported (see Part 1).
 6. **Done (2026-12-23): AVM uses the image's own sky system** (user

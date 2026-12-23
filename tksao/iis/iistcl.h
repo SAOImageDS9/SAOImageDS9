@@ -11,6 +11,9 @@ extern "C" {
 
 extern int IISDebug;
 
+// Slots for registered input handlers, looked up by fd. This must not be
+// indexed by the fd itself: fd numbers depend on how many files the process
+// already holds open (e.g. a large mosaic), and can be far above MAXCHANNEL.
 #ifdef __WIN32
 #define MAXCHANNEL 255
 #else
@@ -23,6 +26,7 @@ class IIS {
 
  public:
   XimData xim;
+  int fds[MAXCHANNEL];
   IoChan* chan[MAXCHANNEL];
   void (*func[MAXCHANNEL])(IoChan*, int*, void*);
 

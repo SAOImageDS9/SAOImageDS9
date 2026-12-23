@@ -81,6 +81,7 @@ IIS::IIS(Tcl_Interp* intp)
 
   {
     for (int i=0; i<MAXCHANNEL; i++) {
+      fds[i] = -1;
       chan[i] = NULL;
       func[i] = NULL;
     }

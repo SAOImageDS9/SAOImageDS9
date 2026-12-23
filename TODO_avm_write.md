@@ -5,9 +5,9 @@ That is the frame command (`$frame get fits header resample`), the canvas
 shift (`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`), the last two in
 `ds9/library/avmwrite.tcl`. **Part 2 done** (uncommitted): XMP packet
 (`AVMXMPPacket`, committed), embedding into PNG/JPEG/GIF (`AVMEmbed*`),
-TIFF through a tkimg patch, and the `saveimage` hook. Left: the HiDPI
-and fade checks (open items 2–3), and moving the scratch checks into
-`Tests/`.
+TIFF through a tkimg patch, and the `saveimage` hook, all committed.
+Regression checks: `Tests/photo.sh avmwrite` (below). Left: the HiDPI
+and fade checks (open items 2–3).
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -433,7 +433,29 @@ today (`ds9/make.include` copies only base64/ftp/log/math::fuzzy).
 
 ## Tests (`Tests/` — separate repo)
 
-Round trip, per format (png, jpeg, gif, tiff):
+**Done (2026-12-23): `photo.sh avmwrite`**, a phase of `Tests/photo.sh`
+(also run by plain `photo.sh`). Run from `Tests/`:
+`PY=<python with astropy, Pillow, pyavm> PATH="$PWD/../bin:$HOME/local/bin:$PATH" ./photo.sh avmwrite`.
+Files: `photo/avmwrite.tcl` (sourced into ds9), `photo/avmwrite.py`
+(pyavm; SKIPPED without it), fixtures `photo/avmw_{tan,fk4,ecl,gal,sip}.fits`
+from `photo/mkavmwrite.py`. Per view it records ds9's sky at a 5×5 grid
+of canvas points (in the image's own sky system: FK4 and ecliptic convert
+differently in AST and astropy), saves all four formats, then:
+- loads each file into a new frame; the sky at the matching image pixel
+  agrees to 0.01 px;
+- pyavm `AVM.from_image` agrees to 0.01 px;
+- the file decodes exactly like the same view saved with AVM off.
+Views: ICRS TAN fit; zoom 2 + rotate 30 + orient x + panned; colorbar
+left; colorbar top + horizontal graph; FK4, ecliptic, Galactic CAR. No
+XMP in any format for SIP, tile with 2 frames, an empty frame, a 3D frame.
+100 checks pass. Negative control: shifting the written CRPIX1 by 0.05 px
+fails all 56 position checks (7 views × 4 formats × ds9 and pyavm).
+
+Not covered (from the plan below): `orient xy`, a WCS mosaic, HiPS, a
+linear WCS (the empty and 3D frames stand in for "no celestial WCS"),
+`pngcheck`/`jpeginfo`/`tiffinfo` (not installed here).
+
+Plan as written — round trip, per format (png, jpeg, gif, tiff):
 
 1. Load a FITS with a TAN WCS; `saveimage <fmt>`; load the saved image in a
    new frame; compare sky ↔ pixel at several canvas pixels (corners,

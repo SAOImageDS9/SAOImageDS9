@@ -29,6 +29,15 @@ extern "C" {
 #include "iis.h"
 #include "xim.h"
 
+// Slot registered for fd, or -1
+static int iisSlot(int fd)
+{
+  for (int ii=0; ii<MAXCHANNEL; ii++)
+    if (iis->fds[ii] == fd)
+      return ii;
+  return -1;
+}
+
 void iisIO(ClientData data, int mask)
 {
 #ifdef _WIN64
@@ -40,14 +49,8 @@ void iisIO(ClientData data, int mask)
   if (IISDebug)
     cerr << "iisIO() " << fd << ' ' << mask << endl;
 
-  int idx;
-#ifdef __WIN32
-  idx = fmod(fd,MAXCHANNEL);
-#else
-  idx = fd;
-#endif
-
-  if ((idx < MAXCHANNEL) && iis->func[idx]) {
+  int idx = iisSlot(fd);
+  if (idx >= 0 && iis->func[idx]) {
     (*iis->func[idx])(iis->chan[idx], &fd, NULL);
   }
   else
@@ -62,13 +65,18 @@ int xim_addInput(XimDataPtr xim, int fd,
   if (IISDebug)
     cerr << "xim_addInput() " << fd << ' ' << chan << endl;
 
-  int idx;
-#ifdef __WIN32
-  idx = fmod(fd,MAXCHANNEL);
-#else
-  idx = fd;
-#endif
+  if (fd < 0)
+    return 0;
 
+  int idx = iisSlot(fd);
+  if (idx < 0)
+    idx = iisSlot(-1);
+  if (idx < 0) {
+    cerr << "Error: IIS xim_addInput-- no free channel" << endl;
+    return 0;
+  }
+
+  iis->fds[idx] = fd;
   iis->func[idx] = func;
   iis->chan[idx] = chan;
 #ifndef __WIN32
@@ -78,7 +86,8 @@ int xim_addInput(XimDataPtr xim, int fd,
   Tcl_CreateEventSource(setupProc, checkProc, (ClientData)long(fd));
 #endif
 
-  return idx;
+  // the caller stores this as chan->id and hands it back to xim_removeInput
+  return fd;
 }
 
 #ifdef __WIN32
@@ -115,9 +124,11 @@ void xim_removeInput(XimDataPtr xim, int fd)
   if (IISDebug)
     cerr << "xim_removeInput() " << fd << endl;
 
-  if (fd < MAXCHANNEL) {
-    iis->func[fd] = NULL;
-    iis->chan[fd] = NULL;
+  int idx = iisSlot(fd);
+  if (fd >= 0 && idx >= 0) {
+    iis->fds[idx] = -1;
+    iis->func[idx] = NULL;
+    iis->chan[idx] = NULL;
 #ifndef __WIN32
     Tcl_DeleteFileHandler(fd);
 #endif

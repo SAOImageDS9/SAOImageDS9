@@ -6,8 +6,9 @@ shift (`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`), the last two in
 `ds9/library/avmwrite.tcl`. **Part 2 done** (uncommitted): XMP packet
 (`AVMXMPPacket`, committed), embedding into PNG/JPEG/GIF (`AVMEmbed*`),
 TIFF through a tkimg patch, and the `saveimage` hook, all committed.
-Regression checks: `Tests/photo.sh avmwrite` (below). Left: the HiDPI
-check (open item 2). Fade mode gets no AVM (open item 3).
+Regression checks: `Tests/photo.sh avmwrite` (below), passing on X11
+and on an Aqua build on a 2x display (open item 2). Fade mode gets no AVM
+(open item 3).
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -539,10 +540,15 @@ Plan as written — round trip, per format (png, jpeg, gif, tiff):
    - The fit is AST's; ds9 would add: `SipOK=0` + NAXIS + a `FitsTol`
      on the AVM path only, an error measurement, and the Quality rule
      (and optionally the exact SIP cards in `Spatial.FITSheader`).
-2. HiDPI grab scale on macOS (Part 1). Handled generically (scale =
-   photo size / canvas size, applied about the pixel edge), but **untested**:
-   this box's build is X11 (`ds9(wm)=x11`, photo = canvas = 746×528). Needs
-   a check on an Aqua build on a Retina display.
+2. ~~HiDPI grab scale on macOS~~: **checked 2026-12-23** on an Aqua
+   build of this branch (`ds9_8.9.0b1_aqua`, `ds9(wm)=aqua`) on a 4K display
+   at 2x (looks like 1920x1080). Tk's window grab comes back at the
+   canvas's logical size (canvas 640x480 -> photo 640x480, saved PNG
+   640x480), so the scale is 1 there too. `photo.sh avmwrite` passes
+   104/104 against the Aqua build (run with `PATH` pointing a `ds9`
+   wrapper at `bin/SAOImageDS9.app/Contents/MacOS/ds9`). The generic
+   scale path (photo larger than canvas) is still never exercised; it
+   stays as a guard.
 3. ~~`blink`~~: checked, the grab holds the current frame only, and
    `AVMSaveImageWCS` must run right after the grab (see Part 1).
    ~~`fade`~~: no AVM in fade mode (user decision). `photo.sh avmwrite`

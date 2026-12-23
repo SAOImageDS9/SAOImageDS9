@@ -34,7 +34,8 @@ class FitsDecompress {
   enum Type {NONE, GZIP, BZIP2, ZSTD, LZ4, COMPRESS, XZ};
 
  private:
-  FILE* fd_;
+  FILE* fd_;		// NULL when decoding from memory
+  int valid_;
   Type type_;
   int eof_;		// input exhausted
   int done_;		// output finished cleanly
@@ -43,6 +44,7 @@ class FitsDecompress {
 
   // compressed input not yet consumed
   unsigned char* in_;
+  int inOwned_;		// in_ is ours to delete (not the caller's memory)
   size_t inSize_;	// allocated
   size_t inPos_;	// next unread byte
   size_t inEnd_;	// one past the last byte read
@@ -69,9 +71,13 @@ class FitsDecompress {
   // closes (on Windows the caller sets it binary first, see allocgz.C).
   FitsDecompress(const char* fn);
   FitsDecompress(int fd);
+  // the whole compressed file, already in memory; not copied, so it must
+  // outlive this object. For callers that open files their own way (Tcl
+  // channels take UTF-8 names on every platform; fopen does not on Windows).
+  FitsDecompress(const void* buf, size_t len);
   ~FitsDecompress();
 
-  int isValid() {return fd_ ? 1 : 0;}
+  int isValid() {return valid_;}
   Type type() {return type_;}
   static const char* typeName(Type);
 

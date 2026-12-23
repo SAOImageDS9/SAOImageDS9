@@ -33,6 +33,10 @@ FitsDecompress::FitsDecompress(const char* fn)
     fail("%s: %s", fn, strerror(errno));
     return;
   }
+  valid_ = 1;
+  inSize_ = FTY_DECOMPRESS_IN;
+  in_ = new unsigned char[inSize_];
+  inOwned_ = 1;
   detect();
 }
 
@@ -46,6 +50,22 @@ FitsDecompress::FitsDecompress(int fd)
     fail("unable to read descriptor %d", fd);
     return;
   }
+  valid_ = 1;
+  inSize_ = FTY_DECOMPRESS_IN;
+  in_ = new unsigned char[inSize_];
+  inOwned_ = 1;
+  detect();
+}
+
+FitsDecompress::FitsDecompress(const void* buf, size_t len)
+{
+  init();
+  valid_ = 1;
+  // the input is all here already: fill() never reads
+  in_ = (unsigned char*)buf;
+  inSize_ = len;
+  inEnd_ = len;
+  eof_ = 1;
   detect();
 }
 
@@ -76,7 +96,7 @@ FitsDecompress::~FitsDecompress()
     break;
   }
 
-  if (in_)
+  if (in_ && inOwned_)
     delete [] in_;
   if (fd_)
     fclose(fd_);
@@ -85,12 +105,14 @@ FitsDecompress::~FitsDecompress()
 void FitsDecompress::init()
 {
   fd_ = NULL;
+  valid_ = 0;
   type_ = NONE;
   eof_ = 0;
   done_ = 0;
   failed_ = 0;
   error_[0] = '\0';
   in_ = NULL;
+  inOwned_ = 0;
   inSize_ = 0;
   inPos_ = 0;
   inEnd_ = 0;
@@ -156,9 +178,6 @@ int FitsDecompress::fill()
 // decoder. The signatures are DecompressType's, in decompress.tcl.
 void FitsDecompress::detect()
 {
-  inSize_ = FTY_DECOMPRESS_IN;
-  in_ = new unsigned char[inSize_];
-
   // fread may return less than asked from a pipe
   while (inEnd_ < 6 && !eof_)
     if (!fill())
@@ -284,7 +303,7 @@ ssize_t FitsDecompress::readNone(char* buf, size_t nn)
     got += ss;
   }
 
-  while (got < nn && !eof_) {
+  while (got < nn && !eof_ && fd_) {
     size_t rr = fread(buf+got, 1, nn-got, fd_);
     got += rr;
     if (rr == 0) {

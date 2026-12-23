@@ -1,8 +1,10 @@
 # TODO: decompress with the vendored libraries, not external programs
 
-Status (2026-12-23): **step 1 done** on branch `decompress` (not committed
-yet). `fitsy/decompress.{h,C}` builds into fitsy, but nothing calls it yet;
-step 2 is next. Step 1 testing is recorded under Step 1 below.
+Status (2026-12-23): **steps 1 and 2 done** on branch `decompress`. Step 1
+is committed (`a0c71163e`); step 2 is not committed yet. Regions, catalogs,
+Prism, plots and contours now decode gzip, bzip2, zstd and lz4 in-process.
+Step 3 (FITS images) is next. What was built and how it was tested is
+recorded under each step.
 
 Original status (2026-12-22): plan only. Written on the
 Linux box after a survey of `master` (`127ba35dd`), to be carried out on macOS.
@@ -206,6 +208,39 @@ is the part that may be easier on the Mac.
   stay as they are.
 - Update the header comment in `decompress.tcl:7-10`, which says only gzip is
   decoded inside ds9.
+
+**As built (2026-12-23):**
+
+- `fitsy decompress <fn>` (`TclFITSY::decompress`) is matched with a full
+  `strcmp`. **It reads the file through a Tcl channel
+  (`Tcl_OpenFileChannel`) and decodes from memory**, using the
+  `FitsDecompress(const void*, size_t)` constructor added for this. It
+  doesn't `fopen` the name: Tcl file names are UTF-8, `fopen` on Windows
+  doesn't take UTF-8, and the `[open]` this replaces took any name.
+  (Everything else in fitsy uses plain `fopen`, so FITS images already have
+  that limitation; step 3 inherits it.) The decoded bytes go straight into
+  the result's byte array.
+- `DecompressData`: plain files are read as before; gzip, bzip2, zstd and
+  lz4 return `[fitsy decompress $fn]`; `.Z` and xz keep the external
+  program. `zlib gunzip` is gone. Errors now read like
+  `fitsy decompress: <fn>: zstd: truncated data`, and callers still wrap
+  them in their own "Unable to load compressed …" message.
+- **Tests:** `Tests/decompress.sh` has a new "in-process decoders" section,
+  and the fixtures `Tests/decompress/r.reg.{zst,lz4}` (with checksums) are
+  committed along with the `make_fixtures.py` that writes them. The section
+  checks:
+  - Committed `.zst`/`.lz4` regions load.
+  - Multi-member `.gz` and `.bz2` load completely.
+  - `.gz`/`.bz2`/`.zst`/`.lz4` load with `auto_execok` hiding all four
+    programs.
+  - Truncated `.zst`/`.lz4`/`.bz2` error and load nothing.
+  - A `.zst` loads from a non-ASCII (UTF-8) directory name. On macOS that
+    passes either way; it's there for Windows.
+  - `fitsy decompress` on a plain file returns it unchanged, and on a
+    truncated one returns the error.
+
+  Result on macOS/aqua: 71 passed, 0 failed (54 existing + 17 new). Not run
+  yet on Linux or Windows.
 
 ### Step 3: FITS images use the shared decoder
 

@@ -6,11 +6,15 @@ package provide DS9 1.0
 
 # Read compressed non-FITS files (regions, catalogs, plot data, contours)
 # The format is taken from the file's first bytes, not its name.
-# gzip is decoded in-process by Tcl's zlib, so it works on every platform.
-# The others still need the matching program on the PATH.
+# gzip, bzip2, zstd and lz4 are decoded inside ds9 by [fitsy decompress]
+# (fitsy/decompress.C, the vendored libraries), so they work on every
+# platform. .Z and xz still need the matching program on the PATH.
 
 # The whole file is decompressed into memory. [zlib push gunzip] would
 # stream, but on a truncated file it never reaches eof, so [read] hangs.
+# [zlib gunzip] is not used either: it decodes only the first member of a
+# multi-member gzip file (cat a.gz b.gz, pigz -i, bgzip) and drops the
+# rest without an error.
 
 proc DecompressType {fn} {
     if {[catch {open $fn rb} ch]} {
@@ -43,20 +47,17 @@ proc DecompressStrip {fn} {
 proc DecompressData {fn} {
     set type [DecompressType $fn]
     switch -- $type {
-	{} -
-	gzip {
+	{} {
 	    set ch [open $fn rb]
 	    set data [read $ch]
 	    close $ch
-	    if {$type == {gzip}} {
-		set data [zlib gunzip $data]
-	    }
 	    return $data
 	}
-	bzip2 {set cmds {{bzip2 -dc}}}
+	gzip -
+	bzip2 -
+	zstd -
+	lz4 {return [fitsy decompress $fn]}
 	compress {set cmds {{uncompress -c} {gzip -dc}}}
-	zstd {set cmds {{zstd -dcq}}}
-	lz4 {set cmds {{lz4 -dc}}}
 	xz {set cmds {{xz -dc}}}
     }
 

@@ -26,7 +26,7 @@ proc AVMSaveImageWCS {ph} {
     global debug
 
     if {![AVMSaveImageOneFrame]} {
-	AVMWriteDebug "not one frame on screen ($ds9(display))"
+	AVMWriteDebug "not a single-frame view ($ds9(display))"
 	return {}
     }
 
@@ -117,8 +117,12 @@ proc AVMSaveImageOneFrame {} {
     }
     switch -- $ds9(display) {
 	single -
-	blink -
-	fade {return 1}
+	blink {return 1}
+	fade {
+	    # the grab may be a blend of two frames mid-fade; not a view to
+	    # tag, even when their WCSs agree
+	    return 0
+	}
 	tile {
 	    # a lone tile is laid out as a single frame
 	    return [expr {[llength $ds9(active)] == 1 && ![TileSpanActive]}]

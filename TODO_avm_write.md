@@ -7,7 +7,7 @@ shift (`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`), the last two in
 (`AVMXMPPacket`, committed), embedding into PNG/JPEG/GIF (`AVMEmbed*`),
 TIFF through a tkimg patch, and the `saveimage` hook, all committed.
 Regression checks: `Tests/photo.sh avmwrite` (below). Left: the HiDPI
-and fade checks (open items 2–3).
+check (open item 2). Fade mode gets no AVM (open item 3).
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -269,7 +269,9 @@ view) → write nothing.
 ### When to write (else: write the file with no XMP, no error)
 
 - Exactly one frame on the canvas (`AVMSaveImageOneFrame`): `single`,
-  `blink`, `fade`, or `tile` with one active frame and no span. Tile then
+  `blink`, or `tile` with one active frame and no span. Not `fade` (user
+  decision, 2026-12-23: a grab there may blend two frames, and it is no
+  view to tag even when their WCSs agree). Tile then
   uses `LayoutFrameOne` too, so it is the same layout. Never `tile` with
   more frames, and never `reveal`.
 - The current frame has a celestial WCS.
@@ -523,10 +525,10 @@ Plan as written — round trip, per format (png, jpeg, gif, tiff):
    this box's build is X11 (`ds9(wm)=x11`, photo = canvas = 746×528). Needs
    a check on an Aqua build on a Retina display.
 3. ~~`blink`~~: checked, the grab holds the current frame only, and
-   `AVMSaveImageWCS` must run right after the grab (see Part 1). `fade`:
-   not checked. A grab taken mid-fade is a blend of two frames; the WCS is
-   the current one's, which is right only when the frames are aligned. Probably
-   acceptable; at most, skip AVM while a fade is in progress.
+   `AVMSaveImageWCS` must run right after the grab (see Part 1).
+   ~~`fade`~~: no AVM in fade mode (user decision). `photo.sh avmwrite`
+   checks it ("fade, 2 frames", all four formats); with the old rule the
+   same save carried AVM.
 4. ~~TIFF: tkimg patch vs our own IFD rewrite.~~ tkimg patch (user
    decision), done.
 5. ~~Name of the new frame command.~~ `get fits header resample`.

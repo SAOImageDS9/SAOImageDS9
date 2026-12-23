@@ -360,6 +360,47 @@ proc AVMFromWCS {cards} {
     return $rr
 }
 
+# AVM tags (dict from AVMFromWCS) -> XMP packet, as a Tcl string; the
+# writers encode it as UTF-8. Same layout as pyavm's to_xmp: one
+# rdf:Description holding avm: elements, vectors (ReferenceValue, ...)
+# as an rdf:Seq of rdf:li. Both AVMParseXMP and pyavm read it.
+proc AVMXMPPacket {tags} {
+    # AVM's ordered (rdf:Seq) tags among those AVMFromWCS writes
+    set seqs {Spatial.ReferenceValue Spatial.ReferencePixel
+	Spatial.ReferenceDimension Spatial.CDMatrix Spatial.Scale}
+
+    set avmns http://www.communicatingastronomy.org/avm/1.0/
+    set rdfns http://www.w3.org/1999/02/22-rdf-syntax-ns#
+
+    set rr {}
+    append rr "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n"
+    append rr "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n"
+    append rr " <rdf:RDF xmlns:rdf=\"$rdfns\">\n"
+    append rr "  <rdf:Description rdf:about=\"\" xmlns:avm=\"$avmns\">\n"
+    append rr "   <avm:MetadataVersion>1.2</avm:MetadataVersion>\n"
+    dict for {key val} $tags {
+	set el "avm:$key"
+	if {$key in $seqs} {
+	    append rr "   <$el>\n    <rdf:Seq>\n"
+	    foreach vv $val {
+		append rr "     <rdf:li>[AVMXMLEscape $vv]</rdf:li>\n"
+	    }
+	    append rr "    </rdf:Seq>\n   </$el>\n"
+	} else {
+	    append rr "   <$el>[AVMXMLEscape $val]</$el>\n"
+	}
+    }
+    append rr "  </rdf:Description>\n"
+    append rr " </rdf:RDF>\n"
+    append rr "</x:xmpmeta>\n"
+    append rr "<?xpacket end=\"w\"?>"
+    return $rr
+}
+
+proc AVMXMLEscape {str} {
+    return [string map {& &amp; < &lt; > &gt; \" &quot;} $str]
+}
+
 # dict value or default
 proc AVMDictGet {dd key {def {}}} {
     if {[dict exists $dd $key]} {

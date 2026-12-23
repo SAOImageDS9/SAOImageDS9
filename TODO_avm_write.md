@@ -1,10 +1,11 @@
 # TODO: write AVM tags into images made by `saveimage`
 
-Status (2026-12-23), branch `avm_write`: **Part 1 done**. That is the
-frame command (`$frame get fits header resample`), the canvas shift
-(`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`, uncommitted), the last
-two in `ds9/library/avmwrite.tcl`. Part 2 (XMP packet and embedding)
-not started.
+Status (2026-12-23), branch `avm_write`: **Part 1 done** (committed).
+That is the frame command (`$frame get fits header resample`), the canvas
+shift (`AVMSaveImageWCS`) and cards→AVM (`AVMFromWCS`), the last two in
+`ds9/library/avmwrite.tcl`. **Part 2: XMP packet done** (`AVMXMPPacket`,
+uncommitted); embedding into PNG/JPEG/GIF/TIFF and the `saveimage` hook
+are not started.
 Reviewed 2026-12-23 against the code: references check out; review
 points folded in below (encoding, LONPOLE, `Spatial.FITSheader`,
 canvas-coord assumption, open items 6–7).
@@ -320,11 +321,31 @@ message, no user error.
 
 ### XMP packet
 
-A string template: `<?xpacket begin=… id="W5M0MpCehiHzreSzNTczkc9d"?>`,
-`x:xmpmeta` / `rdf:RDF` / one `rdf:Description` with
-`xmlns:avm="http://www.communicatingastronomy.org/avm/1.0/"`; vector tags as
-`rdf:Seq` of `rdf:li`. Numbers with enough digits (`%.15g`). Check it
-parses with our own `AVMParseXMP` and with pyavm.
+**Done (2026-12-23):** `AVMXMPPacket tags` in `avmwrite.tcl` returns the
+packet as a Tcl string. The format writers must encode it as UTF-8, so the
+`begin` BOM becomes `EF BB BF`. The layout is pyavm's `to_xmp`: the xpacket
+PI, `x:xmpmeta` / `rdf:RDF` / one `rdf:Description rdf:about=""` with
+`xmlns:avm="http://www.communicatingastronomy.org/avm/1.0/"`, then
+`avm:MetadataVersion` `1.2` and one `avm:` element per tag.
+- The vector tags (ReferenceValue, ReferencePixel, ReferenceDimension,
+  CDMatrix, Scale) are named explicitly and written as `rdf:Seq` of
+  `rdf:li`; everything else is a plain element. Values are XML-escaped.
+- Numbers use Tcl's default double format (shortest exact round-trip).
+- There is no padding, though the packet is marked `end="w"`. pyavm doesn't
+  pad either.
+- pyavm's own `to_xml` stamps MetadataVersion 1.1; we write 1.2, which is
+  what the values follow.
+
+**Checked:**
+- `xmllint --noout` on 10 packets from real views: all well-formed.
+- pyavm `AVM.from_xml`, on the full packet and on the bare `x:xmpmeta`:
+  every field reads back with no warnings for FK5.
+- Full chain in ds9 (grab → `AVMSaveImageWCS` → `AVMFromWCS` →
+  `AVMXMPPacket`), then read back by both `AVMParseXMP` + `AVMToWCS` and
+  pyavm's `to_wcs()`, compared with the canvas WCS: **≤ 2e-9 px** for
+  `i.fits` (plain, zoom 2/rotate 30/orient x, zoom 0.5/rotate 200),
+  Galactic CAR, FK5 CAR, a latitude-first RGB image, m51hst, FK4 and both
+  ecliptic. A SIP image gives no packet.
 
 Not in the first cut: movies. `movie.tcl` (~696, ~734) grabs the canvas
 itself rather than through `SaveImagePhoto`, so movie frames get no AVM;

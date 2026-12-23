@@ -520,6 +520,7 @@ $::current(frame) fitsy has ext WCSDVARR</tt>
 <tr><td><tt>get fits header keyword &lt;key&gt;</tt></td><td>a single header keyword's value</td></tr>
 <tr><td><tt>get fits header &lt;n&gt; keyword &lt;key&gt;</tt></td><td>same, from image &lt;n&gt;</td></tr>
 <tr><td><tt>get fits header wcs &lt;n&gt;</tt></td><td>the WCS-only header cards for alternate WCS &lt;n&gt;</td></tr>
+<tr><td><tt>get fits header resample</tt></td><td>the FITS-WCS header of the current view: the frame's on-screen pixels (<tt>NAXIS1</tt>/<tt>NAXIS2</tt> are the frame's width and height), as <tt>save fits resample</tt> writes them, but always in FITS-WCS encoding and in the image's own sky system, whatever <tt>wcs sky</tt> is set to. Empty if there is no WCS, or it cannot be written as FITS-WCS. Used by <tt>saveimage</tt> to write AVM.</td></tr>
 <tr><td><tt>get fits height</tt> / <tt>width</tt></td><td>the image dimensions in pixels</td></tr>
 <tr><td><tt>get fits object name</tt></td><td>the FITS <tt>OBJECT</tt> keyword</td></tr>
 <tr><td><tt>get fits size</tt></td><td>the image size as <tt>&lt;width&gt; &lt;height&gt;</tt></td></tr>

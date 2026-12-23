@@ -6377,6 +6377,7 @@ fi
 		   alloc.C
 		   asdf.C
 		   xisf.C
+		   decompress.C
 		   allocgz.C
 		   analysis.C
 		   block.C
@@ -6467,6 +6468,7 @@ fi
 		   alloc.h
 		   asdf.h
 		   xisf.h
+		   decompress.h
 		   allocgz.h
 		   analysis.h
 		   block.h

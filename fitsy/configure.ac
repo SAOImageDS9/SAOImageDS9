@@ -81,6 +81,7 @@ TEA_ADD_SOURCES([
 		   alloc.C
 		   asdf.C
 		   xisf.C
+		   decompress.C
 		   allocgz.C
 		   analysis.C
 		   block.C
@@ -137,6 +138,7 @@ TEA_ADD_HEADERS([
 		   alloc.h
 		   asdf.h
 		   xisf.h
+		   decompress.h
 		   allocgz.h
 		   analysis.h
 		   block.h

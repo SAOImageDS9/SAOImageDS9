@@ -16,6 +16,33 @@
 
 #include "decompress.h"
 
+// .Z (Unix compress) state. LZW: codes from 9 bits up to maxbits (at most
+// 16), packed LSB first; in block mode code 256 is CLEAR and new strings
+// start at 257. Written from the format, not from gzip's unlzw.c (GPL).
+struct FitsLzw {
+  int started;		// header read
+  int block;		// block mode: 256 is CLEAR
+  int maxbits;
+  int nbits;		// current code width
+  long maxcode;		// widen when freeEnt passes this
+  long maxmaxcode;	// 1<<maxbits: the table is full
+  long freeEnt;		// next string code
+  int oldcode;		// -1 before the first code
+  int finchar;		// first byte of the last string
+
+  // bit reader
+  unsigned long bitbuf;
+  int bitcnt;
+  unsigned long long segbits;	// bits read since the last re-alignment
+
+  // a decoded string not yet all handed out: stack[stackPos..65536)
+  size_t stackPos;
+
+  unsigned short prefix[65536];
+  unsigned char suffix[65536];
+  unsigned char stack[65536];
+};
+
 // compressed input is read in pieces this size
 #define FTY_DECOMPRESS_IN (256*1024)
 
@@ -91,6 +118,10 @@ FitsDecompress::~FitsDecompress()
   case LZ4:
     if (state_)
       LZ4F_freeDecompressionContext((LZ4F_dctx*)state_);
+    break;
+  case COMPRESS:
+    if (state_)
+      delete (FitsLzw*)state_;
     break;
   default:
     break;
@@ -250,6 +281,14 @@ void FitsDecompress::detect()
       state_ = lz;
     }
     break;
+  case COMPRESS:
+    {
+      FitsLzw* lw = new FitsLzw;
+      lw->started = 0;
+      lw->stackPos = sizeof(lw->stack);
+      state_ = lw;
+    }
+    break;
   default:
     break;
   }
@@ -279,8 +318,11 @@ ssize_t FitsDecompress::read(char* buf, size_t nn)
   case LZ4:
     rr = readLz4(buf, nn);
     break;
+  case COMPRESS:
+    rr = readCompress(buf, nn);
+    break;
   default:
-    // .Z and xz: TODO_decompress.md steps 4 and 5
+    // xz: TODO_decompress.md step 5
     fail("no decoder for %s", typeName(type_));
     return -1;
   }
@@ -531,6 +573,192 @@ ssize_t FitsDecompress::readLz4(char* buf, size_t nn)
     }
     else
       fail("lz4: no progress");
+  }
+
+  return got;
+}
+
+// The next code, nbits wide, LSB first. 1 for a code, 0 at the end of the
+// data (fewer than nbits bits left: the last byte's padding), -1 on a read
+// error.
+int FitsDecompress::lzwCode(int* code)
+{
+  FitsLzw* lw = (FitsLzw*)state_;
+
+  while (lw->bitcnt < lw->nbits) {
+    if (inPos_ < inEnd_) {
+      lw->bitbuf |= (unsigned long)in_[inPos_++] << lw->bitcnt;
+      lw->bitcnt += 8;
+    }
+    else if (!eof_) {
+      if (!fill())
+	return -1;
+    }
+    else
+      return 0;
+  }
+
+  *code = (int)(lw->bitbuf & ((1UL<<lw->nbits)-1));
+  lw->bitbuf >>= lw->nbits;
+  lw->bitcnt -= lw->nbits;
+  lw->segbits += lw->nbits;
+  return 1;
+}
+
+// compress writes codes in groups of eight - nbits bytes - and, when the
+// code width grows or a CLEAR comes, starts the next width at a fresh
+// group: the rest of the current group is padding. Skip to its end. The
+// groups count from where the current width began, which is byte aligned.
+void FitsDecompress::lzwAlign()
+{
+  FitsLzw* lw = (FitsLzw*)state_;
+
+  unsigned long long group = (unsigned long long)lw->nbits*8;
+  unsigned long long rem = lw->segbits % group;
+  unsigned long long skip = rem ? group-rem : 0;
+  lw->segbits = 0;
+
+  // first what is already in the bit buffer, then whole bytes
+  int dd = skip < (unsigned long long)lw->bitcnt ? (int)skip : lw->bitcnt;
+  lw->bitbuf >>= dd;
+  lw->bitcnt -= dd;
+  skip -= dd;
+
+  while (skip >= 8) {
+    if (inPos_ < inEnd_) {
+      size_t bytes = inEnd_-inPos_;
+      if (bytes > skip/8)
+	bytes = skip/8;
+      inPos_ += bytes;
+      skip -= bytes*8;
+    }
+    else if (!eof_) {
+      if (!fill())
+	return;
+    }
+    else
+      // the data ends inside the padding: lzwCode will find nothing more
+      return;
+  }
+}
+
+ssize_t FitsDecompress::readCompress(char* buf, size_t nn)
+{
+  FitsLzw* lw = (FitsLzw*)state_;
+  size_t got = 0;
+
+  if (!lw->started) {
+    // 1f 9d, then a flags byte: 0x80 block mode, low 5 bits maxbits
+    if (inEnd_-inPos_ < 3) {
+      fail("compress: truncated header");
+      return 0;
+    }
+    int flags = in_[inPos_+2];
+    inPos_ += 3;
+
+    lw->block = flags & 0x80 ? 1 : 0;
+    lw->maxbits = flags & 0x1f;
+    if (lw->maxbits < 9 || lw->maxbits > 16) {
+      fail("compress: unsupported %d-bit codes", lw->maxbits);
+      return 0;
+    }
+    lw->nbits = 9;
+    lw->maxcode = (1L<<lw->nbits)-1;
+    lw->maxmaxcode = 1L<<lw->maxbits;
+    lw->freeEnt = lw->block ? 257 : 256;
+    lw->oldcode = -1;
+    lw->finchar = 0;
+    lw->bitbuf = 0;
+    lw->bitcnt = 0;
+    lw->segbits = 0;
+    lw->started = 1;
+  }
+
+  while (got < nn && !done_ && !failed_) {
+    // the rest of a string that did not fit last time
+    if (lw->stackPos < sizeof(lw->stack)) {
+      size_t ss = sizeof(lw->stack) - lw->stackPos;
+      if (ss > nn-got)
+	ss = nn-got;
+      memcpy(buf+got, lw->stack+lw->stackPos, ss);
+      lw->stackPos += ss;
+      got += ss;
+      continue;
+    }
+
+    if (lw->freeEnt > lw->maxcode) {
+      lzwAlign();
+      lw->nbits++;
+      lw->maxcode = lw->nbits == lw->maxbits ? lw->maxmaxcode
+	: (1L<<lw->nbits)-1;
+      continue;
+    }
+
+    int code;
+    int rr = lzwCode(&code);
+    if (rr == 0) {
+      done_ = 1;
+      break;
+    }
+    if (rr < 0)
+      break;
+
+    if (lw->oldcode == -1) {
+      if (code >= 256) {
+	fail("compress: corrupt data");
+	break;
+      }
+      lw->oldcode = lw->finchar = code;
+      buf[got++] = (char)code;
+      continue;
+    }
+
+    if (code == 256 && lw->block) {
+      // CLEAR: back to 9-bit codes and an empty table, after this
+      // width's padding. The string slot after it is 256 itself, which
+      // nothing can refer to, as compress does.
+      lw->freeEnt = 256;
+      lzwAlign();
+      lw->nbits = 9;
+      lw->maxcode = (1L<<lw->nbits)-1;
+      continue;
+    }
+
+    int incode = code;
+    size_t sp = sizeof(lw->stack);
+
+    if (code >= lw->freeEnt) {
+      // the string being defined by this very code (cScSc)
+      if (code > lw->freeEnt) {
+	fail("compress: corrupt data");
+	break;
+      }
+      lw->stack[--sp] = (unsigned char)lw->finchar;
+      code = lw->oldcode;
+    }
+
+    while (code >= 256) {
+      if (sp == 0) {
+	fail("compress: corrupt data");
+	break;
+      }
+      lw->stack[--sp] = lw->suffix[code];
+      code = lw->prefix[code];
+    }
+    if (failed_ || sp == 0) {
+      fail("compress: corrupt data");
+      break;
+    }
+    lw->finchar = lw->suffix[code] = (unsigned char)code;
+    lw->stack[--sp] = (unsigned char)code;
+    lw->stackPos = sp;
+
+    if (lw->freeEnt < lw->maxmaxcode) {
+      lw->prefix[lw->freeEnt] = (unsigned short)lw->oldcode;
+      lw->suffix[lw->freeEnt] = (unsigned char)lw->finchar;
+      lw->freeEnt++;
+    }
+    lw->oldcode = incode;
   }
 
   return got;

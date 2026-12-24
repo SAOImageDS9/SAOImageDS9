@@ -26,7 +26,7 @@ proc FITSRead {t fn} {
 	    # compressed? by the first bytes, as the loader decides
 	    # (CompressedFile in load.tcl); allocgz decodes them
 	    switch -- [DecompressType $fn] {
-	        gzip - bzip2 - zstd - lz4 - xz {set load allocgz}
+	        gzip - bzip2 - zstd - lz4 - compress - xz {set load allocgz}
 	    }
 	}
 	win32 {

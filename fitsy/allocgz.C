@@ -12,8 +12,8 @@
 // The `allocgz' loader. The name is historical: it read through zlib's
 // gzopen, which passes an uncompressed file through unchanged. It now
 // reads through FitsDecompress (decompress.C), which does the same for
-// plain files and also decodes bzip2, zstd and lz4 - TODO_decompress.md
-// step 3. Every allocgz load, stdin and mosaics included, gets them.
+// plain files and also decodes bzip2, zstd, lz4 and .Z -
+// TODO_decompress.md steps 3 and 4. Every allocgz load, stdin and mosaics included, gets them.
 // On Windows every FITS image load is an allocgz load (ProcessLoad).
 
 FitsAllocGZ::FitsAllocGZ(const char* fn)

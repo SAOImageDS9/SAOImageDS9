@@ -27,7 +27,7 @@ proc GetFITSExtension { fn varname } {
             # compressed? by the first bytes, as the loader decides
             # (CompressedFile in load.tcl); allocgz decodes them
             switch -- [DecompressType $fn] {
-                gzip - bzip2 - zstd - lz4 - xz {set var(load) allocgz}
+                gzip - bzip2 - zstd - lz4 - compress - xz {set var(load) allocgz}
             }
         }
         win32 {

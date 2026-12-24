@@ -131,7 +131,7 @@ TclFITSY::~TclFITSY()
 
 // fitsy decompress <fn>: the decoded contents of a whole compressed
 // file, as a byte array - TODO_decompress.md step 2. ds9/library/
-// decompress.tcl's DecompressData uses it for gzip, bzip2, zstd and lz4,
+// decompress.tcl's DecompressData uses it for gzip, bzip2, zstd, lz4 and .Z,
 // so regions, catalogs, plots and contours need no external program.
 // The format comes from the first bytes; a file in no known format comes
 // back unchanged. A truncated or corrupt file is an error, never a short

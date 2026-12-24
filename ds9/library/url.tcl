@@ -287,18 +287,10 @@ proc LoadURLFitsHTTP {url layer mode multi} {
     set loadParam(file,fn) $loadParam(file,name)
     set loadParam(load,layer) $layer
 
-    # may have to convert the file, based on content-encoding
+    # may have to convert the file, based on content-encoding. gzip,
+    # bzip2 and compress need nothing: allocgz decodes them by their first
+    # bytes (fitsy/decompress.C). pack has no decoder in ds9.
     switch -- "$encoding" {
-	bzip2 {
-	    catch {set ch [open "| bunzip2 < $fn " r]}
-	    set loadParam(load,type) channel
-	    set loadParam(channel,name) $ch
-	}
-	compress {
-	    catch {set ch [open "| uncompress < $fn " r]}
-	    set loadParam(load,type) channel
-	    set loadParam(channel,name) $ch
-	}
 	pack {
 	    catch {set ch [open "| pcat $fn " r]}
 	    set loadParam(load,type) channel

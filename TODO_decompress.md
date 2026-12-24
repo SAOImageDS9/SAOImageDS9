@@ -1,11 +1,13 @@
 # TODO: decompress with the vendored libraries, not external programs
 
-Status (2026-12-23): **steps 1-3 done** on branch `decompress`. Steps 1 and
-2 are committed (`a0c71163e`, `9792e829b`; Tests repo `c45678e` on its own
-`decompress` branch); step 3 is not committed yet. Regions, catalogs, Prism,
-plots, contours **and FITS images** now decode gzip, bzip2, zstd and lz4
-in-process. Step 4 (`.Z`) is next. What was built and how it was tested is
-recorded under each step.
+Status (2026-12-23): **steps 1-4 done** on branch `decompress`. Steps 1-3
+are committed (`a0c71163e`, `9792e829b`, `d67de3a37`; Tests repo `c45678e`,
+`4deb779` on its own `decompress` branch); step 4 is not committed yet.
+Regions, catalogs, Prism, plots, contours and FITS images, including URL,
+image-server and HV downloads, now decode gzip, bzip2, zstd, lz4 **and .Z**
+in-process. The only external decoders left are xz (step 5, decision
+needed) and the obsolete `pack` encoding's `pcat`. What was built and how
+it was tested is recorded under each step.
 
 Original status (2026-12-22): plan only. Written on the
 Linux box after a survey of `master` (`127ba35dd`), to be carried out on macOS.
@@ -66,6 +68,14 @@ only step 3 matters on Windows.
 `ProcessLoad` (`load.tcl:~170`) turns `mmap`/`mmapincr` into `allocgz` there,
 and `gzopen` passes an uncompressed file through unchanged. So on Windows
 step 3's `NONE` case is how every plain FITS image gets read, not a rare case.
+
+**Missed by this survey, found in step 4:** three download paths ran
+`bunzip2` and `uncompress` on a download's content-encoding. They are
+`url.tcl` (`LoadURLFits`), `imgsvr.tcl` (DSS and the other image servers)
+and `hvsup.tcl` (HV analysis replies). Each built `open "| bunzip2 < $fn"`
+and switched to a `channel` load, which fails on Windows. All three already
+used `allocgz`, so step 4 deleted the bzip2/compress branches. The `pack`
+encoding (`pcat`) has no decoder and was left alone.
 
 **Out of scope:** `ExternalFits` (`load.tcl:592`, set up in `external.tcl`)
 runs filters that users configure themselves. That's a feature, not a missing
@@ -366,6 +376,66 @@ mode with the CLEAR code 256, and the code-width change that the format pads
 with dummy bytes (the bit-alignment quirk every reimplementation trips over).
 Then delete `CompressFile` from `load.tcl` and the `uncompress`/`gzip -dc`
 branch from `DecompressData`.
+
+**As built (2026-12-23):**
+
+- **Decoder.** `FitsLzw` state plus `readCompress`/`lzwCode`/`lzwAlign` in
+  `decompress.C`, about 200 lines, written from the format (not from gzip's
+  GPL `unlzw.c`).
+  - The header is `1f 9d` and a flags byte (0x80 block mode, low 5 bits
+    maxbits, 9-16; anything else is an error).
+  - Codes are LSB first and start at 9 bits. The width grows when the next
+    free code passes `(1<<nbits)-1`, and is capped at maxbits.
+  - In block mode, code 256 is CLEAR: back to 9 bits with an empty table.
+    The next free slot is 256 itself, as compress has it.
+  - **The padding quirk:** compress writes codes in groups of eight, i.e.
+    nbits bytes. On a width change or a CLEAR the rest of the current group
+    is padding, so `lzwAlign` skips to the group's end. Groups count from
+    where the current width began.
+  - cScSc (code == next free) is handled. A code past it, or a first code
+    of 256 or more, is "compress: corrupt data". Strings are built on a
+    64K stack and handed out across `read()` calls.
+- **No truncation detection for .Z, by design.** The format has no end
+  marker or checksum, so a file cut at a code boundary decodes to less data
+  with no error. `uncompress` and `gzip -d` can't tell either. Images still
+  fail, on the short data ("Unable to load …"). Regions can't. This is
+  written in `decompress.h`, `decompress.tcl` and the test.
+- **Tcl.** `CompressFile` is deleted. `CompressedFile` now includes
+  `compress`, so `.Z` images are found by their bytes, not their name.
+  `DecompressData` uses `fitsy decompress` for `.Z`, and `catfits.tcl` and
+  `drop.tcl` include `compress`. `url.tcl`, `imgsvr.tcl` and `hvsup.tcl`
+  lost their `bunzip2`/`uncompress` branches (see the survey). Nothing in
+  `ds9/library` runs bzip2, compress, zstd or lz4 any more; only xz and
+  `pcat` remain.
+- **Standalone tests** (`dcat`, also under ASan+UBSan):
+  - 460 cases, all byte-identical: nine inputs (text, 400K random,
+    text+random, empty, one byte, a cScSc string, 70K urandom, the mecube
+    FITS file, an 18 MB mosaic) compressed by macOS `compress` at `-b 9`
+    to `-b 16` (the mosaic at 9 and 16 only). Each was decoded from a file
+    and from memory at read sizes of 1, 4093, 65536 and 100M bytes. The
+    random inputs at low `-b` make compress emit CLEAR codes.
+  - A 400-run fuzz (flipped bytes, truncation, garbage flags, random tails)
+    had no crashes and no hangs; 228 runs reported errors.
+  - The step 1-2 suite still passes in both file and memory modes.
+  - **Not tested:** non-block-mode `.Z` (BSD `compress` can't write one;
+    ncompress's `-C` can).
+- **ds9 tests.** `Tests/decompress.sh` adds committed `.Z` fixtures
+  (`r.reg.Z`, `short.fits.Z`, made by `compress` from `make_fixtures.py`).
+  It checks:
+  - A `.Z` region from the fixture, and with `uncompress`/`compress`
+    hidden from ds9 too.
+  - `.Z` images: `[2]`, first HDU, mecube, and truncated/header-only (these
+    expect "Unable to load", since `.Z` can't say "truncated").
+  - A new "url" section: a local `decompress/httpserve.py` serves plain,
+    `.gz`, `.bz2` (`image/bz2-fits`), `.Z` (`image/x-cfits`), `.zst` and
+    `.lz4` (octet-stream), and each `url` load must match the plain one.
+    It's skipped without `python3`.
+
+  Result on macOS/aqua: 120 passed, 0 failed. Regression suites rerun,
+  all 0 failed: `gzip.sh` 68, `fits.sh` 156+144, `mecube.sh` 120,
+  `array.sh` 154, `mosaic.sh` 26, `backup.sh` 67. Not checked: `imgsvr`
+  (DSS etc.) and HV downloads, which share the url path's logic but need
+  the live services.
 
 ### Step 5: xz (decision needed)
 

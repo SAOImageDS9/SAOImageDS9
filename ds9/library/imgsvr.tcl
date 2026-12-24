@@ -459,18 +459,10 @@ proc IMGSVRParse {varname} {
     set loadParam(file,name) $var(fn)
     set loadParam(file,fn) $loadParam(file,name)
 
-    # may have to convert the file, based on content-encoding
+    # may have to convert the file, based on content-encoding. gzip,
+    # bzip2 and compress need nothing: allocgz decodes them by their first
+    # bytes (fitsy/decompress.C). pack has no decoder in ds9.
     switch -- "$var(encoding)" {
-	bzip2 {
-	    catch {set ch [open "| bunzip2 < $var(fn) " r]}
-	    set loadParam(load,type) channel
-	    set loadParam(channel,name) $ch
-	}
-	compress {
-	    catch {set ch [open "| uncompress < $var(fn) " r]}
-	    set loadParam(load,type) channel
-	    set loadParam(channel,name) $ch
-	}
 	pack {
 	    catch {set ch [open "| pcat $var(fn) " r]}
 	    set loadParam(load,type) channel

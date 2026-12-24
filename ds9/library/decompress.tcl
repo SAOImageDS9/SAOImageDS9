@@ -6,9 +6,12 @@ package provide DS9 1.0
 
 # Read compressed non-FITS files (regions, catalogs, plot data, contours)
 # The format is taken from the file's first bytes, not its name.
-# gzip, bzip2, zstd and lz4 are decoded inside ds9 by [fitsy decompress]
-# (fitsy/decompress.C, the vendored libraries), so they work on every
-# platform. .Z and xz still need the matching program on the PATH.
+# gzip, bzip2, zstd, lz4 and .Z are decoded inside ds9 by [fitsy
+# decompress] (fitsy/decompress.C: the vendored libraries, and its own
+# LZW decoder for .Z), so they work on every platform. xz still needs the
+# xz program on the PATH.
+# A .Z file has no end marker or checksum, so one cut short at a code
+# boundary decodes to less data without an error, as with uncompress.
 
 # The whole file is decompressed into memory. [zlib push gunzip] would
 # stream, but on a truncated file it never reaches eof, so [read] hangs.
@@ -56,8 +59,8 @@ proc DecompressData {fn} {
 	gzip -
 	bzip2 -
 	zstd -
-	lz4 {return [fitsy decompress $fn]}
-	compress {set cmds {{uncompress -c} {gzip -dc}}}
+	lz4 -
+	compress {return [fitsy decompress $fn]}
 	xz {set cmds {{xz -dc}}}
     }
 

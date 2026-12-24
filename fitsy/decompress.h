@@ -17,6 +17,13 @@
 // Anything that is not a known signature is NONE and passes through
 // unchanged, as gzopen does.
 //
+// .Z (Unix compress, LZW) is decoded by code here; there is no library.
+// Unlike the others it has no end marker and no checksum, so a .Z file cut
+// short at a code boundary cannot be told from a whole one: it decodes to
+// less data, without an error. (gzip -d and uncompress cannot tell either.)
+// FITS images still refuse it, since the header says how much data there
+// must be.
+//
 // Every format reads back-to-back members (gzip, bzip2) or frames
 // (zstd, lz4), as the command-line tools do. Data after the last gzip
 // or bzip2 member that is not another member is ignored, again as the
@@ -65,6 +72,9 @@ class FitsDecompress {
   ssize_t readBzip2(char*, size_t);
   ssize_t readZstd(char*, size_t);
   ssize_t readLz4(char*, size_t);
+  ssize_t readCompress(char*, size_t);
+  int lzwCode(int*);
+  void lzwAlign();
 
  public:
   // fn: a file name. fd: an open descriptor, which this takes over and

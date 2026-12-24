@@ -1,9 +1,10 @@
 # TODO: decompress with the vendored libraries, not external programs
 
-Status (2026-12-23): **steps 1 and 2 done** on branch `decompress`. Step 1
-is committed (`a0c71163e`); step 2 is not committed yet. Regions, catalogs,
-Prism, plots and contours now decode gzip, bzip2, zstd and lz4 in-process.
-Step 3 (FITS images) is next. What was built and how it was tested is
+Status (2026-12-23): **steps 1-3 done** on branch `decompress`. Steps 1 and
+2 are committed (`a0c71163e`, `9792e829b`; Tests repo `c45678e` on its own
+`decompress` branch); step 3 is not committed yet. Regions, catalogs, Prism,
+plots, contours **and FITS images** now decode gzip, bzip2, zstd and lz4
+in-process. Step 4 (`.Z`) is next. What was built and how it was tested is
 recorded under each step.
 
 Original status (2026-12-22): plan only. Written on the
@@ -296,6 +297,67 @@ This is the riskiest step: it touches the C++ path that loads images.
     (`FitsFile::parse` in `FitsAllocGZ`).
   - That `nrrd`'s "no allocgz loader" exception (`load.tcl:194`) is still
     right.
+
+**As built (2026-12-23):**
+
+- **fitsy.** `FitsStream<gzFile>` became `FitsStream<FitsDecompress*>`:
+  `read`/`close` were specialised in `strm.C`, and all seven explicit
+  instantiations were retargeted. `allocgz.h`'s classes are templated on it
+  (the class names didn't change, so nothing that names them changed).
+  `allocgz.C` builds a `FitsDecompress` from the file name, or from the
+  dup'd stdin descriptor (the Windows `_setmode` stays). No `gzFile`
+  specialisation is left; `socketgz`'s `gzStream` is unrelated and
+  unchanged.
+- **Decode errors reach the user.** On -1 the stream read calls
+  `internalError(error())`, and `ProcessLoad` appends that to its message:
+  "Unable to load fits …: bzip2: truncated data", or "…: no decoder for xz".
+- **tksao.** The two casts in `fitsimage.C` (`fits2OpenExt`, `fits2NextHDU`)
+  now name `FitsStream<FitsDecompress*>`. One comment in `basecommand.C`
+  and one in `hips.C` were reworded. Nothing in `tksao/` names `gzFile` any
+  more.
+- **`load.tcl`.** `BZip2File` is deleted. `GzipFile` is replaced by
+  `CompressedFile`, which picks `allocgz` from `DecompressType`: gzip,
+  bzip2, zstd and lz4, **and xz**, so an xz load fails with "no decoder for
+  xz" rather than falling through to "not a FITS file". It has no `catch`,
+  so its `return 1` really returns: the swallowed return is fixed. A gzip
+  file named `.Z` used to be sent to `uncompress`; now it isn't.
+  `CompressFile` (`.Z` by name, external `uncompress`) stays until step 4.
+- **`catfits.tcl`, `drop.tcl`.** Both use `DecompressType` (x11/aqua; win32
+  was already all-`allocgz`).
+- **Unchanged and checked:** `backup.tcl`'s `allocgz` cases;
+  `FitsFile::parse` still splits `foo.fits.bz2[2]`; the nrrd "no allocgz
+  loader" exception is still right (there's no NRRD `AllocGZ` class; the
+  `FitsNRRDStream` instantiation is just retargeted).
+- **A false alarm, written down so nobody chases it again:** a truncated
+  `.fits.gz` can load without error when the cut falls *after* the HDU
+  asked for. The reader stops once that HDU is read, exactly as it does
+  for a plain file whose later HDUs are missing. Tests have to cut inside
+  data the reader needs: `[3]` of a half file, or a 60-byte file.
+- **Tests:** `Tests/decompress.sh` gained "images" and "stdin" sections,
+  with committed fixtures `decompress/short.fits.{zst,lz4,xz}` (from
+  `mecube/short.fits`). They check:
+  - `[2]` and the first HDU from `.gz/.zst/.lz4/.bz2` match the plain
+    file's `saveimage` hash.
+  - `mecube` of each has 3 slices.
+  - A plain file forced through `allocgz` (the Windows path) matches.
+  - A gzip file named `.bz2` loads.
+  - Truncated (`[3]` of half the file) and header-only files of each format
+    error and leave the frame empty.
+  - xz reports "no decoder for xz".
+  - `-TAB` WCS (`wcs2/ngc4579_test_LL1_cube.fits`) from `.gz`/`.bz2` gives
+    the same `pan wcs` as the plain file.
+  - `mosaicimage iraf` of a `.bz2` `mosaic/ds9_2amp.fits` matches the
+    plain file.
+  - `ds9 -fits '-[2]' < short.fits.zst` loads and matches.
+
+  Result on macOS/aqua: 106 passed, 0 failed.
+- **Regression suites** (macOS/aqua, 2026-12-23), all 0 failed:
+  `gzip.sh` 68, `fits.sh` 156+144, `mecube.sh` 120, `array.sh` 154,
+  `mosaic.sh` 26, `mosaicwcs.sh`, `backup.sh` 67, and `hips.sh`: all ten
+  of its sub-suites (HiPS tiles fall back to this loader). `cat.sh` had 4
+  failures, all VizieR returning `404 Not Found` for 2MASS (`II/246/out`):
+  a remote server, not the image loader. Not run: the rest of `io.sh`
+  (2h+), Linux, Windows.
 
 ### Step 4: `.Z` decoder
 

@@ -6,43 +6,43 @@
 #define __fitsallocgz_h__
 
 #include "strm.h"
-#include "zlib.h"
+#include "decompress.h"
 
-class FitsAllocGZ : public virtual FitsStream<gzFile> {
+class FitsAllocGZ : public virtual FitsStream<FitsDecompress*> {
 public:
   FitsAllocGZ(const char*);
   virtual ~FitsAllocGZ();
 };
 
-class FitsFitsAllocGZ : public FitsAllocGZ, public FitsFitsStream<gzFile> {
+class FitsFitsAllocGZ : public FitsAllocGZ, public FitsFitsStream<FitsDecompress*> {
 public:
   FitsFitsAllocGZ(const char* fn, FlushMode flush) 
-    : FitsAllocGZ(fn), FitsFitsStream<gzFile>(flush) {}
+    : FitsAllocGZ(fn), FitsFitsStream<FitsDecompress*>(flush) {}
   FitsFitsAllocGZ(const char* fn, ScanMode mode, FlushMode flush) 
-    : FitsAllocGZ(fn), FitsFitsStream<gzFile>(mode, flush) {}
+    : FitsAllocGZ(fn), FitsFitsStream<FitsDecompress*>(mode, flush) {}
 };
 
-class FitsFitsNextAllocGZ : public FitsFitsNextStream<gzFile> {
+class FitsFitsNextAllocGZ : public FitsFitsNextStream<FitsDecompress*> {
 public:
-  FitsFitsNextAllocGZ(FitsFile* prev) : FitsFitsNextStream<gzFile>(prev) {}
+  FitsFitsNextAllocGZ(FitsFile* prev) : FitsFitsNextStream<FitsDecompress*>(prev) {}
 };
 
-class FitsArrAllocGZ : public FitsAllocGZ, FitsArrStream<gzFile> {
+class FitsArrAllocGZ : public FitsAllocGZ, FitsArrStream<FitsDecompress*> {
 public:
   FitsArrAllocGZ(const char* fn, FlushMode flush) 
-    : FitsAllocGZ(fn), FitsArrStream<gzFile>(flush) {}
+    : FitsAllocGZ(fn), FitsArrStream<FitsDecompress*>(flush) {}
 };
 
-class FitsMosaicAllocGZ : public FitsAllocGZ, FitsMosaicStream<gzFile> {
+class FitsMosaicAllocGZ : public FitsAllocGZ, FitsMosaicStream<FitsDecompress*> {
 public:
   FitsMosaicAllocGZ(const char* fn, FlushMode flush) 
-    : FitsAllocGZ(fn), FitsMosaicStream<gzFile>(flush) {}
+    : FitsAllocGZ(fn), FitsMosaicStream<FitsDecompress*>(flush) {}
 };
 
-class FitsMosaicNextAllocGZ : public FitsMosaicNextStream<gzFile> {
+class FitsMosaicNextAllocGZ : public FitsMosaicNextStream<FitsDecompress*> {
 public:
   FitsMosaicNextAllocGZ(FitsFile* prev, FlushMode flush) 
-    : FitsMosaicNextStream<gzFile>(prev, flush) {}
+    : FitsMosaicNextStream<FitsDecompress*>(prev, flush) {}
 };
 
 #endif

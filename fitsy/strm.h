@@ -7,6 +7,7 @@
 
 #include "file.h"
 #include "zlib.h"
+#include "decompress.h"
 
 typedef struct gzStream_ {
   z_stream zstream;

@@ -501,7 +501,7 @@ proc FinishLoad {} {
 }
 
 proc ConvertFitsFile {} {
-    foreach t {Stdin ExternalFits GzipFile BZip2File CompressFile} {
+    foreach t {Stdin ExternalFits CompressedFile CompressFile} {
 	if {[$t]} {
 	    return
 	}
@@ -509,7 +509,7 @@ proc ConvertFitsFile {} {
 }
 
 proc ConvertArrayFile {} {
-    foreach t {Stdin GzipFile BZip2File CompressFile} {
+    foreach t {Stdin CompressedFile CompressFile} {
 	if {[$t]} {
 	    return
 	}
@@ -537,20 +537,6 @@ proc Stdin {} {
     return 0
 }
 
-proc BZip2File {} {
-    global loadParam
-
-    if { [regexp {(.*)\.bz2($|\[)} $loadParam(file,name) matched root] } {
-	if {[catch {set ch [open "| bunzip2 < $root.bz2 " r]}]} {
-	    return 0
-	}
-	set loadParam(load,type) channel
-	set loadParam(channel,name) $ch
-	return 1
-    }
-    return 0
-}
-
 proc CompressFile {} {
     global loadParam
 
@@ -565,7 +551,14 @@ proc CompressFile {} {
     return 0
 }
 
-proc GzipFile {} {
+# A compressed file, known by its first bytes rather than its name
+# (DecompressType, decompress.tcl). The allocgz loader reads it through
+# fitsy/decompress.C: gzip, bzip2, zstd and lz4 are decoded inside ds9,
+# with no external program. xz goes there too, so that the load fails
+# with the decoder's "no decoder for xz" in the message instead of
+# falling through to "not a FITS file". .Z is still CompressFile's
+# (TODO_decompress.md step 4).
+proc CompressedFile {} {
     global loadParam
 
     set fn $loadParam(file,name)
@@ -574,13 +567,12 @@ proc GzipFile {} {
 	set fn [string range $fn 0 [expr $id-1]]
     }
 
-    catch {
-	set ch [open $fn r]
-	fconfigure $ch -encoding iso8859-1 -translation binary
-	set bb [read $ch 2]
-	close $ch
-	binary scan $bb H4 cc
-	if {$cc == {1f8b}} {
+    switch -- [DecompressType $fn] {
+	gzip -
+	bzip2 -
+	zstd -
+	lz4 -
+	xz {
 	    set loadParam(load,type) allocgz
 	    set loadParam(file,fn) $loadParam(file,name)
 	    return 1

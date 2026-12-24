@@ -23,16 +23,10 @@ proc FITSRead {t fn} {
     switch $ds9(wm) {
 	x11 -
 	aqua {
-	    # compressed?
-	    catch {
-		set ch [open $fn r]
-		fconfigure $ch -encoding iso8859-1 -translation binary
-		set bb [read $ch 2]
-		close $ch
-		binary scan $bb H4 cc
-		if {$cc == {1f8b}} {
-		    set load allocgz
-		}
+	    # compressed? by the first bytes, as the loader decides
+	    # (CompressedFile in load.tcl); allocgz decodes them
+	    switch -- [DecompressType $fn] {
+	        gzip - bzip2 - zstd - lz4 - xz {set load allocgz}
 	    }
 	}
 	win32 {

@@ -1,13 +1,16 @@
 # TODO: decompress with the vendored libraries, not external programs
 
-Status (2026-12-23): **steps 1-4 done** on branch `decompress`. Steps 1-3
-are committed (`a0c71163e`, `9792e829b`, `d67de3a37`; Tests repo `c45678e`,
-`4deb779` on its own `decompress` branch); step 4 is not committed yet.
-Regions, catalogs, Prism, plots, contours and FITS images, including URL,
-image-server and HV downloads, now decode gzip, bzip2, zstd, lz4 **and .Z**
-in-process. The only external decoders left are xz (step 5, decision
-needed) and the obsolete `pack` encoding's `pcat`. What was built and how
-it was tested is recorded under each step.
+Status (2026-12-23): **steps 1-4 done and committed** on branch
+`decompress` (`a0c71163e`, `9792e829b`, `d67de3a37`, `e0de25776`; Tests repo
+`c45678e`, `4deb779`, `ef4f622` on its own `decompress` branch). **Step 5
+decided: xz stays external (option A); nothing to build.** Regions,
+catalogs, Prism, plots, contours and FITS images, including URL,
+image-server and HV downloads, decode gzip, bzip2, zstd, lz4 and .Z
+in-process. The only external decoders left are `xz` and the obsolete
+`pack` encoding's `pcat`. Not pushed. Tested on macOS/aqua only: Linux and
+**Windows** are still to do, and Windows is the reason for this work. The
+open items are at the end of step 6. What was built and how it was tested
+is recorded under each step.
 
 Original status (2026-12-22): plan only. Written on the
 Linux box after a survey of `master` (`127ba35dd`), to be carried out on macOS.
@@ -437,7 +440,20 @@ branch from `DecompressData`.
   (DSS etc.) and HV downloads, which share the url path's logic but need
   the live services.
 
-### Step 5: xz (decision needed)
+### Step 5: xz — decided 2026-12-23: option A, keep the external program
+
+**Decision: option A.** Nothing was vendored and no code changed. As
+things stand after step 4:
+
+- Non-FITS files (regions, catalogs, plots, contours) decode xz with
+  `xz -dc` from `DecompressData`. Without the program they fail with "no
+  decoder for xz".
+- FITS images have no xz path. `CompressedFile` sends xz to `allocgz`, so
+  the load fails with "Unable to load fits …: no decoder for xz" rather
+  than "not a FITS file". `decompress.sh` checks that message.
+- Revisit option B only if xz FITS files turn up in practice.
+
+The options as written:
 
 - **Option A (current recommendation):** keep the external `xz -dc` in
   `DecompressData` for non-FITS files only. xz-compressed regions and images
@@ -475,9 +491,32 @@ branch from `DecompressData`.
   compressed extension must load normally.
 - Run on all three platforms. Windows is the reason for this work.
 
+**Status (2026-12-23):** done on macOS/aqua as recorded under steps 2-4
+(`decompress.sh` 120/120), except for these open items:
+
+- **Linux and Windows runs.** Not done. On Windows, check especially plain
+  FITS images through `allocgz` and the non-ASCII path region.
+- **`.bz2` and `.gz` fixtures** are still made at run time with
+  `bzip2`/`gzip` (bzip2 is skipped if absent, gzip is required). Only
+  `.zst`, `.lz4`, `.Z` and `.xz` are committed. Cygwin normally has both
+  tools; commit `.bz2` fixtures if a Windows test box doesn't.
+- **A plain file with a compressed name** (e.g. an uncompressed `foo.reg.gz`)
+  isn't checked. `DecompressType` returns `{}` for it, so it should load as
+  plain; the reverse (gzip data named `.reg` or `.bz2`) is checked.
+- **xz regions** are skip-guarded on `xz` and so have never run on this Mac.
+- **Non-block-mode `.Z`** is untested (see step 4).
+- **Image-server and HV downloads** aren't exercised (they need the live
+  services). The URL path, which shares their logic, is tested.
+
 ## Order
 
 Steps 1–2 remove every external program for bzip2, zstd and lz4 when loading
 regions, catalogs, plots and contours. That fixes the Windows failure and
 doesn't touch image loading. Land them first as one PR (with tests), step 3 as
 a second PR, then step 4. Step 5 waits on a decision.
+
+**As it stands (2026-12-23):** all four steps are one commit each on the
+`decompress` branch, in order, so they can go up as one PR or be split at
+`9792e829b` (steps 1-2) and `d67de3a37` (step 3) as planned. The Tests repo's
+`decompress` branch has the matching tests in three commits, which land
+alongside. Step 5 needs no PR.

@@ -3771,7 +3771,7 @@ static FitsFile* fits2OpenExt(FitsFile* orig, const char* extname,
     ext = new FitsFitsMMapIncr(buf, FitsFile::RELAXTABLE);
   else if (dynamic_cast<FitsMap*>(orig))
     ext = new FitsFitsMMap(buf, FitsFile::RELAXTABLE);
-  else if (dynamic_cast<FitsStream<gzFile>*>(orig))
+  else if (dynamic_cast<FitsStream<FitsDecompress*>*>(orig))
     ext = new FitsFitsAllocGZ(buf, FitsFile::RELAXTABLE, FitsFile::NOFLUSH);
   else if (dynamic_cast<FitsStream<FILE*>*>(orig))
     ext = new FitsFitsAlloc(buf, FitsFile::RELAXTABLE, FitsFile::NOFLUSH);
@@ -3803,7 +3803,7 @@ static FitsFile* fits2NextHDU(FitsFile* prev)
     return new FitsMosaicNextMMapIncr(prev);
   if (dynamic_cast<FitsMap*>(prev))
     return new FitsMosaicNextMap(prev);
-  if (dynamic_cast<FitsStream<gzFile>*>(prev))
+  if (dynamic_cast<FitsStream<FitsDecompress*>*>(prev))
     return new FitsMosaicNextAllocGZ(prev, FitsFile::NOFLUSH);
   if (dynamic_cast<FitsStream<FILE*>*>(prev))
     return new FitsMosaicNextAlloc(prev, FitsFile::NOFLUSH);

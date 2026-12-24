@@ -8,6 +8,7 @@
 
 #include <iostream>
 #include <sstream>
+#include <vector>
 using namespace std;
 
 #include <tcl.h>
@@ -19,6 +20,7 @@ using namespace std;
 #include "asdf.h"
 #include "xisf.h"
 #include "allocgz.h"
+#include "decompress.h"
 #include "util.h"
 #include "vector.h"
 #include "tkbltVector.h"
@@ -60,6 +62,8 @@ int TclfitsyCmd(ClientData data, Tcl_Interp *interp,
       return fitsy->tiff(argc, argv);
     else if (!strncmp(argv[1], "xisf", 4))
       return fitsy->xisf(argc, argv);
+    else if (!strcmp(argv[1], "decompress"))
+      return fitsy->decompress(argc, argv);
     else if (!strncmp(argv[1], "dir", 3))
       return fitsy->dir(argc, argv);
     else if (!strncmp(argv[1], "open", 4))
@@ -93,7 +97,7 @@ int TclfitsyCmd(ClientData data, Tcl_Interp *interp,
     }
   }
   else {
-    Tcl_AppendResult(interp, "usage: fitsy ?asdf? ?tiff? ?xisf? ?dir? ?open? ?close? ?header? ?istable? ?rows? ?colnum? ?keyword? ?minmax? ?table? ?histogram? ?plot?", NULL);
+    Tcl_AppendResult(interp, "usage: fitsy ?asdf? ?tiff? ?xisf? ?decompress? ?dir? ?open? ?close? ?header? ?istable? ?rows? ?colnum? ?keyword? ?minmax? ?table? ?histogram? ?plot?", NULL);
     return TCL_ERROR;
   }
 }
@@ -123,6 +127,82 @@ TclFITSY::~TclFITSY()
 {
   fitsRelease(fits_);
   fits_ =NULL;
+}
+
+// fitsy decompress <fn>: the decoded contents of a whole compressed
+// file, as a byte array - TODO_decompress.md step 2. ds9/library/
+// decompress.tcl's DecompressData uses it for gzip, bzip2, zstd, lz4 and .Z,
+// so regions, catalogs, plots and contours need no external program.
+// The format comes from the first bytes; a file in no known format comes
+// back unchanged. A truncated or corrupt file is an error, never a short
+// result.
+//
+// The file is read through a Tcl channel and decoded from memory, rather
+// than handed to fopen: a Tcl file name is UTF-8, which fopen on Windows
+// does not take, and the [open] this replaced took any name. Both the
+// compressed and decoded data are in memory at once, as they were with
+// [zlib gunzip].
+int TclFITSY::decompress(int argc, const char* argv[])
+{
+  if (argc != 3) {
+    Tcl_AppendResult(interp_, "usage: fitsy decompress filename", NULL);
+    return TCL_ERROR;
+  }
+
+  Tcl_Channel ch = Tcl_OpenFileChannel(interp_, argv[2], "r", 0);
+  if (!ch)
+    return TCL_ERROR;
+  Tcl_SetChannelOption(interp_, ch, "-translation", "binary");
+
+  vector<char> in;
+  {
+    const Tcl_Size chunk = 1<<20;
+    Tcl_Size rr;
+    do {
+      size_t at = in.size();
+      in.resize(at+chunk);
+      rr = Tcl_Read(ch, &in[at], chunk);
+      in.resize(at + (rr > 0 ? rr : 0));
+    } while (rr > 0);
+
+    if (rr < 0) {
+      Tcl_AppendResult(interp_, "fitsy decompress: ", argv[2], ": ",
+		       Tcl_PosixError(interp_), NULL);
+      Tcl_Close(NULL, ch);
+      return TCL_ERROR;
+    }
+  }
+  Tcl_Close(NULL, ch);
+
+  FitsDecompress dd(in.empty() ? NULL : &in[0], in.size());
+
+  // decode straight into the result's bytes, growing as needed
+  Tcl_Obj* res = Tcl_NewByteArrayObj(NULL, 0);
+  Tcl_IncrRefCount(res);
+  size_t cap = in.size()*4 > (1<<20) ? in.size()*4 : (1<<20);
+  size_t len = 0;
+  unsigned char* buf = Tcl_SetByteArrayLength(res, (Tcl_Size)cap);
+
+  ssize_t rr = 0;
+  while (buf && (rr = dd.read((char*)buf+len, cap-len)) > 0) {
+    len += rr;
+    if (len == cap) {
+      cap *= 2;
+      buf = Tcl_SetByteArrayLength(res, (Tcl_Size)cap);
+    }
+  }
+
+  if (!buf || rr < 0) {
+    Tcl_DecrRefCount(res);
+    Tcl_AppendResult(interp_, "fitsy decompress: ", argv[2], ": ",
+		     buf ? dd.error() : "out of memory", NULL);
+    return TCL_ERROR;
+  }
+
+  Tcl_SetByteArrayLength(res, (Tcl_Size)len);
+  Tcl_SetObjResult(interp_, res);
+  Tcl_DecrRefCount(res);
+  return TCL_OK;
 }
 
 // Native ASDF container queries, over the same C++ reader the frame's

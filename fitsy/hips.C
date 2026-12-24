@@ -57,7 +57,7 @@ public:
   // The base destructor only closes a stream whose load failed: a valid
   // one may still be shared by a FitsMosaicNext* and is left to done().
   // Nothing shares a HiPS tile, and the call sites below never call
-  // done(), so every tile that read cleanly leaked its gzFile -- about
+  // done(), so every tile that read cleanly leaked its stream -- about
   // one handle per tile per load, until the descriptor table ran out
   // and ds9 stopped answering. close() is idempotent (see
   // FitsStream<T>::close), so release it either way.

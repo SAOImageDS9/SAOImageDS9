@@ -195,29 +195,32 @@ template <> size_t FitsStream<Tcl_Channel>::read(char* where, size_t size)
 
 template <> void FitsStream<Tcl_Channel>::close() {}
 
-// gzFile
+// FitsDecompress* -- the allocgz loader (allocgz.C): gzip, bzip2, zstd,
+// lz4, or a plain file passed through (TODO_decompress.md step 3)
 
-template <> size_t FitsStream<gzFile>::read(char* where, size_t size)
+template <> size_t FitsStream<FitsDecompress*>::read(char* where, size_t size)
 {
-  // size_t size is unsigned
-  long long ss =size;
-  size_t rr = 0;
-  int r = 0;
+  if (!stream_)
+    return 0;
 
-  do {
-    r = gzread(stream_, where+rr, (ss>B1MB) ? B1MB : ss);
-    ss -= r;
-    rr += r;
-  } while (r>0 && rr<size);
-
-  return rr;
+  // FitsDecompress::read fills the whole buffer unless the data ends or
+  // fails. A failure has no way out of a size_t; it shows as a short read,
+  // which every FITS/array/mosaic caller already refuses (the header says
+  // how much data there must be). The reason goes to internalError, which
+  // ProcessLoad appends to its "Unable to load" message.
+  ssize_t rr = stream_->read(where, size);
+  if (rr < 0) {
+    internalError(stream_->error());
+    return 0;
+  }
+  return (size_t)rr;
 }
 
-template <> void FitsStream<gzFile>::close()
+template <> void FitsStream<FitsDecompress*>::close()
 {
   // NB: idempotent -- see FitsStream<FILE*>::close()
   if (stream_) {
-    gzclose(stream_);
+    delete stream_;
     stream_ = 0;
   }
 }
@@ -395,7 +398,7 @@ template<class T> void FitsStream<T>::error()
 template class FitsStream<FILE*>;
 template class FitsStream<Tcl_Channel>;
 template class FitsStream<int>;
-template class FitsStream<gzFile>;
+template class FitsStream<FitsDecompress*>;
 template class FitsStream<gzStream>;
 
 // FitsFitsStream
@@ -695,7 +698,7 @@ template<class T> void FitsFitsStream<T>::processRelaxTable()
 template class FitsFitsStream<FILE*>;
 template class FitsFitsStream<Tcl_Channel>;
 template class FitsFitsStream<int>;
-template class FitsFitsStream<gzFile>;
+template class FitsFitsStream<FitsDecompress*>;
 template class FitsFitsStream<gzStream>;
 
 template<class T> FitsFitsNextStream<T>::FitsFitsNextStream(FitsFile* p)
@@ -740,7 +743,7 @@ template<class T> FitsFitsNextStream<T>::FitsFitsNextStream(FitsFile* p)
 template class FitsFitsNextStream<FILE*>;
 template class FitsFitsNextStream<Tcl_Channel>;
 template class FitsFitsNextStream<int>;
-template class FitsFitsNextStream<gzFile>;
+template class FitsFitsNextStream<FitsDecompress*>;
 template class FitsFitsNextStream<gzStream>;
 
 template<class T> FitsArrStream<T>::FitsArrStream(FitsFile::FlushMode f)
@@ -789,7 +792,7 @@ template<class T> FitsArrStream<T>::FitsArrStream(FitsFile::FlushMode f)
 template class FitsArrStream<FILE*>;
 template class FitsArrStream<Tcl_Channel>;
 template class FitsArrStream<int>;
-template class FitsArrStream<gzFile>;
+template class FitsArrStream<FitsDecompress*>;
 template class FitsArrStream<gzStream>;
 
 template<class T> FitsNRRDStream<T>::FitsNRRDStream(FitsFile::FlushMode f)
@@ -849,7 +852,7 @@ template<class T> FitsNRRDStream<T>::FitsNRRDStream(FitsFile::FlushMode f)
 template class FitsNRRDStream<FILE*>;
 template class FitsNRRDStream<Tcl_Channel>;
 template class FitsNRRDStream<int>;
-template class FitsNRRDStream<gzFile>;
+template class FitsNRRDStream<FitsDecompress*>;
 template class FitsNRRDStream<gzStream>;
 
 template<class T> FitsMosaicStream<T>::FitsMosaicStream(FitsFile::FlushMode f)
@@ -888,7 +891,7 @@ template<class T> FitsMosaicStream<T>::FitsMosaicStream(FitsFile::FlushMode f)
 template class FitsMosaicStream<FILE*>;
 template class FitsMosaicStream<Tcl_Channel>;
 template class FitsMosaicStream<int>;
-template class FitsMosaicStream<gzFile>;
+template class FitsMosaicStream<FitsDecompress*>;
 template class FitsMosaicStream<gzStream>;
 
 template<class T> FitsMosaicNextStream<T>::FitsMosaicNextStream(FitsFile* p,
@@ -921,5 +924,5 @@ template<class T> FitsMosaicNextStream<T>::FitsMosaicNextStream(FitsFile* p,
 template class FitsMosaicNextStream<FILE*>;
 template class FitsMosaicNextStream<Tcl_Channel>;
 template class FitsMosaicNextStream<int>;
-template class FitsMosaicNextStream<gzFile>;
+template class FitsMosaicNextStream<FitsDecompress*>;
 template class FitsMosaicNextStream<gzStream>;

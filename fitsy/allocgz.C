@@ -9,6 +9,13 @@
 #endif
 #include "allocgz.h"
 
+// The `allocgz' loader. The name is historical: it read through zlib's
+// gzopen, which passes an uncompressed file through unchanged. It now
+// reads through FitsDecompress (decompress.C), which does the same for
+// plain files and also decodes bzip2, zstd, lz4 and .Z -
+// TODO_decompress.md steps 3 and 4. Every allocgz load, stdin and mosaics included, gets them.
+// On Windows every FITS image load is an allocgz load (ProcessLoad).
+
 FitsAllocGZ::FitsAllocGZ(const char* fn)
 {
   parse(fn);
@@ -21,7 +28,6 @@ FitsAllocGZ::FitsAllocGZ(const char* fn)
   if (!pName_)
     return;
 
-  // we need the 'b' for windows...
   if (!strncmp(pName_, "stdin", 5) ||
       !strncmp(pName_, "STDIN", 5) ||
       !strncmp(pName_, "-", 1)) {
@@ -33,10 +39,16 @@ FitsAllocGZ::FitsAllocGZ(const char* fn)
     if (fd != -1)
       _setmode(fd, _O_BINARY);
 #endif
-    stream_ = fd != -1 ? gzdopen(fd, "rb") : NULL;
+    // FitsDecompress takes the descriptor over and closes it
+    stream_ = new FitsDecompress(fd);
   }
   else
-    stream_ = gzopen(pName_, "rb");
+    stream_ = new FitsDecompress(pName_);
+
+  if (!stream_->isValid()) {
+    delete stream_;
+    stream_ = NULL;
+  }
 
   valid_ = stream_ ? 1 : 0;
 }

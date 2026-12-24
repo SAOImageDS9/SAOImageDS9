@@ -1400,6 +1400,7 @@ getFitsHeader : INT {fr->getFitsHeaderCmd($1);}
 	| KEYWORD_ STRING {fr->getFitsHeaderKeywordCmd(1,$2);}
 	| INT KEYWORD_ STRING {fr->getFitsHeaderKeywordCmd($1,$3);}
 	| WCS_ INT {fr->getFitsHeaderWCSCmd($2);}
+	| RESAMPLE_ {fr->getFitsHeaderResampleCmd();}
 	;
 
 getFitsDepth : /* empty */ {fr->getFitsDepthCmd(2);}

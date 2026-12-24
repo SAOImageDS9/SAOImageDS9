@@ -1345,6 +1345,17 @@ void FitsImage::initWCS(FitsHead* hd, const char* yamltext)
   wcsState_ = new WCSState();
 
   astBegin;
+  // record the default WCS's own sky system before wcsSkyFrame() below
+  // replaces it with the display one (AVM output is written in it)
+  if (wcsSystem(ast_,Coord::WCS) && hasWCSEqu(Coord::WCS)) {
+    const char* sys = astGetC(ast_,"System");
+    const char* equ = astGetC(ast_,"Equinox");
+    if (astOK && sys && equ) {
+      wcsState_->nativeSystem_ = sys;
+      wcsState_->nativeEquinox_ = equ;
+    }
+    astClearStatus;
+  }
   wcsSystem(ast_,wcsState_->wcsSystem_);
   if (hasWCSEqu(wcsState_->wcsSystem_))
     wcsSkyFrame(ast_,wcsState_->wcsSkyFrame_);
@@ -3152,6 +3163,16 @@ const char* FitsImage::getWCSDomain(Coord::CoordSystem sys)
 
   const char* domain = astGetC(ast_, "Domain");
   return domain;
+}
+
+int FitsImage::wcsNativeSky(AstFrameSet* ast)
+{
+  if (!wcsState_ || wcsState_->nativeSystem_.empty())
+    return 0;
+
+  astSetC(ast, "System", wcsState_->nativeSystem_.c_str());
+  astSetC(ast, "Equinox", wcsState_->nativeEquinox_.c_str());
+  return astOK;
 }
 
 const char* FitsImage::getWCSSystem(Coord::CoordSystem sys) 

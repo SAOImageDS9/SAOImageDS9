@@ -60,7 +60,7 @@ Last updated 2026-11-29
 
 (3) Removed: Tk 9 has built-in SVG support (the core "svg" photo format), so tksvg is no longer needed. Upstream is now https://github.com/tcltk-depot/tksvg (v0.17), which is a no-op on Tk 9.
 
-(4) Upgraded from 2.0.1. Earlier problems were reported with 2.1.1, but 2.1.2 gives byte-identical saveimage jpeg/tiff output to 2.0.1 on Linux. Local changes: tkimg*Config.sh export for gif/jpeg/png/tiff/window, and the Tcl_Size typedef removed from base/tkimgDecls.h.
+(4) Upgraded from 2.0.1. Earlier problems were reported with 2.1.1, but 2.1.2 gives byte-identical saveimage jpeg/tiff output to 2.0.1 on Linux. Local changes: tkimg*Config.sh export for gif/jpeg/png/tiff/window, and the Tcl_Size typedef removed from base/tkimgDecls.h. tiff/tiff.c `CommonWrite`: a `-metadata` key `XMP` (bytes) is written as TIFFTAG_XMLPACKET (tag 700), for AVM in `saveimage tiff` (TODO_avm_write.md).
 
 (5) tls: exports tlsConfig.sh (TEA_EXPORT_CONFIG) and adds `package provide Tls` to library/tls.tcl. The earlier acinclude.m4 static-LIBEXT tweak is upstream as of 2.0.1. The BuildInfoCommand static-link clash with tktable is fixed on the tktable side (made static there) instead of renaming it in tls.
 
@@ -85,6 +85,6 @@ Last updated 2026-11-29
 
 (15) xpa: `LICENSE` and `README` say MIT, which replaced the GPL-2.0-or-later terms still in the older `copyright` file.
 
-(16) ast: locally patched for native ASDF/GWCS reading. It carries the YamlChan fixes (mostly `src/yamlchan.c`) that upstream 9.5.0 does not yet include; they are listed in `TODO_ASDF.md` under "The AST bugs" and prepared for upstream as the `fix/yamlchan-asdf-all` branch. The top-level `make.include` also passes `-DYAML_BACKEND="libyaml"` itself, because the checked-in `configure` predates upstream's `m4/ast_yaml.m4`. Without that define every YamlChan read returns NULL and GWCS reading silently stops working.
+(16) ast: locally patched for native ASDF/GWCS reading. It carries the YamlChan fixes (mostly `src/yamlchan.c`) that upstream 9.5.0 does not yet include; they are listed in `TODO_ASDF.md` under "The AST bugs" and prepared for upstream as the `fix/yamlchan-asdf-all` branch. The top-level `make.include` also passes `-DYAML_BACKEND="libyaml"` itself, because the checked-in `configure` predates upstream's `m4/ast_yaml.m4`. Without that define every YamlChan read returns NULL and GWCS reading silently stops working. `src/fitschan.c` also carries a backport of upstream commit 145eae2ab ([Starlink/ast#95](https://github.com/Starlink/ast/pull/95), released in 9.6.0) for ecliptic EQUINOX. Before it, an ecliptic header's EQUINOX was ignored on read and written back as an MJD (51544.5 for J2000). Drop the backport when updating to 9.6.0 or later.
 
 License column: identifiers are SPDX where one fits. "TCL" is the Tcl/Tk BSD-style license (`license.terms`) and its close copies (pdf4tcl, scidthemes, tkcon, tktable, tkdnd, tls). SAO packages with no license file of their own (ds9, fitsy, tksao, vector, tclxmlrpc, and the platform directories) point their source headers at the top-level `copyright` file, which is GPL version 3 only. tclsignal is a historical permission notice (HPND-style) from Schwartz Computer Consulting Services; tclxml is a permissive "free for any purpose, keep this notice" license from Zveno, Explain and ACSys.

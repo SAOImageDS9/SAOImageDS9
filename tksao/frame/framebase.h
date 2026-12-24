@@ -36,6 +36,7 @@ protected:
 
   void saveFitsResampleFits(OutFitsStream&);
   void saveFitsResampleKeyword(OutFitsStream&, FitsHead&);
+  int saveFitsResampleWCS(FitsHead&, const char*, int);
   void setBinCursor();
 
   virtual void updateBin(const Matrix&);
@@ -79,6 +80,7 @@ public:
   void saveFitsResampleFileCmd(const char*);
   void saveFitsResampleChannelCmd(const char*);
   void saveFitsResampleSocketCmd(int);
+  void getFitsHeaderResampleCmd();
 
   // IIS Commands
   void iisCursorModeCmd(int);

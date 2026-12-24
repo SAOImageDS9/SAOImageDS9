@@ -335,6 +335,27 @@ void FrameBase::saveFitsResampleSocketCmd(int ss)
     saveFitsResample(str);
 }
 
+// The FITS-WCS header of the view as 'save fits resample' would write
+// it: the frame's widget size (NAXIS1/2) and its WCS as FITS-WCS cards,
+// one 80-char card per line, in the file's own sky system whatever
+// 'wcs sky' says. Empty if the frame has no WCS or AST can't express it
+// as FITS-WCS. Used to write AVM into saveimage output.
+void FrameBase::getFitsHeaderResampleCmd()
+{
+  FitsHead hd(options->width, options->height, 1, -32);
+  if (!saveFitsResampleWCS(hd, "FITS-WCS", 1))
+    return;
+
+  char* cptr = hd.cards();
+  for (int ii=0; ii<hd.ncard(); ii++, cptr+=FTY_CARDLEN) {
+    char card[FTY_CARDLEN+2];
+    memcpy(card, cptr, FTY_CARDLEN);
+    card[FTY_CARDLEN] = '\n';
+    card[FTY_CARDLEN+1] = '\0';
+    Tcl_AppendResult(interp, card, NULL);
+  }
+}
+
 void FrameBase::zoomAboutCmd(const Vector& zz, const Vector& vv)
 {
   Vector az = ((Vector&)zz).abs();

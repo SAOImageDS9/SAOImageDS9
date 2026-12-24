@@ -1423,6 +1423,13 @@ f     - AST_WRITEFITS: Write all cards out to the sink function
 *        alternate ones.  Together these stop a FrameSet whose celestial
 *        axes cannot be described this way from being written out as a
 *        header of SIP coefficients with no CTYPE or CRPIX cards.
+*     23-DEC-2026 (DS9):
+*        Backport of upstream 145eae2ab (in v9.6.0): in WcsSkyFrame, test
+*        for ecliptic axes with the system code "E" that WcsCelestial
+*        gives them, not "ECL", so the EQUINOX of an ecliptic header is
+*        used; in SkySys, store the Equinox of an ecliptic SkyFrame as the
+*        Besselian or Julian epoch WcsSkyFrame reads it as, not an MJD
+*        (EQUINOX was written as 51544.5 for J2000).
 *class--
 */
 
@@ -30091,6 +30098,9 @@ static int SkySys( AstFitsChan *this, AstSkyFrame *skyfrm, int wcstype,
       isys = RADEC;
       SetItemC( &(store->radesys), 0, 0, s, "GAPPT", status );
    } else if( !Ustrcmp( sys, "Ecliptic", status ) ){
+/* With no RADESYS, WcsSkyFrame reads an EQUINOX below 1984.0 as a
+   Besselian epoch and any other as a Julian epoch. */
+      eq = ( palEpb( eq ) < 1984.0 ) ? palEpb( eq ) : palEpj( eq );
       isys = ECLIP;
    } else if( !Ustrcmp( sys, "Helioecliptic", status ) ){
       eq = AST__BAD;
@@ -39525,7 +39535,7 @@ static AstSkyFrame *WcsSkyFrame( AstFitsChan *this, FitsStore *store, char s,
 /* If we have an equatorial or ecliptic system, issue a warning that a default
    equinox has been adopted. */
       if( ( !strcmp( sys, "EQU" ) && radesys != ICRS && radesys != GAPPT ) ||
-          !strcmp( sys, "ECL" ) ){
+          ( !strcmp( sys, "E" ) && equinox != AST__BAD ) ){
          sprintf( buf, "The original FITS header did not specify the "
                   "reference equinox. A default value of %c%.8g was "
                   "assumed.", bj, equinox );
@@ -39639,7 +39649,7 @@ static AstSkyFrame *WcsSkyFrame( AstFitsChan *this, FitsStore *store, char s,
 
 /* For equatorial and ecliptic systems, store the epoch of the reference
    equinox in the SkyFrame. */
-      if( ( !strcmp( sys, "EQU" ) || !strcmp( sys, "ECL" ) ) &&
+      if( ( !strcmp( sys, "EQU" ) || !strcmp( sys, "E" ) ) &&
           equinox != AST__BAD ) astSetEquinox( ret, eqmjd );
 
 /* If either of the CNAME keywords is set, use it as the axis label. */

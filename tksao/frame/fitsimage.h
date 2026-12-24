@@ -60,6 +60,11 @@ class WCSState {
 
   Coord::CoordSystem wcsSystem_; // current state of ast_
   Coord::SkyFrame wcsSkyFrame_; // current state of ast_
+
+  // the default WCS's own sky System/Equinox, as read from the file,
+  // before wcsSkyFrame_ changes ast_; empty if not celestial
+  std::string nativeSystem_;
+  std::string nativeEquinox_;
 };
 
 // A region of a HEALPix window that the current window can't place
@@ -203,6 +208,10 @@ class FitsImage {
  public:
   AstFrameSet* ast_;  // ast frameset;
   const char* encoding_; // ast encoding of original header
+
+  // set a copy of ast_, current frame the default WCS, back to the
+  // file's own sky system; 0 if none was recorded
+  int wcsNativeSky(AstFrameSet*);
 
  private:
   char* root(const char*);

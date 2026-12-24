@@ -147,6 +147,11 @@ proc SaveImagePhoto {fn format} {
     TileCanvasSuspend
     HiPSDeepStatusSuspend
     set rr [catch {image create photo -format window -data $ds9(canvas)} ph]
+    # AVM: the WCS of the grab, read before anything can change the view
+    set avm {}
+    if {!$rr} {
+	set avm [AVMSaveImagePacket $ph]
+    }
     HiPSDeepStatusResume
     TileCanvasResume
     if {$rr} {
@@ -157,12 +162,27 @@ proc SaveImagePhoto {fn format} {
 
     try {
 	switch -- $format {
-	    gif {GIFWritePhoto $ph $fn}
-	    png {$ph write $fn -format $format}
-	    jpeg {$ph write $fn \
-		      -format [list $format -quality $saveimage(jpeg,quality)]}
-	    tiff {$ph write $fn \
-		      -format [list $format -compression $saveimage(tiff,compress)]}
+	    gif {
+		GIFWritePhoto $ph $fn
+		AVMEmbedFile $fn $format $avm
+	    }
+	    png {
+		$ph write $fn -format $format
+		AVMEmbedFile $fn $format $avm
+	    }
+	    jpeg {
+		$ph write $fn \
+		    -format [list $format -quality $saveimage(jpeg,quality)]
+		AVMEmbedFile $fn $format $avm
+	    }
+	    tiff {
+		set opts [list -format \
+			      [list $format -compression $saveimage(tiff,compress)]]
+		if {$avm != {}} {
+		    lappend opts -metadata [dict create XMP $avm]
+		}
+		$ph write $fn {*}$opts
+	    }
 	}
     } finally {
 	image delete $ph

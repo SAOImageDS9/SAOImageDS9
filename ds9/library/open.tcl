@@ -128,9 +128,18 @@ proc OpenDialog {format {layer {}} {mode {}}} {
 
     # File > Open (format fits) takes whatever the file turns out to be:
     # an ASDF, XISF, TIFF or photo file picked there goes to its own
-    # loader rather than failing as FITS
-    if {$format == {fits} && $fn != {} && [FileSniffType $fn] ne {fits}} {
-	set format auto
+    # loader rather than failing as FITS. ASDF and XISF take their own
+    # format, not auto, so the array/image chooser below is offered just
+    # as from File > Open ASDF/XISF (auto would only ask when the file
+    # has no default array, leaving e.g. a Roman dq mask unreachable)
+    if {$format == {fits} && $fn != {}} {
+	set sniff [FileSniffType $fn]
+	switch -- $sniff {
+	    fits {}
+	    asdf -
+	    xisf {set format $sniff}
+	    default {set format auto}
+	}
     }
 
     set sys wcs

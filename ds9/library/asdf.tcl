@@ -840,12 +840,16 @@ proc AsdfArrayTreeOK {tv} {
 # the picker was cancelled. Anything else (a path already given, an
 # unreadable file, one obvious array) passes through unchanged for
 # LoadAsdfFile to handle and report as usual.
-proc AsdfCommandLineName {fn} {
+#
+# With always set (drag and drop), the picker is offered even when the
+# file has a default array, as File -> Open does: otherwise a Roman file's
+# `data' loads silently and its dq or other arrays cannot be reached.
+proc AsdfCommandLineName {fn {always 0}} {
     lassign [AsdfSplitPath $fn] base path
     if {$path ne {} || [catch {AsdfArrays $base} entries]} {
 	return $fn
     }
-    if {[AsdfDefaultPath $entries] ne {}} {
+    if {!$always && [AsdfDefaultPath $entries] ne {}} {
 	return $fn
     }
     set rows [AsdfLoadableArrays $entries]

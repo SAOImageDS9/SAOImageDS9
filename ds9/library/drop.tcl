@@ -285,9 +285,9 @@ proc LoadDrop { filenames } {
             .tiff {DropCmd ProcessTIFFCmd [list $infile] {{} {}}}
 
             .asdf {
-                # as on the command line, ask which array if there is
-                # no default one. {} means the picker was cancelled.
-                set item [AsdfCommandLineName $infile]
+                # ask which array, even when there is a default one,
+                # as File > Open does. {} means the picker was cancelled.
+                set item [AsdfCommandLineName $infile 1]
                 if {$item ne {}} {
                     DropCmd ProcessAsdfCmd [list $item] {{} {}}
                 }
@@ -300,7 +300,7 @@ proc LoadDrop { filenames } {
                 # is recognized by its first bytes
                 switch [FileSniffType $infile] {
                     asdf {
-                        set item [AsdfCommandLineName $infile]
+                        set item [AsdfCommandLineName $infile 1]
                         if {$item ne {}} {
                             DropCmd ProcessAsdfCmd [list $item] {{} {}}
                         }

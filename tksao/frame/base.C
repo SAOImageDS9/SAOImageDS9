@@ -512,6 +512,7 @@ Base::Base(Tcl_Interp* i, Tk_Canvas c, Tk_Item* item)
   undoMarkerType = NONE;
 
   editMarker = NULL;
+  editMarkerId_ = 0;
   compositeMarker = NULL;
 
   regionStatsCallback_ =NULL;

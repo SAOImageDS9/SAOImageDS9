@@ -175,6 +175,7 @@ public:
 
   Vector markerBegin;        // marker move begin in image coords
   Marker* editMarker;        // pointer to current being edited/moved/rotated
+  int editMarkerId_;         // its id, to check it is still live
   Composite* compositeMarker; // pointer to current composite marker
 
   Vector cursor; // current cursor position in REF coords
@@ -466,6 +467,8 @@ public:
   void markerListXMLFooter(ostream&);
   void markerListSAOtngHeader(ostream&,Coord::CoordSystem, Coord::SkyFrame, Coord::SkyFormat);
   void markerUndo(Marker*, UndoMarkerType);
+  void setEditMarker(Marker*);
+  Marker* liveEditMarker();
 
   void parseMarker(MarkerFormat,istream&);
   int postscriptProc(int prepass);

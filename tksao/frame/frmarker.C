@@ -4490,7 +4490,7 @@ void Base::markerEditBeginCmd(int id, int hh)
       markerUndo(mm, EDIT);
       regionStatsInteractiveBegin();
 
-      editMarker = mm;
+      setEditMarker(mm);
       editMarker->editBegin(hh);
       return;
     }
@@ -4509,7 +4509,7 @@ void Base::markerEditBeginCmd(const Vector& vv, int hh)
       markerUndo(mm, EDIT);
       regionStatsInteractiveBegin();
 
-      editMarker = mm;
+      setEditMarker(mm);
       editMarker->editBegin(hh);
       return;
     }
@@ -4519,9 +4519,38 @@ void Base::markerEditBeginCmd(const Vector& vv, int hh)
   editMarker = NULL;
 }
 
+// editMarker is set when an interactive edit or rotate begins and used
+// until it ends, but the marker can leave its list in between: deleted
+// (moved to the undo list, and freed by the next delete), cut, or
+// recreated by a HEALPix recentre. Rather than clear editMarker at every
+// one of those sites, check it is still a live marker before each use.
+// Match the id too, in case a new marker was allocated at the old address.
+void Base::setEditMarker(Marker* mm)
+{
+  editMarker = mm;
+  editMarkerId_ = mm ? mm->getId() : 0;
+}
+
+Marker* Base::liveEditMarker()
+{
+  if (!editMarker)
+    return NULL;
+
+  List<Marker>* lists[] = {&userMarkers, &catalogMarkers, &footprintMarkers};
+  for (int ll=0; ll<3; ll++) {
+    for (Marker* mm=lists[ll]->head(); mm; mm=mm->next()) {
+      if (mm == editMarker && mm->getId() == editMarkerId_)
+	return mm;
+    }
+  }
+
+  editMarker = NULL;
+  return NULL;
+}
+
 void Base::markerEditMotionCmd(const Vector& vv, int hh)
 {
-  if (editMarker) {
+  if (liveEditMarker()) {
     editMarker->setRenderMode(Marker::XOR);
     editMarker->edit(mapToRef(vv,Coord::CANVAS), hh);
   }
@@ -4531,7 +4560,7 @@ void Base::markerEditMotionCmd(const Vector& vv, int hh)
 
 void Base::markerEditEndCmd()
 {
-  if (editMarker) {
+  if (liveEditMarker()) {
     editMarker->setRenderMode(Marker::SRC);
     editMarker->editEnd();
     regionStatsRegionChanged(editMarker);
@@ -6231,7 +6260,7 @@ void Base::markerRotateBeginCmd(int id)
       if (mm->canRotate()) {
 	markerUndo(mm, EDIT);
 	regionStatsInteractiveBegin();
-	editMarker = mm;
+	setEditMarker(mm);
 	editMarker->rotateBegin();
       }
       return;
@@ -6250,7 +6279,7 @@ void Base::markerRotateBeginCmd(const Vector& v)
     if (mm->isSelected() && mm->canRotate()) {
       markerUndo(mm, EDIT);
       regionStatsInteractiveBegin();
-      editMarker = mm;
+      setEditMarker(mm);
       editMarker->rotateBegin();
       return;
     }
@@ -6262,7 +6291,7 @@ void Base::markerRotateBeginCmd(const Vector& v)
 
 void Base::markerRotateMotionCmd(const Vector& vv, int hh)
 {
-  if (editMarker) {
+  if (liveEditMarker()) {
     editMarker->setRenderMode(Marker::XOR);
     editMarker->rotate(mapToRef(vv,Coord::CANVAS), hh);
   }
@@ -6272,7 +6301,7 @@ void Base::markerRotateMotionCmd(const Vector& vv, int hh)
 
 void Base::markerRotateEndCmd()
 {
-  if (editMarker) {
+  if (liveEditMarker()) {
     editMarker->setRenderMode(Marker::SRC);
     editMarker->rotateEnd();
     regionStatsRegionChanged(editMarker);

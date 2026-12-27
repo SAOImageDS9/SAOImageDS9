@@ -369,6 +369,20 @@ proc MarkerButton {which x y} {
 	return
     }
 
+    # a lost button-up (seen on macOS) leaves the last create unfinished:
+    # its region is still at its zero creation size, invisible and
+    # impossible to hit, so this press would create a second region on
+    # top of it. Finish that create now and let this press stand for its
+    # missing release.
+    switch -- $imarker(motion) {
+	beginCreate -
+	create {
+	    MarkerRelease $which $x $y
+	    UpdateRegionMenu
+	    return
+	}
+    }
+
     # see if we are on a handle
     set h [$which get marker handle $x $y]
     set id [lindex $h 0]

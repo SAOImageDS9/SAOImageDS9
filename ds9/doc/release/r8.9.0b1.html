@@ -590,6 +590,11 @@ once the earlier row has finished blinking. The Footprint table always
 lost them.</li>
 <li>SkyBoT queries work again. They now use IMCCE’s new conesearch
 service; the old address returned “403 Forbidden”.</li>
+<li>SkyBoT queries use the correct mid-exposure time. The hours were
+scaled wrongly, so the time sent was off by up to several hours.</li>
+<li>Catalog and header values are now checked before use. Rows whose
+coordinates, sizes or angles are not numbers are skipped, and braces in
+symbol text are shown as parentheses.</li>
 <li>The mouse wheel now scrolls a sensible amount (3 rows per notch) in
 every table: catalogs, Prism, Footprint, SIA and so on.</li>
 <li>Prism’s temporary files are now removed. DS9 was keeping the file

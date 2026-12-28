@@ -51,11 +51,7 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 	set var(active) 0
 	set var(index) 0
 	set var(font) $ds9(times)
-	switch $ds9(wm) {
-	    x11 {set var(font,size) 10}
-	    aqua {set var(font,size) 16}
-	    win32 {set var(font,size) 14}
-	}
+	set var(font,size) [HVFontSizeDefault]
 	set var(font,weight) normal
 	set var(font,slant) roman
 	set var(init) $init
@@ -120,6 +116,16 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 	$mb.view add separator
 	$mb.view add command -label [msgcat::mc {Page Source}] \
 	    -command "HVPageSourceCmd $varname"
+	$mb.view add separator
+	$mb.view add command -label [msgcat::mc {Larger Text}] \
+	    -command [list HVFontSizeCmd $varname 1] \
+	    -accelerator "${ds9(ctrl)}+"
+	$mb.view add command -label [msgcat::mc {Smaller Text}] \
+	    -command [list HVFontSizeCmd $varname -1] \
+	    -accelerator "${ds9(ctrl)}-"
+	$mb.view add command -label [msgcat::mc {Actual Size}] \
+	    -command [list HVFontSizeCmd $varname 0] \
+	    -accelerator "${ds9(ctrl)}0"
 
 	ThemeMenu $mb.frame 
 	$mb.frame add checkbutton \
@@ -204,6 +210,14 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 
 	bind $w <<Find>> [list HVFindCmd $varname]
 	bind $w <<FindNext>> [list HVFindNextCmd $varname]
+
+	# text size: Ctrl/Cmd +/=, -, 0
+	bind $w <<ZoomIn>> [list HVFontSizeCmd $varname 1]
+	bind $w <<ZoomOut>> [list HVFontSizeCmd $varname -1]
+	bind $w <${ds9(ctrl)}equal> [list HVFontSizeCmd $varname 1]
+	bind $w <${ds9(ctrl)}KP_Add> [list HVFontSizeCmd $varname 1]
+	bind $w <${ds9(ctrl)}KP_Subtract> [list HVFontSizeCmd $varname -1]
+	bind $w <${ds9(ctrl)}0> [list HVFontSizeCmd $varname 0]
 
 	bind $w <<Close>> [list HVDestroy $varname]
 

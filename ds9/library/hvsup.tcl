@@ -2029,6 +2029,44 @@ proc HVFontCB {varname sz args} {
     return "\{$family\} $size $weight $slant"
 }
 
+proc HVFontSizeDefault {} {
+    global ds9
+
+    switch $ds9(wm) {
+	x11 {return 10}
+	aqua {return 16}
+	win32 {return 14}
+    }
+}
+
+# delta 0 restores the default size
+proc HVFontSizeCmd {varname delta} {
+    upvar #0 $varname var
+    global $varname
+
+    global debug
+    if {$debug(tcl,hv)} {
+	puts stderr "HVFontSizeCmd $varname $delta"
+    }
+
+    if {$delta == 0} {
+	set sz [HVFontSizeDefault]
+    } else {
+	set sz [expr {$var(font,size) + $delta}]
+	# HVFontCB subtracts up to 3 for small html sizes
+	if {$sz < 6 || $sz > 40} {
+	    return
+	}
+    }
+    if {$sz == $var(font,size)} {
+	return
+    }
+    set var(font,size) $sz
+
+    # any configure flushes tkhtml's font cache and relayouts the page
+    $var(widget) configure -fontcommand [list HVFontCB $varname]
+}
+
 proc HVNoScriptCB {varname n tag args} {
     upvar #0 $varname var
     global $varname

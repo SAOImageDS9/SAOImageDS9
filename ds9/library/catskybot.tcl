@@ -110,20 +110,30 @@ proc CATSkyBotVOT {varname} {
 	    set exp [string trim [$current(frame) get fits header keyword EXP_TIME]]
 	}
 
-	if {$exp != {} && [string is double $exp]} {
-	    # ok, rebuild epoch
-	    set ttt [split $tt {:}]
-	    set total [expr [lindex $ttt 0]*24.*60. + [lindex $ttt 1]*60. + [lindex $ttt 2] + [expr $exp/2.]]
+	# time fields must be numeric
+	lassign [split $tt {:}] th tm ts
+	if {$tm == {}} {
+	    set tm 0
+	}
+	if {$ts == {}} {
+	    set ts 0
+	}
+	if {[string is double -strict $exp] &&
+	    [string is double -strict $th] &&
+	    [string is double -strict $tm] &&
+	    [string is double -strict $ts]} {
+	    # ok, rebuild epoch at mid exposure
+	    set total [expr {$th*3600. + $tm*60. + $ts + $exp/2.}]
 
-	    set ht [expr int($total/24./60.)]
+	    set ht [expr {int($total/3600.)}]
 	    set hh [format "%02d" $ht]
-	    set total [expr $total - $ht*24.*60.]
+	    set total [expr {$total - $ht*3600.}]
 
-	    set mt [expr int($total/60.)]
+	    set mt [expr {int($total/60.)}]
 	    set mm [format "%02d" $mt]
 
-	    set st [expr $total - $mt*60.]
-	    set ss [format "%02.1f" $st]
+	    set st [expr {$total - $mt*60.}]
+	    set ss [format "%04.1f" $st]
 
 	    set epoch "${dd}T${hh}:${mm}:${ss}"
 	}

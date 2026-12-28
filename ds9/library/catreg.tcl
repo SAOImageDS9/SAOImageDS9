@@ -123,6 +123,10 @@ proc CATReg {varname row interactive resultname} {
 	if {$doEval} {
 	    # define each colunm variable
 	    foreach col $cols {
+		# keep column variables local
+		if {[string first {::} $col] != -1} {
+		    continue
+		}
 		set val [starbase_get $var_(tbldb) $ii \
 			     [starbase_colnum $var_(tbldb) $col]]
 		# here's a tough one-- what to do if the col is blank
@@ -130,7 +134,7 @@ proc CATReg {varname row interactive resultname} {
 		if {[string trim "$val"] == {}} {
 		    set val 0
 		}
-		eval "set \{$col\} \{$val\}"
+		set $col $val
 	    }
 	}
 
@@ -142,14 +146,9 @@ proc CATReg {varname row interactive resultname} {
 	    if {$cond != {}} {
 		set found 0
 
-		# subst any column vars
-		if {[catch {subst $cond} cc]} {
-		    Error "Unable to evaluate condition $cc"
-		    return
-		}
 		# evaluate filter
-		if {[catch {expr $cc} found]} {
-		    Error "Unable to evaluate condition $cc"
+		if {[catch {expr $cond} found]} {
+		    Error "Unable to evaluate condition $cond"
 		    return
 		}
 	    } else {
@@ -182,6 +181,10 @@ proc CATReg {varname row interactive resultname} {
 
 	    # size/angle
 	    set pointprop {}
+	    set sz {}
+	    set sz2 {}
+	    set angle {}
+	    set gfn {}
 	    set szcol {}
 	    set sz2col {}
 	    set angcol {}
@@ -418,6 +421,15 @@ proc CATReg {varname row interactive resultname} {
 		set text "$ii"
 	    }
 
+	    # skip rows with malformed coords, sizes or angles; keep text
+	    # to a single line without braces
+	    if {![CATRegSafe $xx] || ![CATRegSafe $yy] ||
+		![CATRegSafe $sz] || ![CATRegSafe $sz2] ||
+		![CATRegSafe $angle] || [regexp {[\{\}\n\r]} $gfn]} {
+		break
+	    }
+	    set text [string map {\{ ( \} ) \n { } \r { }} $text]
+
 	    # final substitution and append result
 	    # init result for substitutions
 	    if {$interactive} {
@@ -435,4 +447,10 @@ proc CATReg {varname row interactive resultname} {
 	    break
 	}
     }
+}
+
+# is a value a number or sexagesimal (12:34:56.7, 12h34m56.7s, 1.5e-3),
+# or empty?
+proc CATRegSafe {val} {
+    return [regexp {^[-+0-9.:eEdDhHmMsS]*$} [string trim $val]]
 }

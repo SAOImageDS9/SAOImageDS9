@@ -100,6 +100,7 @@ proc PrefsDialog {{which {}}} {
     PrefsDialogHPXOpen
     PrefsDialogExamine
     PrefsDialogHTTP
+    PrefsDialogHV
 
     # Buttons
     set f [ttk::frame $w.buttons]

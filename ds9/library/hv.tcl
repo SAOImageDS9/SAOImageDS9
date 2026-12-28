@@ -6,9 +6,32 @@ package provide DS9 1.0
 
 proc HVDef {} {
     global ihv
+    global phv
 
     set ihv(unique) 0
     set ihv(windows) {}
+
+    # prefs only
+    set phv(font,size) [HVFontSizeDefault]
+}
+
+proc PrefsDialogHV {} {
+    global dprefs
+
+    set w $dprefs(tab)
+
+    $dprefs(listbox) insert {} end -id [ttk::frame $w.hv] \
+	-text [msgcat::mc {Web Viewer}]
+
+    set f [ttk::labelframe $w.hv.params -text [msgcat::mc {Web Viewer}]]
+
+    ttk::label $f.tsize -text [msgcat::mc {Text Size}]
+    ttk::entry $f.size -textvariable phv(font,size) -width 6
+    ttk::label $f.usize -text [msgcat::mc {points}]
+
+    grid $f.tsize $f.size $f.usize -padx 2 -pady 2 -sticky w
+
+    pack $f -side top -fill both -expand true
 }
 
 # Public
@@ -51,11 +74,8 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 	set var(active) 0
 	set var(index) 0
 	set var(font) $ds9(times)
-	switch $ds9(wm) {
-	    x11 {set var(font,size) 10}
-	    aqua {set var(font,size) 16}
-	    win32 {set var(font,size) 14}
-	}
+	global phv
+	set var(font,size) [HVFontSizeValid $phv(font,size)]
 	set var(font,weight) normal
 	set var(font,slant) roman
 	set var(init) $init
@@ -120,6 +140,16 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 	$mb.view add separator
 	$mb.view add command -label [msgcat::mc {Page Source}] \
 	    -command "HVPageSourceCmd $varname"
+	$mb.view add separator
+	$mb.view add command -label [msgcat::mc {Larger Text}] \
+	    -command [list HVFontSizeCmd $varname 1] \
+	    -accelerator "${ds9(ctrl)}+"
+	$mb.view add command -label [msgcat::mc {Smaller Text}] \
+	    -command [list HVFontSizeCmd $varname -1] \
+	    -accelerator "${ds9(ctrl)}-"
+	$mb.view add command -label [msgcat::mc {Actual Size}] \
+	    -command [list HVFontSizeCmd $varname 0] \
+	    -accelerator "${ds9(ctrl)}0"
 
 	ThemeMenu $mb.frame 
 	$mb.frame add checkbutton \
@@ -204,6 +234,14 @@ proc HV {varname title url {init {}} {sync 0} {save 0}} {
 
 	bind $w <<Find>> [list HVFindCmd $varname]
 	bind $w <<FindNext>> [list HVFindNextCmd $varname]
+
+	# text size: Ctrl/Cmd +/=, -, 0
+	bind $w <<ZoomIn>> [list HVFontSizeCmd $varname 1]
+	bind $w <<ZoomOut>> [list HVFontSizeCmd $varname -1]
+	bind $w <${ds9(ctrl)}equal> [list HVFontSizeCmd $varname 1]
+	bind $w <${ds9(ctrl)}KP_Add> [list HVFontSizeCmd $varname 1]
+	bind $w <${ds9(ctrl)}KP_Subtract> [list HVFontSizeCmd $varname -1]
+	bind $w <${ds9(ctrl)}0> [list HVFontSizeCmd $varname 0]
 
 	bind $w <<Close>> [list HVDestroy $varname]
 

@@ -2039,10 +2039,26 @@ proc HVFontSizeDefault {} {
     }
 }
 
+# HVFontCB subtracts up to 3 for small html sizes
+proc HVFontSizeOK {sz} {
+    return [expr {[string is integer -strict $sz] && $sz >= 6 && $sz <= 40}]
+}
+
+# a bad value typed into prefs falls back to the default
+proc HVFontSizeValid {sz} {
+    if {[HVFontSizeOK $sz]} {
+	return $sz
+    }
+    return [HVFontSizeDefault]
+}
+
 # delta 0 restores the default size
+# the size chosen becomes the prefs size for new windows
 proc HVFontSizeCmd {varname delta} {
     upvar #0 $varname var
     global $varname
+
+    global phv
 
     global debug
     if {$debug(tcl,hv)} {
@@ -2053,11 +2069,11 @@ proc HVFontSizeCmd {varname delta} {
 	set sz [HVFontSizeDefault]
     } else {
 	set sz [expr {$var(font,size) + $delta}]
-	# HVFontCB subtracts up to 3 for small html sizes
-	if {$sz < 6 || $sz > 40} {
+	if {![HVFontSizeOK $sz]} {
 	    return
 	}
     }
+    set phv(font,size) $sz
     if {$sz == $var(font,size)} {
 	return
     }

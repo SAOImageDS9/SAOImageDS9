@@ -198,6 +198,10 @@ proc SavePrefs {} {
     puts $ch "global phttp"
     puts $ch "array set phttp \{ [array get phttp] \}"
 
+    global phv
+    puts $ch "global phv"
+    puts $ch "array set phv \{ [array get phv] \}"
+
     global phpxopen
     puts $ch "global phpxopen"
     puts $ch "array set phpxopen \{ [array get phpxopen] \}"

@@ -1,0 +1,15 @@
+ Begin TimeFrame 	# Description of time coordinate system
+#   Title = "Modified Julian Date [TAI] offset from 2000-01-01 00:00:00" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Domain = "TIME" 	# Coordinate system domain
+#   Epoch = 1999.9986320944522 	# Julian epoch of observation
+#   Lbl1 = "Modified Julian Date offset from 2000-01-01 " 	# Label for axis 1
+    System = "MJD" 	# Coordinate system type
+#   Uni1 = "d" 	# Units for axis 1 (day)
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ IsA Frame 	# Coordinate system description
+    TmScl = "TAI" 	# Time scale
+    TmOrg = 51544 	# Time offset
+ End TimeFrame

@@ -151,6 +151,17 @@ f     - AST_POLYTRAN: Fit a PolyMap inverse or forward transformation
 *     28-JUL-2025 (DSB):
 *        - Add protected virtual method astMergeShift.
 *        - Add public static method astShowPoly.
+*     2-JUN-2026 (EMB):
+*        Factor the point loop out of Transform into TransformLoopScalar,
+*        and add TransformLoopBlocked, which evaluates the polynomials
+*        over blocks of points with the loop over points innermost: it
+*        forms each power of each input for the whole block, then adds
+*        each term of each output across the block, so that the innermost
+*        loops run over independent points that the compiler can vectorise
+*        and the block's powers stay in cache. Transform uses it for 16 or
+*        more points when the powers are plain powers; a subclass that
+*        over-rides astPolyPowers, such as ChebyMap, uses the per-point
+*        loop.
 *     2-JUL-2026 (TIMJ):
 *        The default for IterInverse is now zero if the PolyMap has
 *        unequal numbers of inputs and outputs, since an iterative
@@ -185,6 +196,146 @@ f     - AST_POLYTRAN: Fit a PolyMap inverse or forward transformation
 *        and ShiftMap that replace a linear polynomial. The coefficients of a
 *        ChebyMap apply to the normalised input z = scale*x + offset, so the
 *        reduction of 2*T1(z) over [0,10] is 0.4x - 2, not 2x.
+*     8-SEP-2026 (TIMJ):
+*        Add the protected astGetJacobian, astLinearGuess and
+*        astIterInverse virtual methods, so that a subclass can supply
+*        its own derivative Mappings, initial guesses and iterative
+*        inverse algorithm. The PolyMap implementation of astIterInverse
+*        is the unbounded Newton iteration; the ChebyMap class supplies a
+*        bounded one.
+*     9-SEP-2026 (TIMJ):
+*        Cache the Jacobian of the forward transformation and the linear
+*        truncation used for initial guesses. The copy constructor copies
+*        the linear truncation and leaves the Jacobian to be rebuilt on
+*        demand; astManageLock manages the locks of both, and both are
+*        discarded when the coefficients are replaced.
+*     9-SEP-2026 (TIMJ):
+*        Sample the transformation being fitted from an uninitialised copy
+*        in ReplaceTransformation, so that the normalisation stored by
+*        astFitPoly1DInit and astFitPoly2DInit for one polynomial order
+*        cannot change what later orders sample.
+*     9-SEP-2026 (TIMJ):
+*        Discard a partly built Jacobian if an error occurs while creating
+*        it, so that a later call rebuilds it rather than returning an
+*        array holding NULL Mapping pointers.
+*     10-SEP-2026 (TIMJ):
+*        Apply one IterInverse validity rule in the getter, setter and
+*        loader: a non-zero value requires forward coefficients and equal
+*        numbers of inputs and outputs, whichever subclass is involved.
+*        A recorded value that cannot be honoured is loaded as unset
+*        rather than rejected. ChebyMap no longer needs its own
+*        astGetIterInverse and astSetIterInverse overrides.
+*     10-SEP-2026 (TIMJ):
+*        Reject a negative NiterInverse and a TolInverse that is not
+*        positive and finite, with AST__ATTIN, in the setters.
+*     10-SEP-2026 (TIMJ):
+*        Sample the caller's original PolyMap directly in
+*        ReplaceTransformation, passed in as a new "source" parameter,
+*        instead of taking a second copy of the PolyMap being fitted.
+*     7-OCT-2026 (TIMJ):
+*        PolyCoeffs takes the numbers of polynomials and axes from the
+*        uninverted PolyMap, whose coefficients it returns. It took them
+*        from the PolyMap as inverted, so for an inverted PolyMap with
+*        different numbers of inputs and outputs it read beyond the
+*        coefficient arrays.
+*     11-NOV-2026 (TIMJ):
+*        astLoadPolyMap now checks that the axis powers read from a dump do
+*        not exceed the maximum powers that are also read from the dump.
+*        Otherwise a corrupt dump could make the transformation index its
+*        work array out of bounds. It also rejects a negative coefficient
+*        count or maximum power, which were used to size arrays without
+*        being checked.
+*     11-NOV-2026 (TIMJ):
+*        An iterative inverse is no longer offered by default, and cannot
+*        be requested, for a PolyMap that has no forward transformation.
+*        The iterative inverse evaluates the forward transformation, so
+*        using it for such a PolyMap read the missing coefficient arrays.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge: restore the Invert attribute of a PolyMap that is
+*        cancelled against its own inverse. The PolyMap may be in use
+*        elsewhere, and was left with the value used in the Mapping list.
+*     16-NOV-2026 (TIMJ):
+*        MergeShift: get the number of outputs from Nout rather than Nin.
+*     27-NOV-2026 (TIMJ):
+*        astLoadPolyMap treats a recorded NiterInverse or TolInverse value
+*        that the setters now refuse as unset, as it already does for
+*        IterInverse, so that dumps written by earlier versions still load.
+*     27-NOV-2026 (TIMJ):
+*        GetJacobian describes a derivative with no terms by a single zero
+*        coefficient. It created a PolyMap with no forward transformation,
+*        so the iterative inverse of a PolyMap whose outputs all ignore one
+*        input reported an error instead of returning bad positions.
+*     2-DEC-2026 (TIMJ):
+*        The blocked evaluation is taken from the SIMD-vectorised PolyMap
+*        of Starlink/ast pull request 51 with its pragmas, build gate and
+*        UseSIMD switch removed, since the loop order alone is faster in
+*        the default build. On extraction: a point with a bad input is
+*        evaluated again by TransformLoopScalar after its block, so that
+*        an output whose terms use no non-zero power of the bad input
+*        stays good, as in the per-point loop; a zero coefficient is not
+*        skipped, so that a term that overflows gives the same result as
+*        the per-point loop; the rows of powers and the term are one
+*        allocation; and Transform uses the per-point loop when an output
+*        array is also an input array, which the blocked loop cannot
+*        handle.
+*     9-DEC-2026 (TIMJ):
+*        TransformLoopBlocked forms the rows of powers of each block through
+*        the new protected virtual method astPolyPowersBlock, which also
+*        flags the points to evaluate again one at a time and returns their
+*        number, so that the usual block, with none, is not scanned, and a
+*        sub-class that over-rides astPolyPowers can use the blocked loop
+*        by over-riding astPolyPowersBlock as well.
+*     9-DEC-2026 (TIMJ):
+*        TransformLoopScalar tests the powers of a point once and, when
+*        they are all good, accumulates its terms with no per-input tests,
+*        multiplying by the exact 1.0 of a zero power, which leaves the
+*        results unchanged bit for bit.
+*     22-DEC-2026 (TIMJ):
+*        IterInverse: use astMtrSolveVec in place of palDmat, which took the
+*        Jacobian matrix to be singular, and so returned bad positions, if
+*        its determinant was below 1.0E-20. That depends on the units of the
+*        axes. Do not solve for a position that has a bad value.
+*     23-DEC-2026 (TIMJ):
+*        TransformLoopBlocked takes a bad input value as zero when it forms
+*        the powers of a block. It formed the powers of the AST__BAD flag
+*        value, which overflow, so a program that traps floating-point
+*        exceptions was stopped by a bad input.
+*     24-DEC-2026 (TIMJ):
+*        TransformLoopBlocked passes a block in which every point is flagged
+*        by astPolyPowersBlock to TransformLoopScalar in one call, without
+*        adding up its terms first. The sums were not used, so the results
+*        are unchanged, and large areas of bad positions take less time.
+*     26-DEC-2026 (TIMJ):
+*        Do the arithmetic of polynomials in vpoly.c, which adds each term
+*        to a block of points in one pass, and rounds every product and sum
+*        on every processor.
+*        Transform uses blocks for eight or more points, not sixteen.
+*     26-DEC-2026 (TIMJ):
+*        GetJacobian returns a single PolyMap that gives the outputs of the
+*        forward transformation and all their derivatives, and IterInverse
+*        uses it to evaluate them together in each iteration. A derivative
+*        of a term with a bad coefficient is bad.
+*     26-DEC-2026 (TIMJ):
+*        IterInverse solves the equations of one or two axes in its own
+*        loop, without calling astMtrSolveVec.
+*     27-DEC-2026 (TIMJ):
+*        TransformLoopBlocked aligns the rows of powers in memory.
+*     27-DEC-2026 (TIMJ):
+*        Transform evaluates an iterative inverse, of a PolyMap or of a
+*        sub-class, in batches of points. The results are unchanged.
+*        astIterInverse has a new argument for work space, so that the
+*        batches share it.
+*     27-DEC-2026 (TIMJ):
+*        Copy the supplied positions before an iterative inverse, of a
+*        PolyMap or of a sub-class, if the returned positions are to be
+*        stored in the same memory. The results were wrong.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
+*     28-DEC-2026 (TIMJ):
+*        In MergeShifts, free the coefficients and powers that are replaced
+*        when the shift is applied after the polynomial transformation.
 *class--
 */
 
@@ -213,8 +364,8 @@ f     - AST_POLYTRAN: Fit a PolyMap inverse or forward transformation
 #include "chebymap.h"            /* Chebyshev polynomial mappings (subclass) */
 #include "unitmap.h"             /* Unit mappings */
 #include "shiftmap.h"            /* Shift of origin mappings */
+#include "vpoly.h"               /* Arithmetic of polynomials */
 #include "cminpack/cminpack.h"   /* Levenberg - Marquardt minimization */
-#include "pal.h"                 /* SLALIB function definitions */
 
 /* Error code definitions. */
 /* ----------------------- */
@@ -229,6 +380,29 @@ f     - AST_POLYTRAN: Fit a PolyMap inverse or forward transformation
 #include <string.h>
 #include <limits.h>
 #include <float.h>
+#include <stdint.h>
+
+/* The blocked transformation (see TransformLoopBlocked) evaluates the
+   polynomials over this many points at a time. The rows of powers for a
+   block of this size fit in a level-1 cache for the polynomials in common
+   use. */
+#define POLYMAP_BLOCK_POINTS AST__VPOLY_BLOCK
+
+/* Below this many points the per-point loop is faster than the blocked
+   loop, whose buffers cost more to set up than its arithmetic saves. */
+#define POLYMAP_BLOCK_MIN 8
+
+/* The rows of powers start at a multiple of this many bytes, which is the
+   size of the longest vectors and of a line of the cache of most processors,
+   so that no vector of a row is split between two lines. */
+#define POLYMAP_ALIGN 64
+
+/* The iterative inverse is evaluated over this many points at a time (see
+   InverseBatches), so that the arrays it uses in each iteration stay in
+   the last level of cache.
+   It is not a power of two, since arrays of such a length can start at
+   addresses that compete for the same lines of a cache. */
+#define POLYMAP_INVERSE_POINTS 12000
 
 /* Module Variables. */
 /* ================= */
@@ -251,13 +425,11 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(PolyMap)
+astMAKE_INITGLOBALS(PolyMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(PolyMap,Class_Init)
@@ -292,7 +464,10 @@ AstPolyMap *astPolyMapId_( int, int, int, const double[], int, const double[], c
 /* ======================================== */
 static AstMapping *LinearGuess( AstPolyMap *, int * );
 static AstPointSet *Transform( AstMapping *, AstPointSet *, int, AstPointSet *, int * );
-static AstPolyMap **GetJacobian( AstPolyMap *, int * );
+static void TransformLoopBlocked( AstPolyMap *, int, int, int, int, double **, double **, int * );
+static void TransformLoopScalar( AstPolyMap *, int, int, int, int, int, double **, double **, double **, int * );
+static void InverseBatches( AstPolyMap *, AstPointSet *, AstPointSet *, int * );
+static AstPolyMap *GetJacobian( AstPolyMap *, int * );
 static AstPolyMap *MergeShift( AstPolyMap *, AstShiftMap *, int, int, int * );
 static AstPolyMap *PolyTran( AstPolyMap *, int, double, double, int, const double *, const double *, int * );
 static double **SamplePoly1D( AstPolyMap *, int, double **, double, double, int, int *, double[2], int * );
@@ -306,8 +481,10 @@ static int GetTranInverse( AstMapping *, int * );
 static int MPFunc1D( void *, int, int, const double *, double *, double *, int, int );
 static int MPFunc2D( void *, int, int, const double *, double *, double *, int, int );
 static int MapMerge( AstMapping *, int, int, int *, AstMapping ***, int **, int * );
-static int ReplaceTransformation( AstPolyMap *, int, double, double, int, const double *, const double *, int * );
+static int ReplaceTransformation( AstPolyMap *, AstPolyMap *, int, double, double, int, const double *, const double *, int * );
 static void AddCoeff( int, int, double, int *, int *, double **, int ***, int *, int * );
+static void CheckLoadedCounts( const char *, const char *, int, int, const int *, const int *, int * );
+static void CheckLoadedPowers( const char *, int, int, const int *, int ***, const int *, int * );
 static void Copy( const AstObject *, AstObject *, int * );
 static void CopyArrays( int, int, int *, double **, int ***, int *, int **, double ***, int ****, int **, int * );
 static void Delete( AstObject *obj, int * );
@@ -317,7 +494,7 @@ static void FitPoly1DInit( AstPolyMap *, int, double **, AstMinPackData *, doubl
 static void FitPoly2DInit( AstPolyMap *, int, double **, AstMinPackData *, double *, int *);
 static void FreeArrays( AstPolyMap *, int, int * );
 static void FreeJacobian( AstPolyMap *, int * );
-static void IterInverse( AstPolyMap *, AstPointSet *, AstPointSet *, int * );
+static void IterInverse( AstPolyMap *, AstPointSet *, AstPointSet *, double **, int * );
 static void LMFunc1D(  const double *, double *, int, int, void * );
 static void LMFunc2D(  const double *, double *, int, int, void * );
 static void LMJacob1D( const double *, double *, int, int, void * );
@@ -325,6 +502,7 @@ static void LMJacob2D( const double *, double *, int, int, void * );
 static void MergeShifts( int, int, int, int *, double **, int ***, int *, double *, int, int **, double ***, int ****, int **, int * );
 static void PolyCoeffs( AstPolyMap *, int, int, double *, int *, int * );
 static void PolyPowers( AstPolyMap *, double **, int, const int *, double **, int, int, int * );
+static int PolyPowersBlock( AstPolyMap *, double **, int, int, const int *, double **, int, int, int, int *, int * );
 static void StoreArrays( AstPolyMap *, int, int, const double *, int * );
 
 #if defined(THREAD_SAFE)
@@ -1821,36 +1999,12 @@ static void FreeJacobian( AstPolyMap *this, int *status ) {
 *     set.
 */
 
-/* Local Variables: */
-   int nc;
-   int ic;
-   int lstat;
-   int error;
-
 /* Check supplied pointer */
    if( !this ) return;
 
 /* Free the resources used to store the Jacobian of the forward
    transformation. */
-   if( this->jacobian ) {
-
-/* Get the number of PolyMap inputs. We need to clear any error status
-   first since astGetNin returns zero if an error has occurred. The
-   Jacobian will only be non-NULL if the number of inputs and outputs
-   are equal. */
-      error = !astOK;
-      if( error ) {
-         lstat = astStatus;
-         astClearStatus;
-      }
-      nc = astGetNin( this );
-      if( error ) astSetStatus( lstat );
-
-      for( ic = 0; ic < nc; ic++ ) {
-         (this->jacobian)[ ic ] = astAnnul( (this->jacobian)[ ic ] );
-      }
-      this->jacobian = astFree( this->jacobian );
-   }
+   if( this->jacobian ) this->jacobian = astAnnul( this->jacobian );
 }
 
 static const char *GetAttrib( AstObject *this_object, const char *attrib, int *status ) {
@@ -1964,65 +2118,71 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 }
 
-static AstPolyMap **GetJacobian( AstPolyMap *this, int *status ){
+static AstPolyMap *GetJacobian( AstPolyMap *this, int *status ){
 /*
 *  Name:
 *     GetJacobian
 
 *  Purpose:
-*     Get a description of a Jacobian matrix for the original
-*     fwd transformation of a PolyMap.
+*     Get the original forward transformation of a PolyMap together with
+*     its Jacobian.
 
 *  Type:
 *     Private function.
 
 *  Synopsis:
-*     AstPolyMap **GetJacobian( AstPolyMap *this, int *status )
+*     #include "polymap.h"
+*     AstPolyMap *GetJacobian( AstPolyMap *this, int *status )
+
+*  Class Membership:
+*     PolyMap member function (implements the astGetJacobian protected
+*     method).
 
 *  Description:
-*     This function returns a set of PolyMaps which define the Jacobian
-*     matrix of the original forward transformation of the supplied PolyMap
-*     (i.e. the Negated attribute is assumed to be zero).
+*     This function returns a PolyMap that evaluates the original forward
+*     transformation and all its derivatives together, so that the powers
+*     of the inputs need be found only once. The Invert attribute is
+*     ignored.
 *
-*     The Jacobian matrix has "nout" rows and "nin" columns, where "nin"
-*     and "nout" are the number of inputs and outputs of the original PolyMap.
-*     Row "i", column "j" of the matrix holds the rate of change of the
-*     i'th PolyMap output with respect to the j'th PolyMap input.
+*     If the original numbers of inputs and outputs are "nin" and "nout",
+*     the returned PolyMap has "nin" inputs and "nout*( 1 + nin )" outputs.
+*     Counting from zero, output "i" is output "i" of the original forward
+*     transformation, and output "nout + i*nin + j" is the rate of change
+*     of output "i" with respect to input "j". So the outputs after the
+*     first "nout" are the rows of the Jacobian matrix, one after another.
 *
-*     Since the values in the Jacobian matrix vary across the input space
-*     of the PolyMap, the matrix is returned in the form of a set of new
-*     PolyMaps which generate the elements of the Jacobian for any given
-*     position in the input space. The "nout" values in a single column of
-*     the Jacobian matrix are generated by the "nout" outputs from a single
-*     new PolyMap. The whole matrix is described by "nin" PolyMaps.
-*
-*     The returned PolyMaps are cached in the supplied PolyMap object in
-*     order to speed up subsequent calls to this function.
+*     The returned PolyMap is constructed on the first call and cached in
+*     the supplied object for subsequent calls. It has no inverse
+*     transformation.
 
 *  Parameters:
 *     this
-*        The PolyMap for which the Jacbian is required.
+*        Pointer to the PolyMap whose Jacobian is required. Its original
+*        forward transformation must be defined.
 *     status
 *        Pointer to the inherited status variable.
 
 *  Returned Value:
-*     A pointer to an array of "nin" PolyMap pointers, where "nin" is the number
-*     of inputs for the sipplied PolyMap. The returned array should not be changed
-*     in any way, and the PolyMaps should not be freed (they will be freed when
-*     the supplied PolyMap is deleted).
+*     Pointer to the PolyMap. It belongs to "this" and must not be modified
+*     or annulled by the caller.
 
+*  Notes:
+*     - The returned pointer remains valid only while the cached
+*     Jacobian is retained by "this". Coefficient replacement can
+*     invalidate it.
+*     - A NULL pointer is returned if the inherited status is already
+*     set, or if an error occurs.
 */
 
 /* Local Variables: */
    double *coeffs;
    double *pc;
+   double c;
    int icof;
    int icol;
    int iin;
    int irow;
    int ncof;
-   int ncof_row;
-   int ncof_total;
    int nin;
    int nout;
    int power;
@@ -2035,88 +2195,77 @@ static AstPolyMap **GetJacobian( AstPolyMap *this, int *status ){
 
 /* Get the number of inputs and outputs of the original forward
    transformation. */
-      if( astGetInvert( this ) ){
-         nout = astGetNin( this );
-         nin = astGetNout( this );
-      } else {
-         nin = astGetNin( this );
-         nout = astGetNout( this );
-      }
+      nin = ( (AstMapping *) this )->nin;
+      nout = ( (AstMapping *) this )->nout;
 
-/* Allocate memory to hold pointers to the PolyMaps used to describe the
-   Jacobian matrix. */
-      this->jacobian = astCalloc( nin, sizeof(AstPolyMap *) );
-
-/* Find the total number of coefficients used to describe the supplied
-   PolyMap (forward transformation) and allocate work space to hold the
-   coefficients for a single new PolyMap forward transformation. */
+/* Find the total number of coefficients needed: those of the supplied
+   PolyMap, and one for each input that each of them uses. */
       ncof = 0;
-      for( irow = 0; irow <  nout; irow++ ) {
-         ncof += this->ncoeff_f[ irow ];
+      for( irow = 0; irow < nout; irow++ ) {
+         for( icof = 0; icof < this->ncoeff_f[ irow ]; icof++ ) {
+            ncof++;
+            for( icol = 0; icol < nin; icol++ ) {
+               if( this->power_f[ irow ][ icof ][ icol ] > 0 ) ncof++;
+            }
+         }
       }
-      coeffs = astMalloc( ncof*( 2 + nin )*sizeof( double ) );
+      coeffs = astCalloc( (size_t) astMAX( ncof, 1 )*(size_t) ( 2 + nin ),
+                          sizeof( double ) );
 
 /* Check pointers can be used safely. */
       if( astOK ) {
 
-/* The Jacobian matrix has "nout" rows and "nin" columns. The "nout" values
-   in a single column of the Jacobian matrix corresponds to the "nout" outputs
-   from a single PolyMap. The whole matrix is described by "nin" PolyMaps.
-   Loop over each column of the Matrix, creating the corresponding PolyMap
-   for each. */
-         for( icol = 0; icol <  nin; icol++ ) {
+/* Store the terms of the supplied PolyMap, each being the coefficient, the
+   one-based index of the output and the power of each input. */
+         pc = coeffs;
+         for( irow = 0; irow < nout; irow++ ) {
+            for( icof = 0; icof < this->ncoeff_f[ irow ]; icof++ ) {
+               *(pc++) = this->coeff_f[ irow ][ icof ];
+               *(pc++) = irow + 1;
+               for( iin = 0; iin < nin; iin++ ) {
+                  *(pc++) = this->power_f[ irow ][ icof ][ iin ];
+               }
+            }
+         }
 
-/* Initialise the total number of coefficients used to describe the
-   element of the PolyMap. */
-            ncof_total = 0;
-
-/* Loop over each row of the Jacobian matrix (i.e. each PolyMap output). */
-            pc = coeffs;
-            for( irow = 0; irow <  nout; irow++ ) {
-
-/* Loop over each coefficient used in the polynomial that generates the
-   current PolyMap output. */
-               ncof_row = this->ncoeff_f[ irow ];
-               for( icof = 0; icof <  ncof_row; icof++ ) {
-
-/* Get the power of input "icol" associated with the current coefficient. */
-                  power = (int)round( this->power_f[ irow ][ icof ][ icol ] );
-
-/* We can skip the coefficient if the power is zero. */
+/* Then store those of the derivative of each output with respect to each
+   input. A term that does not use the input has none. An output left with
+   no terms is zero, which is what its derivative is. */
+         for( irow = 0; irow < nout; irow++ ) {
+            for( icol = 0; icol < nin; icol++ ) {
+               for( icof = 0; icof < this->ncoeff_f[ irow ]; icof++ ) {
+                  power = this->power_f[ irow ][ icof ][ icol ];
                   if( power > 0 ) {
-                     ncof_total++;
+                     c = this->coeff_f[ irow ][ icof ];
+                     *(pc++) = ( c == AST__BAD ) ? AST__BAD : c*power;
+                     *(pc++) = nout + irow*nin + icol + 1;
 
-/* Store the coefficient value, modified so that it describes a
-   polynomial that has been differentiated with respect to input "icol". */
-                     *(pc++) = this->coeff_f[ irow ][ icof ]*power;
-
-/* Store the output PolyMap to which the coeff relates. */
-                     *(pc++) = irow + 1;
-
-/* Store the powers of the inputs associated with the coeff. These are
-   the same as the original powers, except that the power of "icol"
-   (the input with respect to which the output has been differentiated)
-   is reduced by one. */
-                     for( iin = 0; iin <  nin; iin++ ) {
-                        if( iin != icol ) {
-                           *(pc++) = this->power_f[ irow ][ icof ][ iin ];
-                        } else {
-                           *(pc++) = this->power_f[ irow ][ icof ][ iin ] - 1;
-                        }
+/* The powers are the original ones, except that the power of the input with
+   respect to which the output is differentiated is reduced by one. */
+                     for( iin = 0; iin < nin; iin++ ) {
+                        *(pc++) = this->power_f[ irow ][ icof ][ iin ] -
+                                  ( iin == icol );
                      }
                   }
                }
             }
-
-/* Create the PolyMap and store a pointer to it in the jacobian array in
-   the supplied PolyMap. */
-            (this->jacobian)[ icol ] = astPolyMap( nin, nout, ncof_total, coeffs,
-                                                   0, NULL, " ", status );
          }
+
+/* A PolyMap read from a dump may have no terms at all. Its outputs are zero,
+   which one zero term describes. */
+         if( ncof == 0 ) {
+            coeffs[ 1 ] = 1;
+            ncof = 1;
+         }
+
+/* Create the PolyMap. */
+         this->jacobian = astPolyMap( nin, nout*( 1 + nin ), ncof, coeffs, 0,
+                                      NULL, "IterInverse=0", status );
       }
 
 /* Free resources */
       coeffs = astFree( coeffs );
+      if( !astOK ) FreeJacobian( this, status );
    }
 
 /* Return the Jacobian. */
@@ -2162,8 +2311,6 @@ static size_t GetObjSize( AstObject *this_object, int *status ) {
 
 /* Local Variables: */
    AstPolyMap *this;
-   int ic;
-   int nc;
    size_t result;
 
 /* Initialise. */
@@ -2180,13 +2327,8 @@ static size_t GetObjSize( AstObject *this_object, int *status ) {
    which are stored in dynamically allocated memory. */
    result = (*parent_getobjsize)( this_object, status );
 
-   if( this->jacobian ) {
-      nc = astGetNin( this );
-      for( ic = 0; ic < nc; ic++ ) {
-         result +=  astGetObjSize( (this->jacobian)[ ic ] );
-      }
-      result += sizeof( AstPolyMap * )*nc;
-   }
+   if( this->jacobian ) result += astGetObjSize( this->jacobian );
+   if( this->lintrunc ) result += astGetObjSize( this->lintrunc );
 
 /* If an error occurred, clear the result value. */
    if ( !astOK ) result = 0;
@@ -2403,11 +2545,15 @@ void astInitPolyMapVtab_(  AstPolyMapVtab *vtab, const char *name, int *status )
 /* Store pointers to the member functions (implemented here) that provide
    virtual methods for this class. */
    vtab->PolyPowers = PolyPowers;
+   vtab->PolyPowersBlock = PolyPowersBlock;
    vtab->FitPoly1DInit = FitPoly1DInit;
    vtab->FitPoly2DInit = FitPoly2DInit;
    vtab->PolyTran = PolyTran;
    vtab->PolyCoeffs = PolyCoeffs;
    vtab->MergeShift = MergeShift;
+   vtab->GetJacobian = GetJacobian;
+   vtab->LinearGuess = LinearGuess;
+   vtab->IterInverse = IterInverse;
 
    vtab->ClearIterInverse = ClearIterInverse;
    vtab->GetIterInverse = GetIterInverse;
@@ -2429,24 +2575,24 @@ void astInitPolyMapVtab_(  AstPolyMapVtab *vtab, const char *name, int *status )
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
    mapping->GetTranForward = GetTranForward;
    mapping->GetTranInverse = GetTranInverse;
@@ -2473,66 +2619,82 @@ void astInitPolyMapVtab_(  AstPolyMapVtab *vtab, const char *name, int *status )
 }
 
 static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result,
-                         int *status ){
+                         double **space, int *status ){
 /*
 *  Name:
 *     IterInverse
 
 *  Purpose:
-*     Use an iterative method to evaluate the original inverse transformation
-*     of a PolyMap at a set of (original) output positions.
+*     Evaluate the original inverse transformation of a PolyMap
+*     iteratively.
 
 *  Type:
-*     Private function.
+*     Protected virtual function.
 
 *  Synopsis:
-*     void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result,
-*                       int *status )
+*     #include "polymap.h"
+*     void IterInverse( AstPolyMap *this, AstPointSet *out,
+*                       AstPointSet *result, double **space, int *status )
+
+*  Class Membership:
+*     PolyMap method (implements the astIterInverse protected method).
 
 *  Description:
-*     This function transforms a set of PolyMap positions using the original
-*     inverse transformation of the PolyMap (i.e. the Negated attribute
-*     is assumed to be zero). An iterative Newton-Raphson method is used,
-*     which only requires the original forward transformation of the PolyMap
-*     to be defined.
+*     This function transforms a set of original output positions into
+*     original input positions using Newton-Raphson iteration. It
+*     requires only the original forward transformation and ignores the
+*     Invert attribute when choosing the direction to invert.
+*
+*     The Jacobian and initial-guess Mapping are obtained through the
+*     astGetJacobian and astLinearGuess protected virtual methods.
+*     NiterInverse limits the number of Newton updates. Convergence is
+*     tested on the relative length of each correction, and the last
+*     iterate is returned when the iterations are exhausted. A subclass
+*     may over-ride this method to supply a different algorithm.
 
 *  Parameters:
 *     this
-*        The PolyMap.
+*        Pointer to the PolyMap. Its original forward transformation
+*        must be defined and the numbers of inputs and outputs must be
+*        equal.
 *     out
-*        A PointSet holding the positions that are to be transformed using
-*        the original inverse transformation. These correspond to
-*        outputs of the original (i.e. uninverted) PolyMap
+*        PointSet holding the positions to be transformed. Each position
+*        contains one coordinate per original output axis. The supplied
+*        positions are not modified.
 *     result
-*        A PointSet into which the transformed positions are to be stored.
-*        These correspond to inputs of the original (i.e. uninverted) PolyMap
-
+*        PointSet in which to store the transformed positions. It must
+*        hold the same number of positions as "out", with one coordinate
+*        per original input axis.
+*     space
+*        Address of a pointer to work space, to be passed on to astGrow and
+*        used again by the next call. The pointer should be NULL before the
+*        first call, and the caller should free it with astFree after the
+*        last. The contents mean nothing between calls.
 *     status
 *        Pointer to the inherited status variable.
 
+*  Notes:
+*     - This function returns without action if the inherited status is
+*     set.
 */
 
 /* Local Variables: */
    AstMapping *lintrunc;
    AstPointSet *work;
-   AstPointSet **ps_jac;
-   AstPolyMap **jacob;
+   AstPolyMap *jacob;
    double *vec;
    double *pb;
+   double *pw;
    double **ptr_work;
-   double ***ptr_jac;
    double *mat;
    double **ptr_out;
    double **ptr_in;
    double *pa;
-   double det;
    double maxerr;
    double vlensq;
    double xlensq;
    double xx;
    int *flags;
-   int *iw;
-   int fwd;
    int icol;
    int icoord;
    int ipoint;
@@ -2542,7 +2704,11 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
    int nconv;
    int ncoord;
    int npoint;
-   int sing;
+   int nvalue;
+   int ok;
+
+/* Initialise the pointers into the work space. */
+   flags = NULL;
 
 /* Check inherited status */
    if( !astOK ) return;
@@ -2554,6 +2720,13 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
                 " of inputs and outputs and therefore an iterative inverse "
                 "cannot be used (internal AST Programming errpr).", status,
                 astGetClass(this), astGetClass(this) );
+
+/* Check it has the forward transformation that is to be inverted. */
+   } else if( !this->ncoeff_f ) {
+      astError( AST__INTER, "astTransform(%s): Supplied %s has no forward "
+                "transformation and therefore an iterative inverse cannot "
+                "be used (internal AST Programming error).", status,
+                astGetClass(this), astGetClass(this) );
    }
 
 /* Get information about the Jacobian matrix for the forward polynomial
@@ -2562,19 +2735,33 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
    respect to input coord J, of the supplied PolyMap's forward transformation.
    The numerical values of the matrix vary depending on where it is
    evaluated within the input space of the PolyMap. For this reason, the
-   "jacob" variable holds a vector of "ncoord" PolyMaps. The outputs of
-   each of these PolyMaps corresponds to a single column in the Jacobian
+   "jacob" variable holds a PolyMap, whose outputs are those of the supplied
+   PolyMap's forward transformation and then the rows of the Jacobian
    matrix. */
-   jacob = GetJacobian( this, status );
+   jacob = astGetJacobian( this );
 
 /* Get the number of points to be transformed. */
    npoint = astGetNpoint( out );
 
-/* Get another PointSet to hold intermediate results. */
-   work = astPointSet( npoint, ncoord, " ", status );
+/* Get work space for the outputs of "jacob", and for a flag for each position
+   that says if it has converged. */
+   nvalue = ncoord*( 1 + ncoord );
+   *space = astGrow( *space, npoint, sizeof( double )*( nvalue + 1 ) );
 
-/* See if the PolyMap has been inverted.*/
-   fwd = !astGetInvert( this );
+/* Make a PointSet for the outputs of "jacob" that uses the work space. */
+   work = astPointSet( npoint, nvalue, " ", status );
+   ptr_work = astMalloc( sizeof( *ptr_work )*nvalue );
+   if( astOK ) {
+      pw = *space;
+      for( icoord = 0; icoord < nvalue; icoord++, pw += npoint ) {
+         ptr_work[ icoord ] = pw;
+      }
+      astSetPoints( work, ptr_work );
+
+/* No position has converged yet. */
+      flags = (int *) pw;
+      memset( flags, 0, sizeof( int )*npoint );
+   }
 
 /* Get pointers to the data arrays for all PointSets. Note, here "in" and
    "out" refer to inputs and outputs of the PolyMap (i.e. the forward
@@ -2582,31 +2769,12 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
    inverse transformation. */
    ptr_in = astGetPoints( result );  /* Returned input positions */
    ptr_out = astGetPoints( out );    /* Supplied output positions */
-   ptr_work = astGetPoints( work );  /* Work space */
-
-/* Allocate an array of PointSets to hold the elements of the Jacobian
-   matrix. */
-   ptr_jac = astMalloc( sizeof( double ** )*ncoord );
-   ps_jac = astCalloc( ncoord, sizeof( AstPointSet * ) );
-   if( astOK ) {
-      for( icoord = 0; icoord < ncoord; icoord++ ) {
-         ps_jac[ icoord ] = astPointSet( npoint, ncoord, " ", status );
-         ptr_jac[ icoord ] = astGetPoints( ps_jac[ icoord ] );
-      }
-   }
-
-/* Allocate an array to hold flags indicating if each position has
-   converged. Initialise it to hold zero at every element. */
-   flags = astCalloc( npoint, sizeof( int ) );
 
 /* Allocate memory to hold the Jacobian matrix at a single point. */
    mat = astMalloc( sizeof( double )*ncoord*ncoord );
 
 /* Allocate memory to hold the offset vector. */
    vec = astMalloc( sizeof( double )*ncoord );
-
-/* Allocate memory to hold work space for palDmat. */
-   iw = astMalloc( sizeof( int )*ncoord );
 
 /* Check pointers can be used safely. */
    if( astOK ) {
@@ -2615,7 +2783,7 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
    determined by transforming the supplied output positions using the
    inverse of a linear truncation of the PolyMap's forward
    transformation. */
-      lintrunc = LinearGuess( this, status );
+      lintrunc = astLinearGuess( this );
       (void) astTransform( lintrunc, out, 0, result );
       lintrunc = astAnnul( lintrunc );
 
@@ -2638,9 +2806,9 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
 
 /* Use the original forward transformation of the supplied PolyMap to
    transform the current guesses at the required input positions into
-   the corresponding output positions. Store the results in the "work"
-   PointSet. */
-         (void) astTransform( this, result, fwd, work );
+   the corresponding output positions, and find the elements of the Jacobian
+   matrix there. Store the results in the "work" PointSet. */
+         (void) astTransform( jacob, result, 1, work );
 
 /* Modify the work PointSet so that it holds the offsets from the output
    positions produced by the current input position guesses, and the
@@ -2657,12 +2825,6 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
             }
          }
 
-/* Evaluate the elements of the Jacobian matrix at the current input
-   position guesses. */
-         for( icoord = 0; icoord < ncoord; icoord++ ) {
-            (void) astTransform( jacob[ icoord ], result, 1, ps_jac[ icoord ] );
-         }
-
 /* For each position, we now invert the matrix equation
 
     Dy = Jacobian.Dx
@@ -2675,26 +2837,79 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
 /* Do not change positions that have already converged. */
             if( !flags[ ipoint ] ) {
 
+/* Do the usual cases of one and two axes here. This does what the code
+   below does, with the formulae and tests of astMtrSolveVec, but without
+   calling it or looping over axes. If the equations cannot be solved in
+   this way, for any reason, go on to that code. */
+               if( ncoord == 2 ) {
+                  const double a = ptr_work[ 2 ][ ipoint ];
+                  const double b = ptr_work[ 3 ][ ipoint ];
+                  const double c = ptr_work[ 4 ][ ipoint ];
+                  const double d = ptr_work[ 5 ][ ipoint ];
+                  const double v0 = ptr_work[ 0 ][ ipoint ];
+                  const double v1 = ptr_work[ 1 ][ ipoint ];
+                  if( a != AST__BAD && b != AST__BAD && c != AST__BAD &&
+                      d != AST__BAD && v0 != AST__BAD && v1 != AST__BAD ) {
+                     const double p0 = a*d;
+                     const double p1 = b*c;
+                     const double sum = fabs( p0 ) + fabs( p1 );
+                     const double det = p0 - p1;
+                     if( sum > MTRSOLVE_MINSUM && sum < MTRSOLVE_MAXSUM &&
+                         fabs( det ) > MTRSOLVE_DETTOL*sum ) {
+                        const double dx0 = ( d*v0 - b*v1 )/det;
+                        const double dx1 = ( a*v1 - c*v0 )/det;
+                        const double x0 = ptr_in[ 0 ][ ipoint ] + dx0;
+                        const double x1 = ptr_in[ 1 ][ ipoint ] + dx1;
+                        ptr_in[ 0 ][ ipoint ] = x0;
+                        ptr_in[ 1 ][ ipoint ] = x1;
+                        if( dx0*dx0 + dx1*dx1 <= maxerr*( x0*x0 + x1*x1 ) ) {
+                           flags[ ipoint ] = 1;
+                           nconv++;
+                        }
+                        continue;
+                     }
+                  }
+               } else if( ncoord == 1 ) {
+                  const double a = ptr_work[ 1 ][ ipoint ];
+                  const double v = ptr_work[ 0 ][ ipoint ];
+                  if( a != AST__BAD && v != AST__BAD &&
+                      fabs( a ) > MTRSOLVE_MINSUM &&
+                      fabs( a ) < MTRSOLVE_MAXSUM ) {
+                     const double dx = v/a;
+                     const double x = ptr_in[ 0 ][ ipoint ] + dx;
+                     ptr_in[ 0 ][ ipoint ] = x;
+                     if( dx*dx <= maxerr*( x*x ) ) {
+                        flags[ ipoint ] = 1;
+                        nconv++;
+                     }
+                     continue;
+                  }
+               }
+
 /* Get the numerical values for the elements of the Jacobian matrix at
-   the current point. */
+   the current point. Note if any are bad. */
+               ok = 1;
                pa = mat;
                for( irow = 0; irow < ncoord; irow++ ) {
                   for( icol = 0; icol < ncoord; icol++ ) {
-                     *(pa++) = ptr_jac[ icol ][ irow ][ ipoint ];
+                     *pa = ptr_work[ ncoord + irow*ncoord + icol ][ ipoint ];
+                     if( *(pa++) == AST__BAD ) ok = 0;
                   }
 
 /* Store the offset from the current output position to the required
    output position. */
                   vec[ irow ] = ptr_work[ irow ][ ipoint ];
+                  if( vec[ irow ] == AST__BAD ) ok = 0;
                }
 
 /* Find the corresponding offset from the current input position to the required
    input position. */
-               palDmat( ncoord, mat, vec, &det, &sing, iw );
+               if( ok ) ok = astMtrSolveVec( ncoord, mat, vec );
 
-/* If the matrix was singular, the input position cannot be evaluated so
-   store a bad value for it and indicate it has converged. */
-               if( sing ) {
+/* If the matrix was singular, or any value was bad, the input position
+   cannot be evaluated so store a bad value for it and indicate it has
+   converged. */
+               if( !ok ) {
                   for( icoord = 0; icoord < ncoord; icoord++ ) {
                      ptr_in[ icoord ][ ipoint ] = AST__BAD;
                   }
@@ -2726,57 +2941,191 @@ static void IterInverse( AstPolyMap *this, AstPointSet *out, AstPointSet *result
 
 /* Free resources. */
    vec = astFree( vec );
-   iw = astFree( iw );
    mat = astFree( mat );
-   flags = astFree( flags );
+   ptr_work = astFree( ptr_work );
    work = astAnnul( work );
-
-   if( ps_jac ) {
-      for( icoord = 0; icoord < ncoord; icoord++ ) {
-         ps_jac[ icoord ] = astAnnul( ps_jac[ icoord ] );
-      }
-      ps_jac = astFree( ps_jac );
-   }
-
-   ptr_jac = astFree( ptr_jac );
-
 }
 
-static AstMapping *LinearGuess( AstPolyMap *this, int *status ){
+static void InverseBatches( AstPolyMap *this, AstPointSet *out,
+                            AstPointSet *result, int *status ){
 /*
 *  Name:
-*     LinearTruncation
+*     InverseBatches
 
 *  Purpose:
-*     Get a Mapping representing a linear approximation of a PolyMap
+*     Evaluate the original inverse transformation of a PolyMap
+*     iteratively, for successive batches of points.
 
 *  Type:
 *     Private function.
 
 *  Synopsis:
-*     AstMapping *LinearGuess( AstPolyMap *this, int *status )
+*     #include "polymap.h"
+*     void InverseBatches( AstPolyMap *this, AstPointSet *out,
+*                          AstPointSet *result, int *status )
+
+*  Class Membership:
+*     PolyMap member function.
 
 *  Description:
-*     This function returns a linear Mapping approximating the original
-*     forward transformation of the supplied PolyMap (i.e. the Invert
-*     flag is assume to be zero). The linear and constant terms in the
-*     supplied PolyMap are used for all outputs that have such terms. Any
-*     other outputs are assumed to be equal to the corresponding inputs.
-*     If the forward transformation of the PolyMap is defined, then it is
-*     used to determine the returned Mapping. Otherwise, the inverse
-*     transformation of the PolyMap is used. The forward transformation of
-*     the returned Mapping always represents the forward transformation of
-*     the original (i.e. uninverted) PolyMap.
+*     This function calls astIterInverse for successive batches of
+*     POLYMAP_INVERSE_POINTS points, which all use the same work space.
+*     Each iteration of a batch then works on arrays that stay in cache,
+*     and the iteration of a batch stops when its own points have
+*     converged. The position found for a point does not depend on the
+*     other points in its batch, so the results are those of a single call.
+*
+*     astIterInverse stores its estimates in "result" while it still needs
+*     the positions in "out". If the two share any memory, the positions
+*     are copied first.
 
 *  Parameters:
 *     this
 *        Pointer to the PolyMap.
+*     out
+*        PointSet holding the positions to be transformed.
+*     result
+*        PointSet in which to store the transformed positions. Its arrays
+*        can be those of "out", or overlap them.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   AstPointSet *batch_out;
+   AstPointSet *batch_result;
+   AstPointSet *copy;
+   double **pout;
+   double **presult;
+   double **ptr_out;
+   double **ptr_result;
+   double *space;
+   int icoord;
+   int jcoord;
+   int n;
+   int ncoord_out;
+   int ncoord_result;
+   int npoint;
+   int start;
+   uintptr_t a;
+   uintptr_t b;
+   uintptr_t size;
+
+/* Check inherited status */
+   if( !astOK ) return;
+
+   space = NULL;
+   copy = NULL;
+   npoint = astGetNpoint( out );
+   ptr_out = astGetPoints( out );
+   ptr_result = astGetPoints( result );
+   ncoord_out = astGetNcoord( out );
+   ncoord_result = astGetNcoord( result );
+
+/* If any array of results overlaps an array of supplied positions, use a
+   copy of the supplied positions. */
+   if( astOK ) {
+      size = (uintptr_t) npoint*sizeof( double );
+      for( icoord = 0; icoord < ncoord_out && !copy && astOK; icoord++ ) {
+         a = (uintptr_t) ptr_out[ icoord ];
+         for( jcoord = 0; jcoord < ncoord_result; jcoord++ ) {
+            b = (uintptr_t) ptr_result[ jcoord ];
+            if( a < b + size && b < a + size ) {
+               copy = astCopy( out );
+               out = copy;
+               ptr_out = astGetPoints( out );
+               break;
+            }
+         }
+      }
+   }
+
+/* There is nothing to divide if all the points fit in one batch. */
+   if( npoint <= POLYMAP_INVERSE_POINTS ) {
+      astIterInverse( this, out, result, &space );
+      space = astFree( space );
+      if( copy ) copy = astAnnul( copy );
+      return;
+   }
+
+   pout = astMalloc( sizeof( *pout )*(size_t) ncoord_out );
+   presult = astMalloc( sizeof( *presult )*(size_t) ncoord_result );
+
+   for( start = 0; start < npoint && astOK; start += n ) {
+      n = astMIN( POLYMAP_INVERSE_POINTS, npoint - start );
+
+/* Make PointSets that share this batch's part of the supplied arrays. */
+      for( icoord = 0; icoord < ncoord_out; icoord++ ) {
+         pout[ icoord ] = ptr_out[ icoord ] + start;
+      }
+      for( icoord = 0; icoord < ncoord_result; icoord++ ) {
+         presult[ icoord ] = ptr_result[ icoord ] + start;
+      }
+      batch_out = astPointSet( n, ncoord_out, " ", status );
+      batch_result = astPointSet( n, ncoord_result, " ", status );
+      astSetPoints( batch_out, pout );
+      astSetPoints( batch_result, presult );
+
+      astIterInverse( this, batch_out, batch_result, &space );
+
+      batch_out = astAnnul( batch_out );
+      batch_result = astAnnul( batch_result );
+   }
+
+   pout = astFree( pout );
+   presult = astFree( presult );
+   space = astFree( space );
+   if( copy ) copy = astAnnul( copy );
+}
+
+static AstMapping *LinearGuess( AstPolyMap *this, int *status ){
+/*
+*  Name:
+*     LinearGuess
+
+*  Purpose:
+*     Get a Mapping representing a linear approximation of a PolyMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     AstMapping *LinearGuess( AstPolyMap *this, int *status )
+
+*  Class Membership:
+*     PolyMap member function (implements the astLinearGuess protected
+*     method).
+
+*  Description:
+*     This function returns a linear Mapping approximating the original
+*     forward transformation. Its inverse supplies an initial input
+*     position for inverse iteration. The original forward coefficients
+*     are used if available; otherwise the original inverse coefficients
+*     are used and the resulting approximation is inverted.
+*
+*     Constant and linear terms determine the affine approximation. An
+*     output with no linear terms is given a unit diagonal element. If
+*     the resulting matrix cannot be inverted, a UnitMap replaces its
+*     linear part. The approximation is cached for subsequent calls.
+
+*  Parameters:
+*     this
+*        Pointer to the PolyMap. At least one of its original
+*        transformations must be defined.
 *     status
 *        Pointer to the inherited status variable.
 
 *  Returned Value:
-*     The returned linear Mapping, or NULL if an error occurs.
+*     A new reference to the cached linear Mapping, or NULL if an error
+*     occurs. The caller must annul the returned reference when it is no
+*     longer required.
 
+*  Notes:
+*     - The forward direction of the returned Mapping approximates the
+*     original forward direction of "this", irrespective of Invert.
+*     - A NULL pointer is returned if the inherited status is set, or if
+*     an error occurs.
 */
 
 /* Local Variables: */
@@ -3408,9 +3757,7 @@ static int ManageLock( AstObject *this_object, int mode, int extra,
 
 /* Local Variables: */
    AstPolyMap *this;
-   int ic;
    int result;
-   int nc;
 
 /* Initialise */
    result = 0;
@@ -3427,12 +3774,11 @@ static int ManageLock( AstObject *this_object, int mode, int extra,
 
 /* Invoke the astManageLock method on any Objects contained within
    the supplied Object. */
-   if( this->jacobian ) {
-      nc = astGetNin( this );
-      for( ic = 0; ic < nc && result; ic++ ) {
-         result = astManageLock( (this->jacobian)[ ic ], mode,
-                                 extra, fail );
-      }
+   if( this->jacobian && !result ) {
+      result = astManageLock( this->jacobian, mode, extra, fail );
+   }
+   if( this->lintrunc && !result ) {
+      result = astManageLock( this->lintrunc, mode, extra, fail );
    }
 
    return result;
@@ -3974,7 +4320,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
          if( !ok ) continue;
 
 /* If we get this far, then the nominated PolyMap and the current
-   neighbour cancel each other out, so replace each by a UnitMap. */
+   neighbour cancel each other out, so replace each by a UnitMap. First
+   re-instate the original value of the Invert flag in the nominated
+   PolyMap, since other pointers to it may exist. */
+         astSetInvert( pmap0, oldinv0 );
          pmap0 = astAnnul( pmap0 );
          pmap1 = astAnnul( pmap1 );
          if( i < where ) {
@@ -4079,7 +4428,7 @@ static AstPolyMap *MergeShift( AstPolyMap *this, AstShiftMap *shift,
 
 /* Get the number of inputs and outputs. */
    nin = astGetNin( this );
-   nout = astGetNin( this );
+   nout = astGetNout( this );
 
 /* Check the ShiftMap has the required number of inputs and outputs. */
    nshift =  ( before ? nin : nout );
@@ -4283,7 +4632,22 @@ static void MergeShifts( int nin, int nout, int force, int *ncoeff, double **coe
    into the constant terms of the supplied transformation. */
    if( ! before ) {
 
-/* Free any supplied output arrays. */
+/* Free any supplied output arrays, starting with those that hold the
+   coefficients and powers for each output. */
+      nco_new = *ncoeff_new;
+      cofs_new = *coeff_new;
+      powso_new = *power_new;
+      if( nco_new && cofs_new && powso_new ) {
+         for( iout = 0; iout < nout; iout++,nco_new++,cofs_new++,powso_new++ ) {
+            pows_new = *powso_new;
+            for( ico = 0; pows_new && ico < *nco_new; ico++,pows_new++ ){
+               *pows_new = astFree( *pows_new );
+            }
+            *cofs_new = astFree( *cofs_new );
+            *powso_new = astFree( *powso_new );
+         }
+      }
+
       *ncoeff_new = astFree( *ncoeff_new );
       *coeff_new = astFree( *coeff_new );
       *power_new = astFree( *power_new );
@@ -4659,6 +5023,8 @@ f        The global status.
    int iel;
    int ipoly;
    int nax;
+   int nin;
+   int nout;
    int npoly;
 
 /* Initialise */
@@ -4670,20 +5036,30 @@ f        The global status.
 /* Fill any supplied array with zeros. */
    if( nel ) memset( coeffs, 0, nel*sizeof( *coeffs ) );
 
+/* Get the numbers of inputs and outputs of the uninverted PolyMap, which
+   are the numbers the stored coefficient arrays describe. */
+   if( astGetInvert( this ) ) {
+      nin = astGetNout( this );
+      nout = astGetNin( this );
+   } else {
+      nin = astGetNin( this );
+      nout = astGetNout( this );
+   }
+
 /* Get the values to use, taking account of whether the PolyMap has been
    inverted or not. */
    if( forward != astGetInvert( this ) ){
       nco = this->ncoeff_f;
       power = this->power_f;
       coeff = this->coeff_f;
-      npoly = astGetNout( this );
-      nax = astGetNin( this );
+      npoly = nout;
+      nax = nin;
    } else {
       nco = this->ncoeff_i;
       power = this->power_i;
       coeff = this->coeff_i;
-      npoly = astGetNin( this );
-      nax = astGetNout( this );
+      npoly = nin;
+      nax = nout;
    }
 
 /* Notheg to do if there are no coeffs. */
@@ -4805,11 +5181,164 @@ static void PolyPowers( AstPolyMap *this, double **work, int ncoord,
 
 /* Otherwise, form and store the required powers of the input axis value. */
       } else {
-         for( ip = 1; ip <= mxpow[ coord ]; ip++ ) {
-            pwork[ ip ] = pwork[ ip - 1 ]*x;
-         }
+         pwork[ 1 ] = x;
+         astVpolyPowers1( mxpow[ coord ], pwork );
       }
    }
+}
+
+static int PolyPowersBlock( AstPolyMap *this, double **work, int stride,
+                            int ncoord, const int *mxpow, double **ptr,
+                            int start, int npoint, int fwd, int *redo,
+                            int *status ){
+/*
+*+
+*  Name:
+*     astPolyPowersBlock
+
+*  Purpose:
+*     Find the required powers of the input axis values for a block of points.
+
+*  Type:
+*     Protected virtual function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     int astPolyPowersBlock( AstPolyMap *this, double **work, int stride,
+*                             int ncoord, const int *mxpow, double **ptr,
+*                             int start, int npoint, int fwd, int *redo )
+
+*  Class Membership:
+*     PolyMap virtual function.
+
+*  Description:
+*     This function is used by the blocked transformation loop to form the
+*     powers of the input axis values at every point of a block of points
+*     at once. For each input it fills the rows of powers from the first
+*     power up to the highest power used of that input, each row holding
+*     one power at every point of the block, and it flags the points that
+*     the blocked loop must evaluate again one at a time because the rows
+*     formed for them cannot be used.
+*
+*     In the base PolyMap class the rows are plain powers of the input
+*     values, formed with the arithmetic astPolyPowers uses for a single
+*     point, and a point is flagged if any of its input values is bad.
+*     This method and astPolyPowers are a pair that must form the same
+*     quantities, so a class that over-rides either of them must over-ride
+*     both: a class whose "powers" are other quantities, such as Chebyshev
+*     polynomials evaluated at the input values, over-rides the two
+*     together. astTransform falls back to the per-point loop only for a
+*     class that over-rides astPolyPowers while inheriting this method from
+*     the base PolyMap class itself; a class that inherits it from an
+*     intermediate class such as ChebyMap gets that class's blocks, which
+*     is why the pair must be over-ridden together.
+
+*  Parameters:
+*     this
+*        Pointer to the PolyMap.
+*     work
+*        An array of "ncoord" pointers, each pointing to the zero-power
+*        row of one input. Row "p" of input "i" starts at
+*        "work[i] + p*stride", and each input has at least
+*        "max(2,mxpow[i]+1)" rows. The zero-power row holds 1.0 at every
+*        point on entry and is not written by this function. On exit rows
+*        1 to "mxpow[i]" hold the required values for the first "npoint"
+*        points of the block.
+*     stride
+*        The number of doubles between the starts of consecutive rows. At
+*        least "npoint".
+*     ncoord
+*        The number of axes.
+*     mxpow
+*        Pointer to an array holding the maximum power required of each
+*        axis value. Should have "ncoord" elements.
+*     ptr
+*        An array of "ncoord" pointers, each pointing to an array holding
+*        the axis values. Each of these arrays of axis values must have
+*        at least "start+npoint" elements.
+*     start
+*        The zero based index within "ptr" of the first point of the block.
+*     npoint
+*        The number of points in the block.
+*     fwd
+*        Do the supplied coefficients define the forward transformation of
+*        the PolyMap?
+*     redo
+*        Pointer to an array of "npoint" ints. On exit, if the returned
+*        value is non-zero, each is 1 if the corresponding point of the
+*        block must be evaluated again one at a time using astPolyPowers,
+*        and 0 otherwise, and every element has been written. If the
+*        returned value is zero the array need not have been written. The
+*        values stored in "work" for a flagged point are not used, but
+*        arithmetic is done on them, so they must be finite and small
+*        enough not to overflow.
+
+*  Returned Value:
+*     The number of points flagged in "redo". When it is zero, no point of
+*     the block needs evaluating again and "redo" is not read.
+
+*  Notes:
+*     - For each point that is not flagged, the values this function stores
+*     must be those astPolyPowers would store for the same point, so that
+*     the blocked and per-point loops give identical results.
+*-
+*/
+
+/* Local Variables; */
+   const double *xvec;
+   double *w1;
+   int bad;
+   int coord;
+   int nbad;
+   int nredo;
+   int point;
+
+/* Check the local error status. */
+   if ( !astOK ) return 0;
+
+/* The base class forms the same powers whichever transformation the
+   coefficients define, and needs nothing from the PolyMap itself; those
+   parameters are for sub-classes. */
+   (void) this;
+   (void) fwd;
+
+/* Loop over all input axes, counting the bad input values. */
+   nbad = 0;
+   for( coord = 0; coord < ncoord; coord++ ) {
+      xvec = ptr[ coord ] + start;
+
+/* The first power is the input value. Store zero in place of a bad value,
+   since arithmetic on the AST__BAD flag value could overflow and so raise
+   a floating-point exception. */
+      w1 = work[ coord ] + stride;
+      for( point = 0; point < npoint; point++ ) {
+         bad = ( xvec[ point ] == AST__BAD );
+         w1[ point ] = bad ? 0.0 : xvec[ point ];
+         nbad += bad;
+      }
+
+/* Form each higher power at every point of the block, each being the
+   previous power times the input value, as astPolyPowers forms it for a
+   single point. */
+      astVpolyPowers( npoint, mxpow[ coord ], stride, work[ coord ] );
+   }
+
+/* If any input value is bad, flag each point that has one for evaluation
+   one at a time, where the rules for bad values apply, and count the
+   flagged points. The usual block has none, and then costs no flags. */
+   nredo = 0;
+   if( nbad ) {
+      for( point = 0; point < npoint; point++ ) redo[ point ] = 0;
+      for( coord = 0; coord < ncoord; coord++ ) {
+         xvec = ptr[ coord ] + start;
+         for( point = 0; point < npoint; point++ ) {
+            if( xvec[ point ] == AST__BAD ) redo[ point ] = 1;
+         }
+      }
+      for( point = 0; point < npoint; point++ ) nredo += redo[ point ];
+   }
+
+   return nredo;
 }
 
 static AstPolyMap *PolyTran( AstPolyMap *this, int forward, double acc,
@@ -5012,8 +5541,8 @@ f     function is invoked with STATUS set to an error value, or if it
    astClearIsSimple( result );
 
 /* Replace the required transformation. */
-   ok = ReplaceTransformation( result, forward, acc, maxacc, maxorder, lbnd,
-                               ubnd, status );
+   ok = ReplaceTransformation( result, this, forward, acc, maxacc, maxorder,
+                               lbnd, ubnd, status );
 
 /* If an error occurred, or the fit was not good enough, annul the returned
    PolyMap. */
@@ -5030,7 +5559,8 @@ f     function is invoked with STATUS set to an error value, or if it
    return result;
 }
 
-static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
+static int ReplaceTransformation( AstPolyMap *this, AstPolyMap *source,
+                                  int forward, double acc,
                                   double maxacc, int maxorder, const double *lbnd,
                                   const double *ubnd, int *status ){
 /*
@@ -5044,7 +5574,8 @@ static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
 *     Private function.
 
 *  Synopsis:
-*     int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
+*     int ReplaceTransformation( AstPolyMap *this, AstPolyMap *source,
+*                                int forward, double acc,
 *                                double maxacc, int maxorder, const double *lbnd,
 *                                const double *ubnd, int *status )
 
@@ -5088,7 +5619,12 @@ static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
 
 *  Parameters:
 *     this
-*        The PolyMap.
+*        The PolyMap whose transformation is to be replaced.
+*     source
+*        The PolyMap to sample when generating the table of values to
+*        fit. This is the caller's original PolyMap, supplied unmodified
+*        so that every fitting order samples the same transformation
+*        (see the Notes below).
 *     forward
 *        If non-zero, then the forward PolyMap transformation is
 *        replaced. Otherwise the inverse transformation is replaced.
@@ -5198,6 +5734,16 @@ static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
 /* Initialise pointer to work space. */
    table = NULL;
 
+/* Sample the caller's original PolyMap rather than "this". The
+   initialisation performed for each polynomial order (see
+   astFitPoly1DInit) may store the normalisation belonging to the
+   coefficients that the order is fitting, before those coefficients are
+   known. In a ChebyMap that changes the meaning of the transformation
+   being replaced, and the transformation that is sampled can depend on
+   it - an iterative inverse evaluates the forward transformation. The
+   caller's PolyMap ("source") is never initialised by this fitting
+   process, so every order samples the transformation as supplied. */
+
 /* Loop over increasing polynomial orders until the required accuracy is
    achieved, up to the specified maximum order. The "order" value is one more
    than the maximum power in the polynomial (so a quadratic has "order" 3). */
@@ -5210,7 +5756,7 @@ static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
 /* Sample the requested polynomial transformation at a grid of points. This
    grid covers the user-supplied region, using 2*order points on each
    axis. */
-         table = SamplePoly2D( this, !forward, table, lbnd, ubnd, 2*order,
+         table = SamplePoly2D( source, !forward, table, lbnd, ubnd, 2*order,
                                &nsamp, scales, status );
 
 /* Fit the polynomial. Always fit a linear polynomial ("order" 2) to any
@@ -5221,7 +5767,7 @@ static int ReplaceTransformation( AstPolyMap *this, int forward, double acc,
 
 /* Now do 1D PolyMaps. */
       } else {
-         table = SamplePoly1D( this, !forward, table, lbnd[ 0 ], ubnd[ 0 ],
+         table = SamplePoly1D( source, !forward, table, lbnd[ 0 ], ubnd[ 0 ],
                                2*order, &nsamp, scales, status );
          cofs = FitPoly1D( this, forward, nsamp, acc, order, table, scales,
                            &ncof, &racc, status );
@@ -5846,6 +6392,11 @@ static void StoreArrays( AstPolyMap *this, int forward, int ncoeff,
 /* Check the global status. */
    if ( !astOK ) return;
 
+/* Coefficient replacement invalidates both inverse caches. The affine
+   guess can depend on either direction when no forward terms exist. */
+   FreeJacobian( this, status );
+   if( this->lintrunc ) this->lintrunc = astAnnul( this->lintrunc );
+
 /* First Free any existing arrays. */
    FreeArrays( this, forward, status );
 
@@ -6057,6 +6608,442 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
    return result;
 }
 
+static void TransformLoopScalar( AstPolyMap *this, int forward, int start,
+                                 int npoint, int ncoord_in, int ncoord_out,
+                                 double **work, double **ptr_in,
+                                 double **ptr_out, int *status ) {
+/*
+*  Name:
+*     TransformLoopScalar
+
+*  Purpose:
+*     Evaluate the polynomials of a PolyMap one point at a time.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     void TransformLoopScalar( AstPolyMap *this, int forward, int start,
+*                               int npoint, int ncoord_in, int ncoord_out,
+*                               double **work, double **ptr_in,
+*                               double **ptr_out, int *status )
+
+*  Class Membership:
+*     PolyMap member function.
+
+*  Description:
+*     This function evaluates one of the original transformations of a
+*     PolyMap at each of a range of points in turn, forming the powers of
+*     the inputs of a point and then every term of every output before
+*     moving on to the next point. An output is AST__BAD if any of its
+*     coefficients is bad, or if any of its terms uses a non-zero power of
+*     a bad input value. A term that uses the zero power of an input does
+*     not depend on that input, so an output whose terms all use the zero
+*     power of a bad input stays good.
+*
+*     It is used for small numbers of points, for classes that over-ride
+*     astPolyPowers while inheriting astPolyPowersBlock from the base
+*     PolyMap class, when an output array is also an input array, and by
+*     TransformLoopBlocked for the points it cannot handle.
+
+*  Parameters:
+*     this
+*        Pointer to the PolyMap.
+*     forward
+*        Non-zero to evaluate the original forward transformation, zero to
+*        evaluate the original inverse transformation. The Invert attribute
+*        of the PolyMap is ignored.
+*     start
+*        The zero-based index within the "ptr_in" and "ptr_out" arrays of
+*        the first point to transform.
+*     npoint
+*        The number of points to transform.
+*     ncoord_in
+*        The number of inputs of the transformation being evaluated.
+*     ncoord_out
+*        The number of outputs of the transformation being evaluated.
+*     work
+*        An array of "ncoord_in" pointers, each pointing to an array of at
+*        least "max(2,mxpow+1)" doubles, where "mxpow" is the highest power
+*        used of the corresponding input, to be used as workspace for the
+*        powers of the input values. If NULL, the workspace is allocated
+*        and freed within this function.
+*     ptr_in
+*        An array of "ncoord_in" pointers, each pointing to an array of
+*        at least "start+npoint" input values.
+*     ptr_out
+*        An array of "ncoord_out" pointers, each pointing to an array of
+*        at least "start+npoint" elements to receive the output values.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   double **coeff;               /* Pointer to coefficient value arrays */
+   double *outcof;               /* Pointer to next coefficient value */
+   int ***power;                 /* Pointer to coefficient power arrays */
+   int **outpow;                 /* Pointer to next set of axis powers */
+   int *mxpow;                   /* Pointer to max used power for each input */
+   int *ncoeff;                  /* Pointer to no. of coefficients */
+   int ico;                      /* Coefficient index */
+   int in_coord;                 /* Index of input coordinate */
+   int allgood;                  /* Are the powers of every input good? */
+   int coeffgood;                /* Is every coefficient good? */
+   int good;                     /* Is the output value good? */
+   int nc;                       /* No. of coefficients in polynomial */
+   int out_coord;                /* Index of output coordinate */
+   int own_work;                 /* Was the workspace allocated here? */
+   int point;                    /* Loop counter for points */
+   int pow;                      /* Next axis power */
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Get pointers to the arrays holding the required coefficient values and
+   powers, according to the direction of mapping required. */
+   if ( forward ) {
+      ncoeff = this->ncoeff_f;
+      coeff = this->coeff_f;
+      power = this->power_f;
+      mxpow = this->mxpow_f;
+   } else {
+      ncoeff = this->ncoeff_i;
+      coeff = this->coeff_i;
+      power = this->power_i;
+      mxpow = this->mxpow_i;
+   }
+
+/* If no workspace was supplied, allocate memory to hold the required
+   powers of the input axis values. */
+   own_work = ( work == NULL );
+   if( own_work ) {
+      work = astMalloc( sizeof( double * )*(size_t) ncoord_in );
+      if( work ) {
+         for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+            work[ in_coord ] = astMalloc( sizeof( double )*
+                              (size_t) ( astMAX( 2, mxpow[ in_coord ] + 1 ) ) );
+         }
+      }
+   }
+
+/* Perform coordinate arithmetic. */
+/* ------------------------------ */
+   if ( astOK ) {
+
+/* Bad coefficients are rare, so find out now whether there are any, to save
+   looking for them at every point. */
+      coeffgood = 1;
+      for( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+         for( ico = 0; ico < ncoeff[ out_coord ]; ico++ ) {
+            if( coeff[ out_coord ][ ico ] == AST__BAD ) coeffgood = 0;
+         }
+      }
+
+/* Loop to apply the polynomial to each point in turn.*/
+      for ( point = start; point < start + npoint; point++ ) {
+
+/* Find the required powers of the input axis values and store them
+   in the work array. Note, using a virtual method here slows the PolyMap
+   Transform function down by about 5%, compared to doing the equivalent
+   calculations in-line. But we need some way to allow the ChebyMap class
+   to over-ride the calculation of the powers, so we must do something
+   like this. If the 5% slow-down is too much, it can be reduced down to
+   about 2% by replacing the invocation of the astPolyPowers_ interface
+   function with a direct call to the implementation function itself.
+   This involves replacing the astPolyPowers call below with this:
+
+   (**astMEMBER(this,PolyMap,PolyPowers))( this, work, ncoord_in,
+                                           mxpow, ptr_in, point, forward,
+                                           status );
+
+   The above could be wrapped up in an alternative implementation of the
+   astPolyPowers macro, so that it looks the same as the existing code.
+   In fact, this scheme could be more widely used to speed up invocation
+   of virtual functions within AST. The disadvantage is that the interface
+   functions for some virtual methods includes some extra processing,
+   over and above simply invoking the implementation function.
+
+   Of course the other way to get rid of the 5% slow down, is to
+   revert to using in-line code below, and then replicate this entire
+   function in the ChebyMap class, making suitable changes to use
+   Chebyshev functions in place of simple powers. But that is bad
+   structuring... */
+         astPolyPowers( this, work, ncoord_in, mxpow, ptr_in, point,
+                        forward );
+
+/* Are the powers of every input good? astPolyPowers stores a bad value
+   for every power, from the first up, of an input that is bad, or that a
+   ChebyMap finds outside its box, so the first power tells. An input of
+   which no term uses a power has no first power to test, and does not
+   matter. */
+         allgood = 1;
+         for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+            if( mxpow[ in_coord ] > 0 && work[ in_coord ][ 1 ] == AST__BAD ) {
+               allgood = 0;
+               break;
+            }
+         }
+
+/* Loop round each output. It is bad if any of its coefficients is bad, or if
+   any of its terms uses a non-zero power of a bad input. */
+         for( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+            nc = ncoeff[ out_coord ];
+            good = 1;
+            if( !allgood || !coeffgood ) {
+               outcof = coeff[ out_coord ];
+               outpow = power[ out_coord ];
+               for( ico = 0; ico < nc && good; ico++, outcof++, outpow++ ) {
+                  if( *outcof == AST__BAD ) good = 0;
+                  for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+                     pow = (*outpow)[ in_coord ];
+                     if( pow > 0 && work[ in_coord ][ pow ] == AST__BAD ) {
+                        good = 0;
+                     }
+                  }
+               }
+            }
+
+/* If it is good, add up its terms. */
+            ptr_out[ out_coord ][ point ] = !good ? AST__BAD :
+                        astVpolySum1( ncoord_in, nc, coeff[ out_coord ],
+                                      power[ out_coord ], work );
+         }
+      }
+   }
+
+/* Free any workspace allocated here. */
+   if( own_work && work ) {
+      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         work[ in_coord ] = astFree( work[ in_coord ] );
+      }
+      work = astFree( work );
+   }
+}
+
+static void TransformLoopBlocked( AstPolyMap *this, int forward, int npoint,
+                                  int ncoord_in, int ncoord_out,
+                                  double **ptr_in, double **ptr_out,
+                                  int *status ) {
+/*
+*  Name:
+*     TransformLoopBlocked
+
+*  Purpose:
+*     Evaluate the polynomials of a PolyMap over blocks of points.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     void TransformLoopBlocked( AstPolyMap *this, int forward, int npoint,
+*                                int ncoord_in, int ncoord_out,
+*                                double **ptr_in, double **ptr_out,
+*                                int *status )
+
+*  Class Membership:
+*     PolyMap member function.
+
+*  Description:
+*     This function evaluates one of the original transformations of a
+*     PolyMap at a set of points, taking the points in blocks of
+*     POLYMAP_BLOCK_POINTS with the loop over points innermost. For each
+*     block it first forms each power of each input at every point of the
+*     block, then for each output adds each term across the block (see
+*     vpoly.c). The arithmetic at each point is the same as that of
+*     TransformLoopScalar in the same order, so the results are identical,
+*     but the innermost loops are loops over independent points that the
+*     compiler can vectorise, and the block's rows of powers stay in cache
+*     while the terms are accumulated.
+*
+*     The rows of powers are formed by the astPolyPowersBlock method, which
+*     also flags the points whose rows cannot be used: in the base PolyMap
+*     class a point with a bad input value, whose rows hold zero in place of
+*     the powers of that input. After each block every flagged point is
+*     evaluated again by TransformLoopScalar, which applies the rules for
+*     bad values and whatever rules a sub-class applies to a point it cannot
+*     evaluate in a block. If every point of a block is flagged, its terms
+*     are not added up at all, and one call of TransformLoopScalar evaluates
+*     the whole block. The re-evaluation of a point reads its inputs after
+*     the block's outputs have been written, so this function must not be
+*     used when an output array is also an input array.
+
+*  Parameters:
+*     this
+*        Pointer to the PolyMap.
+*     forward
+*        Non-zero to evaluate the original forward transformation, zero to
+*        evaluate the original inverse transformation. The Invert attribute
+*        of the PolyMap is ignored.
+*     npoint
+*        The number of points to transform.
+*     ncoord_in
+*        The number of inputs of the transformation being evaluated.
+*     ncoord_out
+*        The number of outputs of the transformation being evaluated.
+*     ptr_in
+*        An array of "ncoord_in" pointers, each pointing to an array of
+*        "npoint" input values.
+*     ptr_out
+*        An array of "ncoord_out" pointers, each pointing to an array of
+*        "npoint" elements to receive the output values.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   double **coeff;               /* Pointer to coefficient value arrays */
+   double **rows;                /* Zero-power row of each input */
+   double **work;                /* Per-point workspace for flagged points */
+   double *buf;                  /* Memory for the rows of powers */
+   double *first;                /* Aligned start of the first row */
+   double *pout;                 /* Output values for the current block */
+   double *wp;                   /* Zero-power row of the current input */
+   int ***power;                 /* Pointer to coefficient power arrays */
+   int *mxpow;                   /* Pointer to max used power for each input */
+   int *ncoeff;                  /* Pointer to no. of coefficients */
+   int *redo;                    /* Points to evaluate again one at a time */
+   int nredo;                    /* Number of such points in the block */
+   int *row0;                    /* Index of the zero-power row of each input */
+   int blen;                     /* Number of points in a full block */
+   int ico;                      /* Coefficient index */
+   int in_coord;                 /* Index of input coordinate */
+   int n;                        /* Number of points in the current block */
+   int nc;                       /* No. of coefficients in polynomial */
+   int nrows;                    /* Total number of rows of powers */
+   int out_coord;                /* Index of output coordinate */
+   int point;                    /* Index of point within the block */
+   int start;                    /* Index of the first point in the block */
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Get pointers to the arrays holding the required coefficient values and
+   powers, according to the direction of mapping required. */
+   if ( forward ) {
+      ncoeff = this->ncoeff_f;
+      coeff = this->coeff_f;
+      power = this->power_f;
+      mxpow = this->mxpow_f;
+   } else {
+      ncoeff = this->ncoeff_i;
+      coeff = this->coeff_i;
+      power = this->power_i;
+      mxpow = this->mxpow_i;
+   }
+
+/* Each input needs a row for each power from zero up to the highest power
+   used of it, and at least two rows, since astPolyPowersBlock may form the
+   first power of an input that no term uses. Record where the rows of each
+   input start. */
+   nrows = 0;
+   row0 = astMalloc( sizeof( int )*(size_t) ncoord_in );
+   if( astOK ) {
+      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         row0[ in_coord ] = nrows;
+         nrows += astMAX( 2, mxpow[ in_coord ] + 1 );
+      }
+   }
+
+/* Allocate the rows of powers as one block of memory, with a pointer to the
+   zero-power row of each input and a flag for each point of a block. There
+   is room to start the first row at a multiple of POLYMAP_ALIGN bytes. The
+   per-point workspace is only needed if a point must be evaluated again, so
+   it is allocated when the first such point is found. */
+   blen = astMIN( POLYMAP_BLOCK_POINTS, npoint );
+   buf = astMalloc( sizeof( double )*(size_t) nrows*(size_t) blen +
+                    POLYMAP_ALIGN );
+   rows = astMalloc( sizeof( double * )*(size_t) ncoord_in );
+   redo = astMalloc( sizeof( int )*(size_t) blen );
+   work = NULL;
+
+   if( astOK ) {
+      first = buf + ( ( POLYMAP_ALIGN - (uintptr_t) buf % POLYMAP_ALIGN ) %
+                      POLYMAP_ALIGN )/sizeof( double );
+
+/* The zero-power row of every input is 1.0 at every point, and is the same
+   for every block. Fill the rows once. */
+      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         rows[ in_coord ] = first + (size_t) row0[ in_coord ]*(size_t) blen;
+         wp = rows[ in_coord ];
+         for( point = 0; point < blen; point++ ) wp[ point ] = 1.0;
+      }
+
+/* Process the points in blocks. */
+      for( start = 0; start < npoint; start += blen ) {
+         n = astMIN( blen, npoint - start );
+
+/* Form each power of each input at every point of the block, and flag the
+   points that must be evaluated again one at a time. */
+         nredo = astPolyPowersBlock( this, rows, blen, ncoord_in, mxpow,
+                                     ptr_in, start, n, forward, redo );
+
+/* Allocate the per-point workspace if this is the first block with such a
+   point. */
+         if( nredo && !work ) {
+            work = astCalloc( (size_t) ncoord_in, sizeof( double * ) );
+            for( in_coord = 0; astOK && in_coord < ncoord_in; in_coord++ ) {
+               work[ in_coord ] = astMalloc( sizeof( double )*
+                               (size_t) ( astMAX( 2, mxpow[ in_coord ] + 1 ) ) );
+            }
+            if( !astOK ) break;
+         }
+
+/* If every point is flagged, as happens over a large area of bad positions,
+   none of the sums formed below would be used. Evaluate the whole block
+   point by point instead. */
+         if( nredo == n ) {
+            TransformLoopScalar( this, forward, start, n, ncoord_in,
+                                 ncoord_out, work, ptr_in, ptr_out, status );
+            continue;
+         }
+
+/* For each output, add up the terms of its polynomial across the block. A
+   bad coefficient makes the output bad at every point, as in
+   TransformLoopScalar. */
+         for( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+            pout = ptr_out[ out_coord ] + start;
+            nc = ncoeff[ out_coord ];
+            for( ico = 0; ico < nc; ico++ ) {
+               if( coeff[ out_coord ][ ico ] == AST__BAD ) break;
+            }
+            if( ico < nc ) {
+               for( point = 0; point < n; point++ ) pout[ point ] = AST__BAD;
+            } else {
+               astVpolySum( n, ncoord_in, nc, coeff[ out_coord ],
+                            power[ out_coord ], rows, blen, pout );
+            }
+         }
+
+/* The outputs stored above for a point that astPolyPowersBlock flagged are
+   meaningless: its rows hold zero in place of the powers of a bad input
+   value, or a sub-class could not form them in a block. Evaluate each such
+   point again, point by point, which applies the rules for bad inputs and
+   coefficients. The usual block has no flagged point and is not scanned. */
+         for( point = 0; nredo && point < n; point++ ) {
+            if( redo[ point ] ) {
+               TransformLoopScalar( this, forward, start + point, 1,
+                                    ncoord_in, ncoord_out, work, ptr_in,
+                                    ptr_out, status );
+            }
+         }
+      }
+   }
+
+/* Free resources. */
+   if( work ) {
+      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         work[ in_coord ] = astFree( work[ in_coord ] );
+      }
+      work = astFree( work );
+   }
+   buf = astFree( buf );
+   rows = astFree( rows );
+   redo = astFree( redo );
+   row0 = astFree( row0 );
+}
+
 static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
                                int forward, AstPointSet *out, int *status ) {
 /*
@@ -6080,7 +7067,12 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 
 *  Description:
 *     This function takes a PolyMap and a set of points encapsulated in a
-*     PointSet and transforms the points.
+*     PointSet and transforms the points. It validates the arguments,
+*     creates the output PointSet if necessary and handles the iterative
+*     inverse, then evaluates the polynomials with TransformLoopBlocked
+*     or, for small numbers of points, for a subclass whose powers are not
+*     plain powers of the inputs, or when an output array is also an input
+*     array, with TransformLoopScalar.
 
 *  Parameters:
 *     this
@@ -6116,27 +7108,15 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Local Variables: */
    AstPointSet *result;          /* Pointer to output PointSet */
    AstPolyMap *map;              /* Pointer to PolyMap to be applied */
-   double **coeff;               /* Pointer to coefficient value arrays */
+   AstPolyMapVtab *vtab;         /* Pointer to the virtual function table */
    double **ptr_in;              /* Pointer to input coordinate data */
    double **ptr_out;             /* Pointer to output coordinate data */
-   double **work;                /* Pointer to exponentiated axis values */
-   double *outcof;               /* Pointer to next coefficient value */
-   double outval;                /* Output axis value */
-   double term;                  /* Term to be added to output value */
-   double xp;                    /* Exponentiated input axis value */
-   int ***power;                 /* Pointer to coefficient power arrays */
-   int **outpow;                 /* Pointer to next set of axis powers */
-   int *mxpow;                   /* Pointer to max used power for each input */
-   int *ncoeff;                  /* Pointer to no. of coefficients */
-   int in_coord;                 /* Index of output coordinate */
-   int ico;                      /* Coefficient index */
-   int nc;                       /* No. of coefficients in polynomial */
+   int blocked;                  /* Use the blocked loop? */
+   int in_coord;                 /* Index of input coordinate */
    int ncoord_in;                /* Number of coordinates per input point */
    int ncoord_out;               /* Number of coordinates per output point */
    int npoint;                   /* Number of points */
    int out_coord;                /* Index of output coordinate */
-   int point;                    /* Loop counter for points */
-   int pow;                      /* Next axis power */
 
 /* Check the global error status. */
    if ( !astOK ) return NULL;
@@ -6162,7 +7142,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    attribute is non-zero, use an iterative inverse algorithm rather than any
    inverse transformation defined within the PolyMap. */
    if( !forward && astGetIterInverse(map) ) {
-      IterInverse( map, in, result, status );
+      InverseBatches( map, in, result, status );
 
 /* Otherwise, determine the numbers of points and coordinates per point from
    the input and output PointSets and obtain pointers for accessing the input
@@ -6174,125 +7154,33 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
       ptr_in = astGetPoints( in );
       ptr_out = astGetPoints( result );
 
-/* Get a pointer to the arrays holding the required coefficient
-   values and powers, according to the direction of mapping required. */
-      if ( forward ) {
-         ncoeff = map->ncoeff_f;
-         coeff = map->coeff_f;
-         power = map->power_f;
-         mxpow = map->mxpow_f;
-      } else {
-         ncoeff = map->ncoeff_i;
-         coeff = map->coeff_i;
-         power = map->power_i;
-         mxpow = map->mxpow_i;
-      }
-
-/* Allocate memory to hold the required powers of the input axis values. */
-      work = astMalloc( sizeof( double * )*(size_t) ncoord_in );
-      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
-         work[ in_coord ] = astMalloc( sizeof( double )*
-                           (size_t) ( astMAX( 2, mxpow[in_coord]+1 ) ) );
-      }
-
-/* Perform coordinate arithmetic. */
-/* ------------------------------ */
-      if ( astOK ) {
-
-/* Loop to apply the polynomial to each point in turn.*/
-         for ( point = 0; point < npoint; point++ ) {
-
-/* Find the required powers of the input axis values and store them
-   in the work array. Note, using a virtual method here slows the PolyMap
-   Transform function down by about 5%, compared to doing the equivalent
-   calculations in-line. But we need some way to allow the ChebyMap class
-   to over-ride the calculation of the powers, so we must do something
-   like this. If the 5% slow-down is too much, it can be reduced down to
-   about 2% by replacing the invocation of the astPolyPowers_ interface
-   function with a direct call to the implementation function itself.
-   This involves replacing the astPolyPowers call below with this:
-
-   (**astMEMBER(this,PolyMap,PolyPowers))( (AstPolyMap *) this, work, ncoord_in,
-                                           mxpow, ptr_in, point, forward, status );
-
-   The above could be wrapped up in an alternative implementation of the
-   astPolyPowers macro, so that it looks the same as the existing code.
-   In fact, this scheme could be more widely used to speed up invocation
-   of virtual functions within AST. The disadvantage is that the interface
-   functions for some virtual methods includes some extra processing,
-   over and above simply invoking the implementation function.
-
-   Of course the other way to get rid of the 5% slow down, is to
-   revert to using in-line code below, and then replicate this entire
-   function in the ChebyMap class, making suitable changes to use
-   Chebyshev functions in place of simple powers. But that is bad
-   structuring... */
-            astPolyPowers( this, work, ncoord_in, mxpow, ptr_in, point,
-                           forward );
-
-/* Loop round each output. */
+/* Use the blocked loop if there are enough points for it to be faster, if
+   the powers can be formed for a block (only a class that over-rides
+   astPolyPowers while inheriting astPolyPowersBlock from the base PolyMap
+   class itself is sent to the per-point loop; a class that over-rides
+   either method must over-ride both, so the two loops agree), and if no
+   output array is also an input array (the blocked loop reads the inputs
+   of a block after writing its outputs). */
+      if( astOK ) {
+         vtab = (AstPolyMapVtab *) astVTAB( this );
+         blocked = ( npoint >= POLYMAP_BLOCK_MIN ) &&
+                   ( vtab->PolyPowers == PolyPowers ||
+                     vtab->PolyPowersBlock != PolyPowersBlock );
+         for( in_coord = 0; blocked && in_coord < ncoord_in; in_coord++ ) {
             for( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
-
-/* Initialise the output value. */
-               outval = 0.0;
-
-/* Get pointers to the coefficients and powers for this output. */
-               outcof = coeff[ out_coord ];
-               outpow = power[ out_coord ];
-
-/* Loop round all polynomial coefficients.*/
-               nc = ncoeff[ out_coord ];
-               for ( ico = 0; ico < nc && outval != AST__BAD;
-                     ico++, outcof++, outpow++ ) {
-
-/* Initialise the current term to be equal to the value of the coefficient.
-   If it is bad, store a bad output value. */
-                  term = *outcof;
-                  if( term == AST__BAD ) {
-                     outval = AST__BAD;
-
-/* Otherwise, loop round all inputs */
-                  } else {
-                     for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
-
-/* Get the power of the current input axis value used by the current
-   coefficient. If it is zero, pass on. */
-                        pow = (*outpow)[ in_coord ];
-                        if( pow > 0 ) {
-
-/* Get the axis value raised to the appropriate power. */
-                           xp = work[ in_coord ][ pow ];
-
-/* If bad, set the output value bad and break. */
-                           if( xp == AST__BAD ) {
-                              outval = AST__BAD;
-                              break;
-
-/* Otherwise multiply the current term by the exponentiated axis value. */
-                           } else {
-                              term *= xp;
-                           }
-                        }
-                     }
-                  }
-
-/* Increment the output value by the current term of the polynomial. */
-                  if( outval != AST__BAD ) outval += term;
-
-               }
-
-/* Store the output value. */
-               ptr_out[ out_coord ][ point ] = outval;
-
+               if( ptr_in[ in_coord ] == ptr_out[ out_coord ] ) blocked = 0;
             }
          }
-      }
 
-/* Free resources. */
-      for( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
-         work[ in_coord ] = astFree( work[ in_coord ] );
+/* Perform coordinate arithmetic. */
+         if( blocked ) {
+            TransformLoopBlocked( map, forward, npoint, ncoord_in, ncoord_out,
+                                  ptr_in, ptr_out, status );
+         } else {
+            TransformLoopScalar( map, forward, 0, npoint, ncoord_in,
+                                 ncoord_out, NULL, ptr_in, ptr_out, status );
+         }
       }
-      work = astFree( work );
    }
 
 /* Return a pointer to the output PointSet. */
@@ -6326,9 +7214,10 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 *     approximation that uses the forward transformation to transform
 *     candidate input positions until an output position is found which
 *     is close to the required output position. By default, an iterative
-*     inverse is provided if, and only if, no inverse polynomial was supplied
-*     when the PolyMap was constructed and the PolyMap has equal numbers of
-*     inputs and outputs (an iterative inverse cannot be used otherwise).
+*     inverse is provided if, and only if, a forward polynomial but no
+*     inverse polynomial was supplied when the PolyMap was constructed and
+*     the PolyMap has equal numbers of inputs and outputs (an iterative
+*     inverse cannot be used otherwise).
 *
 *     Note, the term "inverse transformation" here refers to the inverse
 *     transformation of the original PolyMap, ignoring any subsequent
@@ -6352,10 +7241,24 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 *     PolyMap
 *        All PolyMaps have this attribute.
 *     ChebyMap
-*        The ChebyMap class does not currently provide an option for an
-*        iterative inverse, and so the IterInverse value is always zero.
-*        Setting or clearing the IterInverse attribute of a ChebyMap has
-*        no effect.
+*        For a Chebyshev forward series, the algorithm starts from an
+*        affine approximation at the domain midpoint and backtracks steps
+*        within the forward bounding box. Both the residual and the
+*        estimated input correction must satisfy TolInverse. Invalid or
+*        unsolved positions, including those that exhaust NiterInverse,
+*        are returned as AST__BAD. This does not set the AST error status
+*        or prevent other positions in the same batch from being solved.
+*        An exact solution can be returned even at a singular point.
+*
+*        If several solutions exist, the returned solution depends on the
+*        initial guess; there is no guarantee of finding the closest one
+*        or of finding every possible solution. In particular, a forward
+*        series with no odd terms is symmetric about the centre of its
+*        box, so every output it reaches has a pair of mirror-image
+*        solutions; the one above the centre is returned. TranInverse indicates
+*        availability of the algorithm, not convergence at every position.
+*        A legacy ChebyMap whose forward coefficients describe an ordinary
+*        polynomial uses the unbounded PolyMap algorithm instead.
 
 *  Notes:
 *     - The transformation replaced by the iterative algorithm is the
@@ -6375,22 +7278,27 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 *     forward transformation.
 *     - An iterative inverse can only be used if the PolyMap has equal
 *     numbers of inputs and outputs, as given by the Nin and Nout
-*     attributes. An error will be reported if IterInverse is set non-zero
-*     for a PolyMap that does not meet this requirement.
+*     attributes, and a forward polynomial was supplied when it was
+*     constructed. An error will be reported if IterInverse is set non-zero
+*     for a PolyMap that does not meet these requirements.
 
 *att--
 */
 astMAKE_CLEAR1(PolyMap,IterInverse,iterinverse,(astClearIsSimple(this),-INT_MAX))
 astMAKE_GET(PolyMap,IterInverse,int,0,( ( this->iterinverse == -INT_MAX ) ?
                                           ( this->ncoeff_i == 0 &&
+                                            this->ncoeff_f != 0 &&
                                             astGetNin( this ) == astGetNout( this ) ) :
                                           this->iterinverse ))
 astMAKE_SET1(PolyMap,IterInverse,int,iterinverse,
-  (((astGetNin(this)==astGetNout(this))||!value)?
+  ((((astGetNin(this)==astGetNout(this))&&this->ncoeff_f)||!value)?
   (( (value?1:0) != this->iterinverse ) ? astClearIsSimple(this) : (void)0,(value?1:0)):
-  (astError(AST__ATTIN,"astSetIterInverse(%s):"
-  "Cannot use an iterative inverse because the %s has unequal numbers of "
-  "inputs and outputs.", status, astGetClass(this),astGetClass(this)),this->iterinverse)))
+  (astError(AST__ATTIN,"astSetIterInverse(%s): "
+  "Cannot use an iterative inverse because the %s %s.", status,
+  astGetClass(this),astGetClass(this),
+  this->ncoeff_f?"has unequal numbers of inputs and outputs":
+                 "was created without a forward transformation"),
+  this->iterinverse)))
 astMAKE_TEST(PolyMap,IterInverse,( this->iterinverse != -INT_MAX ))
 
 /* NiterInverse. */
@@ -6415,19 +7323,32 @@ astMAKE_TEST(PolyMap,IterInverse,( this->iterinverse != -INT_MAX ))
 *
 *     Its value gives the maximum number of iterations of the
 *     Newton-Raphson algorithm to be used for each transformed position.
-*     The default value is 4. See also attribute TolInverse.
+*     The default value is 4. See also attribute TolInverse. An error
+*     is reported if a negative value is supplied.
 
 *  Applicability:
 *     PolyMap
 *        All PolyMaps have this attribute.
+
+*     ChebyMap
+*        For a Chebyshev forward series, this is the maximum number of
+*        Newton updates. Each update may backtrack to reduce the residual.
+*        The final candidate is checked after the last update. A value of
+*        zero checks only the initial guess. The default is ten. Stronger
+*        distortions may require more iterations. An unsolved position is
+*        returned as AST__BAD.
 
 *att--
 */
 astMAKE_CLEAR1(PolyMap,NiterInverse,niterinverse,(astClearIsSimple(this),-INT_MAX))
 astMAKE_GET(PolyMap,NiterInverse,int,0,( this->niterinverse == -INT_MAX ? 4 : this->niterinverse))
 astMAKE_SET1(PolyMap,NiterInverse,int,niterinverse,(
-            ( value != this->niterinverse ) ? astClearIsSimple(this) : (void)0,
-            value))
+            ( value < 0 ) ?
+            ( astError( AST__ATTIN, "astSetNiterInverse(%s): Invalid value %d "
+                        "supplied for NiterInverse (must be zero or positive).",
+                        status, astGetClass(this), value ), this->niterinverse ) :
+            ( ( value != this->niterinverse ) ? astClearIsSimple(this) : (void)0,
+              value ) ))
 astMAKE_TEST(PolyMap,NiterInverse,( this->niterinverse != -INT_MAX ))
 
 /* TolInverse. */
@@ -6455,18 +7376,35 @@ astMAKE_TEST(PolyMap,NiterInverse,( this->niterinverse != -INT_MAX ))
 *     until the target relative error is reached, or the maximum number
 *     of iterations given by attribute NiterInverse is reached.
 
-*     The default value is 1.0E-6.
+*     The default value is 1.0E-6. An error is reported if the value is
+*     not positive and finite.
 
 *  Applicability:
 *     PolyMap
 *        All PolyMaps have this attribute.
+*     ChebyMap
+*        For a Chebyshev forward series, the tolerance is a positive
+*        fraction of each original input domain's half-width, rather than
+*        a fraction of the coordinate value. This avoids dependence on
+*        the location of the coordinate origin. Each Newton correction
+*        divided by its axis half-width must be no larger than this value.
+*        The forward residual is also checked, scaling each output by
+*        the sum of the absolute Jacobian elements multiplied by their
+*        respective input half-widths. An exact zero residual is accepted
+*        even if the Jacobian is singular. This is a local convergence
+*        criterion, not a guarantee of a global inverse or an error bound
+*        for an ill-conditioned transformation.
 *att--
 */
 astMAKE_CLEAR1(PolyMap,TolInverse,tolinverse,(astClearIsSimple(this),AST__BAD))
 astMAKE_GET(PolyMap,TolInverse,double,0.0,( this->tolinverse == AST__BAD ? 1.0E-6 : this->tolinverse))
 astMAKE_SET1(PolyMap,TolInverse,double,tolinverse,(
-            ( value != this->tolinverse ) ? astClearIsSimple(this) : (void)0,
-            value))
+            ( !isfinite( value ) || value <= 0.0 ) ?
+            ( astError( AST__ATTIN, "astSetTolInverse(%s): Invalid value %g "
+                        "supplied for TolInverse (must be positive and finite).",
+                        status, astGetClass(this), value ), this->tolinverse ) :
+            ( ( value != this->tolinverse ) ? astClearIsSimple(this) : (void)0,
+              value ) ))
 astMAKE_TEST(PolyMap,TolInverse,( this->tolinverse != AST__BAD ))
 
 /* Copy constructor. */
@@ -7191,6 +8129,9 @@ AstPolyMap *astInitPolyMap_( void *mem, size_t size, int init,
       new->coeff_i = NULL;
       new->mxpow_i = NULL;
 
+      new->jacobian = NULL;
+      new->lintrunc = NULL;
+
 /* Store the forward transformation. */
       StoreArrays( new, 1, ncoeff_f, coeff_f, status );
 
@@ -7201,8 +8142,6 @@ AstPolyMap *astInitPolyMap_( void *mem, size_t size, int init,
       new->iterinverse = -INT_MAX;
       new->niterinverse = -INT_MAX;
       new->tolinverse = AST__BAD;
-      new->jacobian = NULL;
-      new->lintrunc = NULL;
 
 /* If an error occurred, clean up by deleting the new PolyMap. */
       if ( !astOK ) new = astDelete( new );
@@ -7210,6 +8149,168 @@ AstPolyMap *astInitPolyMap_( void *mem, size_t size, int init,
 
 /* Return a pointer to the new PolyMap. */
    return new;
+}
+
+static void CheckLoadedCounts( const char *name, const char *dir, int npoly,
+                               int nax, const int *ncoeff, const int *mxpow,
+                               int *status ){
+/*
+*  Name:
+*     CheckLoadedCounts
+
+*  Purpose:
+*     Validate the array sizes read for one transformation from a dump.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     void CheckLoadedCounts( const char *name, const char *dir, int npoly,
+*                             int nax, const int *ncoeff, const int *mxpow,
+*                             int *status )
+
+*  Class Membership:
+*     PolyMap member function.
+
+*  Description:
+*     The loader uses the number of coefficients read for each 1D
+*     polynomial to size the coefficient and power arrays, and the
+*     astTransform method uses the maximum power read for each axis to
+*     size its work arrays. The constructor never stores a negative value
+*     for either, but the loader reads both directly from the dump. This
+*     function reports an error if any of the loaded values is negative,
+*     and should be called before the values are used to allocate memory.
+
+*  Parameters:
+*     name
+*        The class name to use in error messages.
+*     dir
+*        The direction of the transformation ("forward" or "inverse"),
+*        for use in error messages.
+*     npoly
+*        The number of 1D polynomials (one per output for the forward
+*        transformation, or per input for the inverse transformation).
+*     nax
+*        The number of axes for which a maximum power is stored.
+*     ncoeff
+*        Pointer to an array holding the number of coefficients for each
+*        1D polynomial.
+*     mxpow
+*        Pointer to an array holding the maximum power for each axis.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   int iax;                      /* Axis index */
+   int ipoly;                    /* Polynomial index */
+
+/* Check the global error status and the supplied arrays. */
+   if( !astOK || !ncoeff || !mxpow ) return;
+
+/* Check the maximum power of each axis. */
+   for( iax = 0; iax < nax; iax++ ){
+      if( mxpow[ iax ] < 0 ){
+         astError( AST__LDERR, "astLoadPolyMap(%s): Illegal maximum power "
+                   "(%d) read for axis %d of the %s transformation - it "
+                   "should not be negative.", status, name, mxpow[ iax ],
+                   iax + 1, dir );
+         return;
+      }
+   }
+
+/* Check the number of coefficients in each 1D polynomial. */
+   for( ipoly = 0; ipoly < npoly; ipoly++ ){
+      if( ncoeff[ ipoly ] < 0 ){
+         astError( AST__LDERR, "astLoadPolyMap(%s): Illegal number of "
+                   "coefficients (%d) read for polynomial %d of the %s "
+                   "transformation - it should not be negative.", status,
+                   name, ncoeff[ ipoly ], ipoly + 1, dir );
+         return;
+      }
+   }
+}
+
+static void CheckLoadedPowers( const char *name, int npoly, int nax,
+                               const int *ncoeff, int ***power,
+                               const int *mxpow, int *status ){
+/*
+*  Name:
+*     CheckLoadedPowers
+
+*  Purpose:
+*     Validate the axis powers read for one transformation from a dump.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "polymap.h"
+*     void CheckLoadedPowers( const char *name, int npoly, int nax,
+*                             const int *ncoeff, int ***power,
+*                             const int *mxpow, int *status )
+
+*  Class Membership:
+*     PolyMap member function.
+
+*  Description:
+*     The astTransform method precomputes the required powers of each axis
+*     value in a work array that is sized using the corresponding "mxpow"
+*     value, and then indexes that array using the "power" values. The
+*     constructor guarantees that each power lies in the range zero to the
+*     stated maximum power, but the loader reads both the powers and the
+*     maximum powers directly from the dump. This function checks that the
+*     loaded powers honour that invariant, so that a corrupt dump cannot
+*     cause the transformation to read beyond the end of the work array.
+
+*  Parameters:
+*     name
+*        The class name to use in error messages.
+*     npoly
+*        The number of 1D polynomials (one per output for the forward
+*        transformation, or per input for the inverse transformation).
+*     nax
+*        The number of axis powers describing each coefficient.
+*     ncoeff
+*        Pointer to an array holding the number of coefficients for each
+*        1D polynomial.
+*     power
+*        The array of axis powers to check.
+*     mxpow
+*        Pointer to an array holding the maximum power allowed for each
+*        axis.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   int icoeff;                   /* Coefficient index */
+   int iax;                      /* Axis index */
+   int ipoly;                    /* Polynomial index */
+   int pow;                      /* Power value read from the dump */
+
+/* Check the global error status and the supplied arrays. */
+   if( !astOK || !ncoeff || !power || !mxpow ) return;
+
+/* Check the power of each axis used by each coefficient of each 1D
+   polynomial. */
+   for( ipoly = 0; ipoly < npoly; ipoly++ ){
+      if( !power[ ipoly ] ) continue;
+      for( icoeff = 0; icoeff < ncoeff[ ipoly ]; icoeff++ ){
+         if( !power[ ipoly ][ icoeff ] ) continue;
+         for( iax = 0; iax < nax; iax++ ){
+            pow = power[ ipoly ][ icoeff ][ iax ];
+            if( pow < 0 || pow > mxpow[ iax ] ){
+               astError( AST__BADPW, "astLoadPolyMap(%s): Illegal power (%d) "
+                         "read for axis %d of coefficient %d - it should be "
+                         "in the range 0 to %d.", status, name, pow, iax + 1,
+                         icoeff + 1, mxpow[ iax ] );
+               return;
+            }
+         }
+      }
+   }
 }
 
 AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
@@ -7373,6 +8474,12 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
             if( (new->ncoeff_f)[ i ] == INT_MAX ) undef = 1;
          }
 
+/* Reject negative maximum powers and coefficient counts before they are
+   used to size the arrays allocated below and in the forward
+   transformation. */
+         if( !undef ) CheckLoadedCounts( name, "forward", nout, nin,
+                                         new->ncoeff_f, new->mxpow_f, status );
+
 /* Get the coefficient values used by the forward transformation. This
    uses new style vectorised key names if available. Otherwise it uses
    old style indexed names (which were superceded by vectorised names
@@ -7417,6 +8524,12 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
             }
          }
 
+/* Validate the loaded forward powers against the maximum powers, rejecting
+   a corrupt dump before it can cause an out-of-bounds access within the
+   forward transformation. */
+         if( !undef ) CheckLoadedPowers( name, nout, nin, new->ncoeff_f,
+                                         new->power_f, new->mxpow_f, status );
+
 /* Free the arrays if the forward transformation is undefined. */
          if( undef ) {
             new->ncoeff_f = astFree( new->ncoeff_f );
@@ -7453,6 +8566,12 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
             (new->ncoeff_i)[ i ] = astReadInt( channel, buff, INT_MAX );
             if( (new->ncoeff_i)[ i ] == INT_MAX ) undef = 1;
          }
+
+/* Reject negative maximum powers and coefficient counts before they are
+   used to size the arrays allocated below and in the inverse
+   transformation. */
+         if( !undef ) CheckLoadedCounts( name, "inverse", nin, nout,
+                                         new->ncoeff_i, new->mxpow_i, status );
 
 /* Get the coefficient values used by the inverse transformation. */
          iv = 0;
@@ -7495,6 +8614,12 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
             }
          }
 
+/* Validate the loaded inverse powers against the maximum powers, rejecting
+   a corrupt dump before it can cause an out-of-bounds access within the
+   inverse transformation. */
+         if( !undef ) CheckLoadedPowers( name, nin, nout, new->ncoeff_i,
+                                         new->power_i, new->mxpow_i, status );
+
 /* Free the arrays if the inverse transformation is undefined. */
          if( undef ) {
             new->ncoeff_i = astFree( new->ncoeff_i );
@@ -7504,16 +8629,32 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
          }
       }
 
-/* Whether to use an iterative inverse transformation. */
+/* Whether to use an iterative inverse transformation. A recorded non-zero
+   value that cannot be honoured (no forward coefficients) is treated as
+   unset rather than rejected, so that dumps written by earlier versions
+   still load. */
       new->iterinverse = astReadInt( channel, "iterinv", -INT_MAX );
+      if( new->iterinverse != -INT_MAX && new->iterinverse && !new->ncoeff_f ) {
+         new->iterinverse = -INT_MAX;
+      }
       if ( TestIterInverse( new, status ) ) SetIterInverse( new, new->iterinverse, status );
 
-/* Max number of iterations for iterative inverse transformation. */
+/* Max number of iterations for iterative inverse transformation. Earlier
+   versions accepted a negative value, which the setter now refuses, so a
+   recorded one is treated as unset rather than rejected. */
       new->niterinverse = astReadInt( channel, "niterinv", -INT_MAX );
+      if( new->niterinverse != -INT_MAX && new->niterinverse < 0 ) {
+         new->niterinverse = -INT_MAX;
+      }
       if ( TestNiterInverse( new, status ) ) SetNiterInverse( new, new->niterinverse, status );
 
-/* Target relative error for iterative inverse transformation. */
+/* Target relative error for iterative inverse transformation. Likewise a
+   recorded value that is not positive and finite is treated as unset. */
       new->tolinverse = astReadDouble( channel, "tolinv", AST__BAD );
+      if( new->tolinverse != AST__BAD &&
+          ( !isfinite( new->tolinverse ) || new->tolinverse <= 0.0 ) ) {
+         new->tolinverse = AST__BAD;
+      }
       if ( TestTolInverse( new, status ) ) SetTolInverse( new, new->tolinverse, status );
 
 /* The Jacobian of the PolyMap's forward transformation has not yet been
@@ -7546,12 +8687,39 @@ AstPolyMap *astLoadPolyMap_( void *mem, size_t size,
    have been over-ridden by a derived class. However, it should still have the
    same interface. */
 
+AstPolyMap *astGetJacobian_( AstPolyMap *this, int *status ){
+   if( !astOK ) return NULL;
+   return (**astMEMBER(this,PolyMap,GetJacobian))( this, status );
+}
+
+AstMapping *astLinearGuess_( AstPolyMap *this, int *status ){
+   if( !astOK ) return NULL;
+   return (**astMEMBER(this,PolyMap,LinearGuess))( this, status );
+}
+
+void astIterInverse_( AstPolyMap *this, AstPointSet *out, AstPointSet *result,
+                      double **space, int *status ){
+   if( !astOK ) return;
+   (**astMEMBER(this,PolyMap,IterInverse))( this, out, result, space, status );
+}
+
 void astPolyPowers_( AstPolyMap *this, double **work, int ncoord,
                      const int *mxpow, double **ptr, int point, int fwd,
                      int *status ){
    if ( !astOK ) return;
    (**astMEMBER(this,PolyMap,PolyPowers))( this, work, ncoord, mxpow, ptr,
                                            point, fwd, status );
+}
+
+int astPolyPowersBlock_( AstPolyMap *this, double **work, int stride,
+                         int ncoord, const int *mxpow, double **ptr,
+                         int start, int npoint, int fwd, int *redo,
+                         int *status ){
+   if ( !astOK ) return 0;
+   return (**astMEMBER(this,PolyMap,PolyPowersBlock))( this, work, stride,
+                                                       ncoord, mxpow, ptr,
+                                                       start, npoint, fwd,
+                                                       redo, status );
 }
 
 AstPolyMap *astPolyTran_( AstPolyMap *this, int forward, double acc,
@@ -7593,6 +8761,3 @@ AstPolyMap *astMergeShift_( AstPolyMap *this, AstShiftMap *shift,
    return (**astMEMBER(this,PolyMap,MergeShift))( this, shift, before,
                                                   force, status );
 }
-
-
-

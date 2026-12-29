@@ -3,7 +3,11 @@
 #
 # Reads each native-encoded fixture and writes it straight back; the output
 # must reproduce the input.  Reading and re-writing a dump is the identity, so
-# any difference is a serialisation defect.
+# any difference is a serialisation defect.  Each fixture is then read again,
+# written through an XmlChan, read back from that XML and dumped, which must
+# reproduce it as well: an XmlChan writes every value a Channel writes, so a
+# difference there is a value the XML writer or reader lost.  The two rows of a
+# fixture are "<fixture>" and "<fixture> via xml".
 #
 # This is the only family that can see one.  Both simplify families call
 # astSimplify after reading, and astSimplify re-sets IsSimple on every node it
@@ -58,15 +62,21 @@ while IFS='|' read -r name input reference rest; do
     test "$reference" = "$input" || echo "$reference" >> "$listfile"
 done < "$cases"
 
+# Historical MocChan dumps retain the original writer's MocEnc comments,
+# which the current writer changes.  testmocchan_c checks their compatibility;
+# exclude them from byte comparisons, as the CMake round-trip suite does.
 ( cd "$fixtures" && find programs serialisation wcsconv/framesets \
-    -type f -name '*.ast' 2>/dev/null ) >> "$listfile"
+    -type f -name '*.ast' \
+    ! -path 'programs/testmocchan/backcompat_string.ast' \
+    ! -path 'programs/testmocchan/backcompat_json.ast' \
+    2>/dev/null ) >> "$listfile"
 
 n=$(grep -c . "$listfile" || true)
 if [ "$n" -eq 0 ]; then
     echo "1..0 # SKIP fixtures not distributed"
     exit 0
 fi
-echo "1..$n"
+echo "1..$((2 * n))"
 
 # Strip the leading run of comment lines.  Only the leading run goes: a comment
 # after the first Begin is part of the dump and must still be reproduced.
@@ -76,35 +86,50 @@ strip_header() {
 
 idx=0
 grep . "$listfile" | while IFS= read -r rel; do
-    idx=$((idx + 1))
-    test="$idx - $rel"
-    out=roundtrip_$(echo "$rel" | tr '/.' '__').out
+    for via in '' xml; do
+        idx=$((idx + 1))
+        if [ -n "$via" ]; then
+            test="$idx - $rel via $via"
+            viaopt="--via $via"
+            out=roundtrip_${via}_$(echo "$rel" | tr '/.' '__').out
+        else
+            test="$idx - $rel"
+            viaopt=
+            out=roundtrip_$(echo "$rel" | tr '/.' '__').out
+        fi
 
-    # The manifests ship even where their fixtures do not, so a listed fixture
-    # may simply be absent from a cut-down distribution.  Report that as a
-    # skipped row rather than a failure, mirroring the DISABLED test the CMake
-    # suite registers for the same fixture.
-    if [ ! -f "${fixtures}/${rel}" ]; then
-        echo "ok $test # SKIP fixture not distributed"
-        continue
-    fi
+        # The manifests ship even where their fixtures do not, so a listed
+        # fixture may simply be absent from a cut-down distribution.  Report
+        # that as a skipped row rather than a failure, mirroring the DISABLED
+        # test the CMake suite registers for the same fixture.
+        if [ ! -f "${fixtures}/${rel}" ]; then
+            echo "ok $test # SKIP fixture not distributed"
+            continue
+        fi
 
-    if ! ./roundtrip "${fixtures}/${rel}" "$out" > "${out}.log" 2>&1 \
-            < /dev/null; then
-        echo "not ok $test"
-        sed 's/^/# /' "${out}.log"
-        rm -f "$out" "${out}.log"
-        continue
-    fi
+        # $viaopt is unquoted so that it splits into the option and its value,
+        # or into nothing.
+        if ! ./roundtrip $viaopt "${fixtures}/${rel}" "$out" > "${out}.log" 2>&1 \
+                < /dev/null; then
+            echo "not ok $test"
+            sed 's/^/# /' "${out}.log"
+            rm -f "$out" "${out}.log" "${out}.xml"
+            continue
+        fi
 
-    strip_header "${fixtures}/${rel}" > "${out}.ref"
-    strip_header "$out"               > "${out}.new"
-    if diff -u "${out}.ref" "${out}.new" > "${out}.diff" 2>&1; then
-        echo "ok $test"
-    else
-        echo "not ok $test"
-        echo "# $rel: reading it and writing it back did not reproduce it"
-        sed 's/^/# /' "${out}.diff"
-    fi
-    rm -f "$out" "${out}.log" "${out}.ref" "${out}.new" "${out}.diff"
+        strip_header "${fixtures}/${rel}" > "${out}.ref"
+        strip_header "$out"               > "${out}.new"
+        if diff -u "${out}.ref" "${out}.new" > "${out}.diff" 2>&1; then
+            echo "ok $test"
+        else
+            echo "not ok $test"
+            if [ -n "$via" ]; then
+                echo "# $rel: writing it through an XmlChan, reading that back and dumping it did not reproduce it"
+            else
+                echo "# $rel: reading it and writing it back did not reproduce it"
+            fi
+            sed 's/^/# /' "${out}.diff"
+        fi
+        rm -f "$out" "${out}.log" "${out}.ref" "${out}.new" "${out}.diff" "${out}.xml"
+    done
 done

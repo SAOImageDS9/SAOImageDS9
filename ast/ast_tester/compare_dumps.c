@@ -8,6 +8,12 @@
  * compared token by token, and two tokens match when they are byte-equal or both
  * parse as a double within MAX_ULPS.
  *
+ * The static single_space_tokens, set by --single-space or by a program that
+ * includes this file (check_stcs_corpus.c does), splits a line on single
+ * spaces instead, keeping empty tokens, so that a doubled or trailing space
+ * is a difference and a tab stays inside its token: the licence for text
+ * whose white space is part of what is checked.
+ *
  * This is what lets a dump comparison stay a real gate on a platform whose last
  * bits differ, rather than being opted out of altogether.  A byte comparison
  * leaves no middle ground: a fixture whose trig values differ in the 17th digit
@@ -15,7 +21,7 @@
  * the other several hundred lines of its dump either.
  *
  * Usage:
- *   compare_dumps [--astequal] <reference> <output>
+ *   compare_dumps [--astequal] [--single-space] <reference> <output>
  *
  * --astequal widens the tolerance to AST's own astEQUAL, which is the right
  * licence for a value amplified by cancellation -- OBSALT recovered from
@@ -28,6 +34,7 @@
  *   2  usage or I/O error
  */
 
+#include <ctype.h>
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -55,19 +62,27 @@
 
 static int use_astequal = 0;
 
+/* Split lines on single spaces, keeping empty tokens, instead of on runs of
+   white space. */
+static int single_space_tokens = 0;
+
 /* Number of representable doubles between a and b.  Values of opposite sign
    never match unless both are zero, so that a sign flip is always a difference
-   however small the magnitudes. */
+   however small the magnitudes.  An infinity or a NaN matches nothing but
+   its byte-equal self, which tokens_match has already accepted. */
 static int within_ulps( double a, double b ) {
    long long diff;
    long long ia;
    long long ib;
 
    if( a == b ) return 1;
-   if( isnan( a ) || isnan( b ) ) return 0;
+   if( !isfinite( a ) || !isfinite( b ) ) return 0;
 
    if( use_astequal ) {
-      double rel = ASTEQUAL_TOL * ( fabs( a ) + fabs( b ) ) * DBL_EPSILON;
+      /* The sum is scaled by DBL_EPSILON before the multiplier is applied,
+         as the library does, since multiplying first overflows to infinity
+         near the top of the range and then accepts anything. */
+      double rel = ASTEQUAL_TOL * ( ( fabs( a ) + fabs( b ) ) * DBL_EPSILON );
       return fabs( a - b ) <= ( rel > ASTEQUAL_FLOOR ? rel : ASTEQUAL_FLOOR );
    }
 
@@ -80,7 +95,9 @@ static int within_ulps( double a, double b ) {
 }
 
 /* Do two whitespace-delimited tokens match?  Byte equality first, so a token
-   that is not a number at all is compared exactly. */
+   that is not a number at all is compared exactly.  A token that starts with
+   white space is not a number either: strtod would skip the white space,
+   and a tab inside a token is part of what is compared. */
 static int tokens_match( const char *a, const char *b ) {
    char *ea;
    char *eb;
@@ -88,6 +105,7 @@ static int tokens_match( const char *a, const char *b ) {
    double vb;
 
    if( !strcmp( a, b ) ) return 1;
+   if( isspace( (unsigned char) *a ) || isspace( (unsigned char) *b ) ) return 0;
 
    va = strtod( a, &ea );
    vb = strtod( b, &eb );
@@ -97,7 +115,9 @@ static int tokens_match( const char *a, const char *b ) {
 }
 
 /* Split both lines on whitespace and compare token by token.  A differing token
-   count is a difference, so a dropped or added value cannot pass. */
+   count is a difference, so a dropped or added value cannot pass.  With
+   single_space_tokens set, the split is on each single space, so that the
+   white space itself is compared as well. */
 static int lines_match( const char *a, const char *b ) {
    char abuf[ 4096 ];
    char bbuf[ 4096 ];
@@ -111,6 +131,21 @@ static int lines_match( const char *a, const char *b ) {
    strcpy( abuf, a );
    strcpy( bbuf, b );
 
+   if( single_space_tokens ) {
+      at = abuf;
+      bt = bbuf;
+      for( ;; ) {
+         char *ae = strchr( at, ' ' );
+         char *be = strchr( bt, ' ' );
+         if( ae ) *ae = '\0';
+         if( be ) *be = '\0';
+         if( !tokens_match( at, bt ) ) return 0;
+         if( !ae || !be ) return !ae && !be;
+         at = ae + 1;
+         bt = be + 1;
+      }
+   }
+
    at = strtok_r( abuf, " \t", &asave );
    bt = strtok_r( bbuf, " \t", &bsave );
    while( at && bt ) {
@@ -121,7 +156,9 @@ static int lines_match( const char *a, const char *b ) {
    return at == NULL && bt == NULL;
 }
 
-#ifndef SELFTEST
+/* compare_dumps_selftest.c includes this file to test the static helpers
+   above, and defines its own main. */
+#ifndef COMPARE_DUMPS_NO_MAIN
 int main( int argc, char *argv[] ) {
    FILE *fa;
    FILE *fb;
@@ -130,12 +167,19 @@ int main( int argc, char *argv[] ) {
    int argi = 1;
    int line = 0;
 
-   if( argc > 1 && !strcmp( argv[ 1 ], "--astequal" ) ) {
-      use_astequal = 1;
-      argi = 2;
+   while( argi < argc && argv[ argi ][ 0 ] == '-' ) {
+      if( !strcmp( argv[ argi ], "--astequal" ) ) {
+         use_astequal = 1;
+      } else if( !strcmp( argv[ argi ], "--single-space" ) ) {
+         single_space_tokens = 1;
+      } else {
+         break;
+      }
+      argi++;
    }
    if( argc - argi != 2 ) {
-      fprintf( stderr, "usage: compare_dumps [--astequal] <reference> <output>\n" );
+      fprintf( stderr, "usage: compare_dumps [--astequal] [--single-space] "
+               "<reference> <output>\n" );
       return 2;
    }
 
@@ -176,71 +220,6 @@ int main( int argc, char *argv[] ) {
 
    fclose( fa );
    fclose( fb );
-   return 0;
-}
-#else
-/* Built as compare_dumps_selftest with -DSELFTEST, so the tolerance itself is
-   tested rather than assumed.  A comparator nobody checks is how a gate quietly
-   stops being one. */
-static int check( int expect, int got, const char *what ) {
-   if( expect != got ) {
-      printf( "compare_dumps selftest: %s -- expected %d, got %d\n",
-              what, expect, got );
-      return 1;
-   }
-   return 0;
-}
-
-int main( void ) {
-   double up = 1.0;
-   int fails = 0;
-   int i;
-
-   fails += check( 1, within_ulps( 1.0, 1.0 ), "exact equality matches" );
-   fails += check( 1, within_ulps( 1.0, nextafter( 1.0, 2.0 ) ),
-                   "one ULP matches" );
-
-   for( i = 0; i < 5; i++ ) up = nextafter( up, 2.0 );
-   fails += check( 0, within_ulps( 1.0, up ), "five ULP does not match" );
-
-   fails += check( 0, within_ulps( nextafter( 0.0, 1.0 ), nextafter( 0.0, -1.0 ) ),
-                   "opposite signs never match" );
-   fails += check( 0, within_ulps( 1.0, 1.0000001 ),
-                   "a real change does not match" );
-
-   /* Token comparison: a non-numeric token is compared exactly, and a differing
-      token count is a difference. */
-   fails += check( 1, tokens_match( "\"FK5\"", "\"FK5\"" ), "string token matches" );
-   fails += check( 0, tokens_match( "\"FK5\"", "\"ICRS\"" ),
-                   "differing string tokens do not match" );
-   fails += check( 0, tokens_match( "1.0x", "1.0" ),
-                   "a partly numeric token is not a number" );
-   fails += check( 0, lines_match( "Zoom = 2", "Zoom = 2 2" ),
-                   "a dropped value is a difference" );
-   fails += check( 1, lines_match( "   Zoom = 1", "   Zoom = 1" ),
-                   "identical lines match" );
-
-   /* astequal widens the tolerance, but only when asked. */
-   use_astequal = 1;
-   /* astEQUAL is |a-b| <= max( 1e5*(|a|+|b|)*DBL_EPSILON, 1e-12 ), so at 1e6
-      it reaches about 4.4e-5 and at 1.0 about 4.4e-11. */
-   fails += check( 1, within_ulps( 1.0e6, 1.0e6 + 1.0e-5 ),
-                   "astequal absorbs a cancellation-scale difference" );
-   fails += check( 0, within_ulps( 1.0e6, 1.0e6 + 1.0 ),
-                   "astequal still rejects a real change" );
-   fails += check( 1, within_ulps( 1.0, 1.0 + 1.0e-11 ),
-                   "astequal reaches 1e-11 at unit magnitude" );
-   fails += check( 0, within_ulps( 1.0, 1.0 + 1.0e-6 ),
-                   "astequal stops well below 1e-6" );
-   use_astequal = 0;
-   fails += check( 0, within_ulps( 1.0e6, 1.0e6 + 1.0e-5 ),
-                   "without astequal that difference is rejected" );
-
-   if( fails ) {
-      printf( "compare_dumps selftest: %d failures\n", fails );
-      return 1;
-   }
-   printf( "compare_dumps selftest: all checks passed\n" );
    return 0;
 }
 #endif

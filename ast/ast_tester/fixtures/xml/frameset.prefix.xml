@@ -1,0 +1,21 @@
+<ast:FrameSet xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Nframe" value="2"/>
+   <ast:_attribute name="Currnt" value="2"/>
+   <ast:_attribute name="Lnk2" value="1"/>
+   <ast:Frame label="Frm1">
+      <ast:_attribute name="Title" value="A new title"/>
+      <ast:_attribute name="Naxes" value="2"/>
+      <ast:Axis label="Ax1"/>
+      <ast:Axis label="Ax2"/>
+   </ast:Frame>
+   <ast:SkyFrame label="Frm2">
+      <ast:_attribute name="Naxes" value="2"/>
+      <ast:SkyAxis label="Ax1"/>
+      <ast:SkyAxis label="Ax2"/>
+      <ast:_isa class="Frame"/>
+   </ast:SkyFrame>
+   <ast:UnitMap label="Map2">
+      <ast:_attribute name="Nin" value="2"/>
+      <ast:_isa class="Mapping"/>
+   </ast:UnitMap>
+</ast:FrameSet>

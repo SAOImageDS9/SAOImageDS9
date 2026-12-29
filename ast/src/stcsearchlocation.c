@@ -54,6 +54,8 @@ f     The StcSearchLocation class does not define any new routines beyond those
 *  History:
 *     26-NOV-2004 (DSB):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        Remove variables that were set but never read.
 *class--
 */
 
@@ -98,12 +100,10 @@ static int class_check;
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(StcSearchLocation)
+astMAKE_INITGLOBALS(StcSearchLocation) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(StcSearchLocation,Class_Init)
@@ -175,8 +175,6 @@ void astInitStcSearchLocationVtab_( AstStcSearchLocationVtab *vtab, const char *
 
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
-   AstMappingVtab *mapping;  /* Pointer to Mapping component of Vtab */
-   AstStcVtab *stc;          /* Pointer to Stc component of Vtab */
 
 /* Check the local error status. */
    if ( !astOK ) return;
@@ -202,8 +200,6 @@ void astInitStcSearchLocationVtab_( AstStcSearchLocationVtab *vtab, const char *
 
 /* Save the inherited pointers to methods that will be extended, and
    replace them with pointers to the new member functions. */
-   mapping = (AstMappingVtab *) vtab;
-   stc = (AstStcVtab *) vtab;
 
 /* Store replacement pointers for methods which will be over-ridden by
    new member functions implemented here. */
@@ -266,13 +262,9 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 */
 
 /* Local Variables: */
-   AstStcSearchLocation *this;                 /* Pointer to the StcSearchLocation structure */
 
 /* Check the global error status. */
    if ( !astOK ) return;
-
-/* Obtain a pointer to the StcSearchLocation structure. */
-   this = (AstStcSearchLocation *) this_object;
 
 /* Write out values representing the instance variables for the
    StcSearchLocation class.  Accompany these with appropriate comment strings,

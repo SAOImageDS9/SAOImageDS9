@@ -105,6 +105,14 @@ f     The PcdMap class does not define any new routines beyond those
 *        the stored factor regardless of Invert, so swapping a PcdMap past an
 *        inverted ZoomMap produced a forward ZoomMap of the original factor
 *        and a PcdMap derived from it, which is not the composition supplied.
+*     11-NOV-2026 (TIMJ):
+*        astLoadPcdMap now checks that the dump describes a Mapping with
+*        two inputs and two outputs. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -163,13 +171,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(PcdMap)
+astMAKE_INITGLOBALS(PcdMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(PcdMap,Class_Init)
@@ -1224,17 +1230,17 @@ void astInitPcdMapVtab_(  AstPcdMapVtab *vtab, const char *name, int *status ) {
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
    object->Equal = Equal;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -3216,6 +3222,11 @@ AstPcdMap *astLoadPcdMap_( void *mem, size_t size,
 /* ------ */
       new->disco = astReadDouble( channel, "disco", AST__BAD );
       if ( TestDisco( new, status ) ) SetDisco( new, new->disco, status );
+
+/* A PcdMap always has two inputs and two outputs, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, 2, 2 );
 
 /* If an error occurred, clean up by deleting the new PcdMap. */
       if ( !astOK ) new = astDelete( new );

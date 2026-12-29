@@ -75,6 +75,21 @@
 *        in the VTAB initialiser. The VTAB initialiser is not called
 *        until the first PointSet is created, but ast_nan/f values may be
 *        needed before then.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadPointSet, report an error for a PointSet that claims
+*        to hold more coordinate values than a dump can name, rather than
+*        allocating and filling an array of the stated size. Also
+*        initialise every earlier element of the accuracy array when the
+*        first accuracy is read, where the last of them was missed.
+*     10-DEC-2026 (TIMJ):
+*        Use unsigned loop counters when filling the NaN values.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables. Check whether AST_REPLACE_NAN has been read with
+*        the mutex locked. Use the NAN constant in astCheckNaN and
+*        astCheckNaNF rather than building a value the first time that one is
+*        needed.
 */
 
 /* Module Macros. */
@@ -485,14 +500,6 @@ int astTest##attr##_( AstPointSet *this, int axis, int *status ) { \
    member of this class. */
 static int class_check;
 
-/* This static variable is used to hold an IEEE 754 quiet double precision
-   Nan value. */
-static double ast_nan = 0.0;
-
-/* This static variable is used to hold an IEEE 754 quiet single precision
-   Nan value. */
-static float ast_nanf = 0.0;
-
 /* Enable or disable the astReplaceNan method. */
 static int replace_nan = -1;
 
@@ -507,13 +514,11 @@ static size_t (* parent_getobjsize)( AstObject *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(PointSet)
+astMAKE_INITGLOBALS(PointSet) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(PointSet,Class_Init)
@@ -546,7 +551,7 @@ static int class_init = 0;       /* Virtual function table initialised? */
 /* The following functions have public prototypes only (i.e. no
    protected prototypes), so we must provide local prototypes for use
    within this module. */
-AstPointSet *astPointSetId_( AstDim, int, const char *, int *, ...);
+AstPointSet *astPointSetId_( AstDim, int, const char *, ...);
 
 /* Prototypes for Private Member Functions. */
 /* ======================================== */
@@ -1593,17 +1598,17 @@ void astInitPointSetVtab_(  AstPointSetVtab *vtab, const char *name, int *status
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 /* Declare the copy constructor, destructor and class dump function. */
@@ -1616,8 +1621,8 @@ void astInitPointSetVtab_(  AstPointSetVtab *vtab, const char *name, int *status
    variable. Not set = do not check for NaNs, "1" = replace NaNs with
    AST__BAD silently, anything else = report an error if any NaNs are
    encountered. */
+   LOCK_MUTEX1
    if( replace_nan == -1 ) {
-      LOCK_MUTEX1
       envvar = getenv( "AST_REPLACE_NAN" );
       if( !envvar ) {
          replace_nan = IGNORE_NANS;
@@ -1626,8 +1631,8 @@ void astInitPointSetVtab_(  AstPointSetVtab *vtab, const char *name, int *status
       } else {
          replace_nan = REPORT_NANS;
       }
-      UNLOCK_MUTEX1
    }
+   UNLOCK_MUTEX1
 
 /* If we have just initialised the vtab for the current class, indicate
    that the vtab is now initialised, and store a pointer to the class
@@ -1676,19 +1681,7 @@ double astCheckNaN_( double value ) {
 *-
 */
 
-/* Ensure the ast_nan static variable has been initialised.
-   Setting all bits to 1 produces a quiet NaN. */
-   if( ast_nan == 0.0 ) {
-      unsigned char *p;
-      int i;
-      LOCK_MUTEX1
-      p = (unsigned char *) &ast_nan;
-      for( i = 0; i < sizeof( ast_nan ); i++ ) *(p++) = 255;
-      UNLOCK_MUTEX1
-   }
-
-/* Do the test */
-   return ( value == AST__NAN ) ? ast_nan : value;
+   return ( value == AST__NAN ) ? (double) NAN : value;
 }
 
 float astCheckNaNF_( float value ) {
@@ -1729,19 +1722,7 @@ float astCheckNaNF_( float value ) {
 *-
 */
 
-/* Ensure the ast_nanf static variable has been initialised.
-   Setting all bits to 1 produces a quiet NaN. */
-   if( ast_nanf == 0.0 ) { 
-      unsigned char *p; 
-      int i; 
-      LOCK_MUTEX1 
-      p = (unsigned char *) &ast_nanf; 
-      for( i = 0; i < sizeof( ast_nanf ); i++ ) *(p++) = 255; 
-      UNLOCK_MUTEX1 
-   }
-
-/* Now do the test */
-   return ( value == AST__NANF ) ? ast_nanf : value;
+   return ( value == AST__NANF ) ? NAN : value;
 }
 
 static void PermPoints( AstPointSet *this, int forward, const int perm[], int *status ) {
@@ -2843,7 +2824,7 @@ AstPointSet *astPointSet_( AstDim npoint, int ncoord, const char *options, int *
 }
 
 AstPointSet *astPointSetId_( AstDim npoint, int ncoord,
-                             const char *options, int *status, ...) {
+                             const char *options, ...) {
 /*
 *  Name:
 *     astPointSetId_
@@ -2885,7 +2866,11 @@ AstPointSet *astPointSetId_( AstDim npoint, int ncoord,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstPointSet *new;             /* Pointer to new PointSet */
+   int *status;                  /* Pointer to inherited status value */
    va_list args;                 /* Variable argument list */
+
+/* Get a pointer to the inherited status value. */
+   status = astGetStatusPtr;
 
 /* Check the global status. */
    if ( !astOK ) return NULL;
@@ -2906,7 +2891,7 @@ AstPointSet *astPointSetId_( AstDim npoint, int ncoord,
 /* Obtain the variable argument list and pass it along with the
    options string to the astVSet method to initialise the new
    PointSet's attributes. */
-      va_start( args, status );
+      va_start( args, options );
       astVSet( new, options, NULL, args );
       va_end( args );
 
@@ -3113,6 +3098,7 @@ AstPointSet *astLoadPointSet_( void *mem, size_t size,
 /* Local Constants: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
 #define KEY_LEN 50               /* Maximum length of a keyword */
+#define MXLOADVAL 9999999        /* Most values a dump can name */
 
 /* Local Variables: */
    AstPointSet *new;             /* Pointer to the new PointSet */
@@ -3184,6 +3170,21 @@ AstPointSet *astLoadPointSet_( void *mem, size_t size,
       new->ncoord = astReadInt( channel, "ncoord", 1 );
       if ( new->ncoord < 1 ) new->ncoord = 1;
 
+/* A dump names the coordinate values "X1", "X2", and so on, and a name in
+   a dump can have no more than eight characters. So no dump can supply
+   more than MXLOADVAL values, and a PointSet that claims to hold more
+   cannot have been written by AST. Without this check, a few bytes of
+   input could make this function allocate and fill an array of any size. */
+      if ( astOK && ( new->ncoord > MXLOADVAL ||
+                      new->npoint > MXLOADVAL/new->ncoord ) ) {
+         astError( AST__LDERR, "astLoadPointSet(%s): The PointSet read has %"
+                   AST__DIMFMT " points with %d coordinates each, but a "
+                   "dump cannot hold more than %d coordinate values.",
+                   status, name, new->npoint, new->ncoord, MXLOADVAL );
+         new->npoint = 1;
+         new->ncoord = 1;
+      }
+
 /* Axis Acuracies. */
 /* --------------- */
       new->acc = NULL;
@@ -3193,7 +3194,7 @@ AstPointSet *astLoadPointSet_( void *mem, size_t size,
          if( !new->acc && acc != AST__BAD ) {
             new->acc = astMalloc( sizeof( double )*(size_t) new->ncoord );
             if( new->acc ) {
-               for( i = 0; i < coord - 1; i++ ) new->acc[ i ] = AST__BAD;
+               for( i = 0; i < coord; i++ ) new->acc[ i ] = AST__BAD;
             }
          }
          if( new->acc ) new->acc[ coord ] = acc;
@@ -3249,6 +3250,7 @@ AstPointSet *astLoadPointSet_( void *mem, size_t size,
 
 /* Undefine macros local to this function. */
 #undef KEY_LEN
+#undef MXLOADVAL
 }
 
 /* Virtual function interfaces. */

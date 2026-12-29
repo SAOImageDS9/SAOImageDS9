@@ -151,6 +151,46 @@ f    AST_GRIDLINE, AST_POLYCURVE.
 *        established. Also establish the grf routines to be used.
 *     5-OCT-2015 (DSB):
 *        Allow Plot attributes to be set for specific planes.
+*     11-NOV-2026 (TIMJ):
+*        Validate the axis labelling information read by astLoadPlot3D so
+*        that a corrupt dump cannot select a null Plot or an out-of-range
+*        Plot axis. Also check that each of the three encapsulated Plots
+*        was read from the dump and is a 2D Plot.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     16-NOV-2026 (TIMJ):
+*        ClearAttrib, GetAttrib, SetAttrib and TestAttrib: limit the lengths
+*        of the attribute name and the plane read from a name such as
+*        "Colour_XY" to the sizes of the buffers that receive them.
+*     26-NOV-2026 (TIMJ):
+*        Name the refused Plot method in the error reported by the METHOD1
+*        and METHOD2 macros; the ## operator was used inside a string
+*        literal, so the message read "ast##name".
+*        Grid: draw each encapsulated Plot with ForceExterior set, and hand
+*        tick positions to a neighbouring plane only when they lie on the
+*        shared edge. A Plot that fell back to interior labelling (RootCorner
+*        ULU or UUU with a tilted sky grid) handed positions from an interior
+*        curve to the next plane, whose grid then failed with "No grid curves
+*        can be drawn".
+*     29-NOV-2026 (TIMJ):
+*        ClearAttrib, GetAttrib, SetAttrib and TestAttrib: route the _XZ and
+*        _YZ attribute suffixes to the Plots they name; they were swapped.
+*        Dump: write a set Norm component with its set flag, so that it is
+*        read back from a dump; the flag was always zero.
+*        Equal: compare the Norm attribute as well as the encapsulated Plots.
+*     10-DEC-2026 (TIMJ):
+*        Text: declare the up vector with its documented three components,
+*        complete the description of it in the prologue, and make the
+*        definition agree with the prototype (-Warray-parameter).
+*     22-DEC-2026 (EMB):
+*        Make the FrameSet used when calling astCast belong to the calling
+*        thread, created lazily on first use, rather than a process global
+*        variable locked to the thread the first creates it.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -1208,9 +1248,6 @@ static int (* parent_testattrib)( AstObject *, const char *, int * );
 static void (* parent_clearattrib)( AstObject *, const char *, int * );
 static void (* parent_setattrib)( AstObject *, const char *, int * );
 
-/* A FrameSet pointer that is used when calling astCast. */
-static AstFrameSet *dummy_frameset = NULL;
-
 #if defined(THREAD_SAFE)
 static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 #endif
@@ -1218,26 +1255,31 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Plot3D)
+astMAKE_INITGLOBALS(Plot3D) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Dummy_FrameSet = NULL;
+}
+
+/* Create the function that frees the per-thread resources held in the
+   global data for this module when the owning thread exits: annul the
+   FrameSet used when calling astCast. */
+astMAKE_FREEGLOBALS(Plot3D) {
+   if( globals->Dummy_FrameSet ) {
+      globals->Dummy_FrameSet = astAnnul( globals->Dummy_FrameSet );
+   }
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Plot3D,Class_Init)
 #define class_vtab astGLOBAL(Plot3D,Class_Vtab)
 #define getattrib_buff astGLOBAL(Plot3D,GetAttrib_Buff)
+#define dummy_frameset astGLOBAL(Plot3D,Dummy_FrameSet)
 
 static pthread_mutex_t mutex2 = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_MUTEX2 pthread_mutex_lock( &mutex2 );
 #define UNLOCK_MUTEX2 pthread_mutex_unlock( &mutex2 );
-
-static pthread_mutex_t mutex3 = PTHREAD_MUTEX_INITIALIZER;
-#define LOCK_MUTEX3 pthread_mutex_lock( &mutex3 );
-#define UNLOCK_MUTEX3 pthread_mutex_unlock( &mutex3 );
 
 /* If thread safety is not needed, declare and initialise globals at static
    variables. */
@@ -1251,11 +1293,11 @@ static char getattrib_buff[ 101 ];
 static AstPlot3DVtab class_vtab;   /* Virtual function table */
 static int class_init = 0;       /* Virtual function table initialised? */
 
+/* A FrameSet pointer that is used when calling astCast. */
+static AstFrameSet *dummy_frameset = NULL;
+
 #define LOCK_MUTEX2
 #define UNLOCK_MUTEX2
-
-#define LOCK_MUTEX3
-#define UNLOCK_MUTEX3
 
 #endif
 
@@ -1266,6 +1308,8 @@ static AstKeyMap *GetGrfContext( AstPlot *, int * );
 static AstObject *Cast( AstObject *, AstObject *, int * );
 static AstPlot *AxisPlot( AstPlot3D *, int, int *, int * );
 static AstPointSet *ExtendTicks( AstPlot *, AstPointSet *, int * );
+static int TicksOnEdge( AstPointSet *, int, int * );
+static void GridExterior( AstPlot3D *, AstPlot *, int * );
 static AstPointSet *Transform( AstMapping *, AstPointSet *, int, AstPointSet *, int * );
 static const char *RootCornerString( int, int * );
 static int Attr3D( AstKeyMap *, int, double, double *, int, int * );
@@ -1308,7 +1352,7 @@ static void SetPlotAttr( AstPlot *, int, int[ 2 ], int * );
 static void SetTickValues( AstPlot *, int, int, double *, int, double *, int * );
 static void SplitFrameSet( AstFrameSet *, AstFrameSet **, int[2], int[2], AstFrameSet **, int[2], int[2], AstFrameSet **, int[2], int[2], int *, int * );
 static void StoreAxisInfo( AstPlot3D *, int[2], int[2], int[2], int[2], int[2], int[2], int * );
-static void Text( AstPlot *, const char *, const double [], const float [2], const char *, int * );
+static void Text( AstPlot *, const char *, const double [], const float [], const char *, int * );
 static void UpdatePlots( AstPlot3D *, int * );
 static void VSet( AstObject *, const char *, char **, va_list, int * );
 
@@ -2363,21 +2407,21 @@ static void ClearAttrib( AstObject *this_object, const char *attrib, int *status
 /* ..._XY etc */
 /* ---------- */
    } else if ( nc = 0,
-               ( 2 == astSscanf( attrib, "%[a-z]_%[xyz]%n", attname, spec,
+               ( 2 == astSscanf( attrib, "%49[a-z]_%9[xyz]%n", attname, spec,
                  &nc ) ) ) {
 
       if( !strcmp( spec, "xy" ) || !strcmp( spec, "yx" ) ) {
          plot = this->plotxy;
       } else if( !strcmp( spec, "xz" ) || !strcmp( spec, "zx" ) ) {
-         plot = this->plotyz;
-      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
          plot = this->plotxz;
+      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
+         plot = this->plotyz;
       } else {
          plot = NULL;
       }
 
       if( plot ) {
-         sprintf( patt, "%s%s", attname, attrib + nc );
+         snprintf( patt, sizeof( patt ), "%s%s", attname, attrib + nc );
          astClearAttrib( plot, patt );
 
       } else {
@@ -2845,7 +2889,9 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 /* Local Variables: */
    AstPlot3D *that;         /* Pointer to the second Plot3D structure */
    AstPlot3D *this;         /* Pointer to the first Plot3D structure */
+   int axis;                /* Norm component index */
    int result;                /* Result value to return */
+   int set;                 /* Is the Norm component set in "this"? */
 
 /* Initialise. */
    result = 0;
@@ -2865,12 +2911,165 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
       result = ( astEqual( this->plotxz, that->plotxz ) &&
                  astEqual( this->plotyz, that->plotyz ) &&
                  astEqual( this->plotxy, that->plotxy ) );
+
+/* Check the Norm attribute: each component must be set in both Plot3Ds or
+   in neither, and a set component must have the same value in both. */
+      for( axis = 0; result && axis < 3; axis++ ) {
+         set = TestNorm( this, axis, status );
+         if( set != TestNorm( that, axis, status ) ) {
+            result = 0;
+         } else if( set && GetNorm( this, axis, status ) !=
+                           GetNorm( that, axis, status ) ) {
+            result = 0;
+         }
+      }
    }
 
 /* If an error occurred, clear the result value. */
    if ( !astOK ) result = 0;
 
 /* Return the result, */
+   return result;
+}
+
+static void GridExterior( AstPlot3D *this, AstPlot *plot, int *status ){
+/*
+*  Name:
+*     GridExterior
+
+*  Purpose:
+*     Draw a grid on an encapsulated Plot with exterior labelling.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "plot3d.h"
+*     void GridExterior( AstPlot3D *this, AstPlot *plot, int *status )
+
+*  Class Membership:
+*     Plot3D member function.
+
+*  Description:
+*     This function invokes astGrid on one of the encapsulated 2D Plots
+*     with its ForceExterior attribute set, unless the user has given the
+*     Plot3D's own ForceExterior attribute a value or has asked for
+*     interior labelling. The tick positions drawn by one Plot are handed
+*     to the Plots of the neighbouring planes (see Grid), which is only
+*     meaningful when the ticks lie on the shared edge. Without
+*     ForceExterior a Plot falls back to interior labelling when it judges
+*     too few grid curves cross the edges chosen for the current
+*     RootCorner, and its ticks then lie along an interior curve.
+
+*  Parameters:
+*     this
+*        Pointer to the Plot3D.
+*     plot
+*        Pointer to the encapsulated Plot.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   int forced;               /* Is ForceExterior being imposed here? */
+   int old_set;              /* Did the Plot have a ForceExterior value? */
+   int old_value;            /* The Plot's ForceExterior value */
+
+/* Check the global error status. */
+   if( !astOK ) return;
+
+/* Unless the user chose a ForceExterior value, or asked for interior
+   labelling, impose exterior labelling on the Plot, remembering its
+   current state. */
+   forced = !astTestForceExterior( this ) && !astGetLabelling( plot );
+   old_set = astTestForceExterior( plot );
+   old_value = astGetForceExterior( plot );
+   if( forced ) astSetForceExterior( plot, 1 );
+
+/* Draw the grid. */
+   astGrid( plot );
+
+/* Restore the Plot's previous state, even if an error occurred. */
+   if( forced ) {
+      if( old_set ) {
+         astSetForceExterior( plot, old_value );
+      } else {
+         astClearForceExterior( plot );
+      }
+   }
+}
+
+static int TicksOnEdge( AstPointSet *ticks, int axis, int *status ){
+/*
+*  Name:
+*     TicksOnEdge
+
+*  Purpose:
+*     Check that a set of tick positions lies along one edge of a Plot.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "plot3d.h"
+*     int TicksOnEdge( AstPointSet *ticks, int axis, int *status )
+
+*  Class Membership:
+*     Plot3D member function.
+
+*  Description:
+*     This function returns non-zero if every good position in the
+*     supplied PointSet has the same value on the given 2D graphics axis,
+*     which is the case for tick marks drawn along the edge of a Plot
+*     perpendicular to that axis. Tick marks drawn in the interior of a
+*     Plot run along a grid curve and so vary on both axes.
+
+*  Parameters:
+*     ticks
+*        Pointer to a PointSet holding 2D graphics positions.
+*     axis
+*        The graphics axis (0 or 1) on which the positions should be
+*        constant.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the positions are constant on the axis, or if the
+*     PointSet has fewer than two good positions.
+*/
+
+/* Local Variables: */
+   double **ptr;             /* Pointers to the PointSet data */
+   double first;             /* Value at the first good position */
+   double v;                 /* Current value */
+   int i;                    /* Position index */
+   int np;                   /* Number of positions */
+   int result;               /* Result value to return */
+   int seen;                 /* Has a good position been found? */
+
+/* Check the global error status. */
+   if( !astOK ) return 0;
+
+/* Compare each good value with the first good value. */
+   result = 1;
+   seen = 0;
+   first = AST__BAD;
+   np = astGetNpoint( ticks );
+   ptr = astGetPoints( ticks );
+   if( astOK ) {
+      for( i = 0; i < np; i++ ) {
+         v = ptr[ axis ][ i ];
+         if( v == AST__BAD ) continue;
+         if( !seen ) {
+            first = v;
+            seen = 1;
+         } else if( fabs( v - first ) > 1.0E-6*( 1.0 + fabs( first ) ) ) {
+            result = 0;
+            break;
+         }
+      }
+   }
+
    return result;
 }
 
@@ -3261,21 +3460,21 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 /* ..._XY etc */
 /* ---------- */
    } else if ( nc = 0,
-               ( 2 == astSscanf( attrib, "%[a-z]_%[xyz]%n", attname, spec,
+               ( 2 == astSscanf( attrib, "%49[a-z]_%9[xyz]%n", attname, spec,
                  &nc ) ) ) {
 
       if( !strcmp( spec, "xy" ) || !strcmp( spec, "yx" ) ) {
          plot = this->plotxy;
       } else if( !strcmp( spec, "xz" ) || !strcmp( spec, "zx" ) ) {
-         plot = this->plotyz;
-      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
          plot = this->plotxz;
+      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
+         plot = this->plotyz;
       } else {
          plot = NULL;
       }
 
       if( plot ) {
-         sprintf( patt, "%s%s", attname, attrib + nc );
+         snprintf( patt, sizeof( patt ), "%s%s", attname, attrib + nc );
          result = astGetAttrib( plot, patt );
 
       } else {
@@ -3425,7 +3624,7 @@ static void Grid( AstPlot *this_plot, int *status ) {
    in the Plot3D only inherit a single axis from the original 3D FrameSet
    (a dummy axis is used for the second WCS axis in these Plots). */
    baseplot = GET_PLOT( this->baseplot );
-   astGrid( baseplot );
+   GridExterior( this, baseplot, status );
 
 /* We next use astGrid to draw a grid on the 2D plane that shares the first
    base plot graphics axis. Get the identifier for this Plot and the 2D
@@ -3467,6 +3666,13 @@ static void Grid( AstPlot *this_plot, int *status ) {
    bounds of the plot. This ensures that the curves on the other axis
    extend the full width of the plot. */
    tmp = astGetDrawnTicks( baseplot, base_wax2d, 1 );
+
+/* The positions can only be re-used by the new Plot if they lie on the
+   edge of the base Plot shared with it, that is, if they are constant
+   on base plot graphics axis 1. Ticks drawn in the interior of the base
+   Plot (Labelling=interior) are discarded, and the new Plot then finds
+   its own tick values. */
+   if( tmp && !TicksOnEdge( tmp, 1, status ) ) tmp = astAnnul( tmp );
    if( tmp ) {
       majticks = ExtendTicks( baseplot, tmp, status );
       nmaj = astGetNpoint( majticks );
@@ -3530,7 +3736,7 @@ static void Grid( AstPlot *this_plot, int *status ) {
    }
 
 /* Invoke the astGrid method on this plot. */
-   astGrid( plot );
+   GridExterior( this, plot, status );
 
 /* Clear the stored tick values in the plot. */
    astSetTickValues( plot, new_wax2d, 0, NULL, 0, NULL );
@@ -3572,6 +3778,13 @@ static void Grid( AstPlot *this_plot, int *status ) {
    bounds of the plot. This ensures that the curves on the other axis
    extend the full width of the plot. */
    tmp = astGetDrawnTicks( baseplot, base_wax2d, 1 );
+
+/* The positions can only be re-used by the new Plot if they lie on the
+   edge of the base Plot shared with it, that is, if they are constant
+   on base plot graphics axis 0. Ticks drawn in the interior of the base
+   Plot (Labelling=interior) are discarded, and the new Plot then finds
+   its own tick values. */
+   if( tmp && !TicksOnEdge( tmp, 0, status ) ) tmp = astAnnul( tmp );
    if( tmp ) {
       majticks = ExtendTicks( baseplot, tmp, status );
       nmaj = astGetNpoint( majticks );
@@ -3635,7 +3848,7 @@ static void Grid( AstPlot *this_plot, int *status ) {
    }
 
 /* Invoke the astGrid method on this plot. */
-   astGrid( plot );
+   GridExterior( this, plot, status );
 
 /* Clear the stored tick values in the plot. */
    astSetTickValues( plot, new_wax2d, 0, NULL, 0, NULL );
@@ -3686,7 +3899,6 @@ void astInitPlot3DVtab_(  AstPlot3DVtab *vtab, const char *name, int *status ) {
 
 /* Local Variables: */
    astDECLARE_GLOBALS          /* Pointer to thread-specific global data */
-   AstFrame *dummy_frame;      /* The Frame to put in dummy_frameset */
    AstPlotVtab *plot;          /* Pointer to Plot component of Vtab */
    AstFrameSetVtab *fset;      /* Pointer to FrameSet component of Vtab */
    AstMappingVtab *mapping;    /* Pointer to Mapping component of Vtab */
@@ -3735,44 +3947,44 @@ SET_PLOT3D_ACCESSORS(Norm)
    mapping = (AstMappingVtab *) vtab;
    plot = (AstPlotVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
-   parent_vset = object->VSet;
+   astSaveParent( parent_vset, object->VSet );
    object->VSet = VSet;
 
-   parent_cast = object->Cast;
+   astSaveParent( parent_cast, object->Cast );
    object->Cast = Cast;
 
-   parent_clear = object->Clear;
+   astSaveParent( parent_clear, object->Clear );
    object->Clear = Clear;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
 
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
 
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
 
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_clearcurrent = fset->ClearCurrent;
+   astSaveParent( parent_clearcurrent, fset->ClearCurrent );
    fset->ClearCurrent = ClearCurrent;
 
-   parent_setcurrent = fset->SetCurrent;
+   astSaveParent( parent_setcurrent, fset->SetCurrent );
    fset->SetCurrent = SetCurrent;
 
-   parent_removeframe = fset->RemoveFrame;
+   astSaveParent( parent_removeframe, fset->RemoveFrame );
    fset->RemoveFrame = RemoveFrame;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
@@ -3860,16 +4072,6 @@ SET_PLOT_ACCESSORS(Size)
    astSetCopy( vtab, Copy );
    astSetDelete( vtab, Delete );
    astSetDump( vtab, Dump, "Plot3D", "Provide facilities for 3D graphical output" );
-
-/* Create a FrameSet that can be used when calling astCast to indicate
-   the class to which we want to cast. */
-   LOCK_MUTEX3
-   if( !dummy_frameset ) {
-      dummy_frame = astFrame( 1, " ", status );
-      dummy_frameset = astFrameSet( dummy_frame, " ", status );
-      dummy_frame = astAnnul( dummy_frame );
-   }
-   UNLOCK_MUTEX3
 
 /* If we have just initialised the vtab for the current class, indicate
    that the vtab is now initialised, and store a pointer to the class
@@ -5644,20 +5846,20 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 /* ..._XY etc */
 /* ---------- */
    } else if ( nc = 0,
-               ( 1 == astSscanf( setting, "%*[a-z]_%[xyz]%n", spec, &nc ) ) ) {
+               ( 1 == astSscanf( setting, "%*[a-z]_%9[xyz]%n", spec, &nc ) ) ) {
 
       if( !strcmp( spec, "xy" ) || !strcmp( spec, "yx" ) ) {
          plot = this->plotxy;
       } else if( !strcmp( spec, "xz" ) || !strcmp( spec, "zx" ) ) {
-         plot = this->plotyz;
-      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
          plot = this->plotxz;
+      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
+         plot = this->plotyz;
       } else {
          plot = NULL;
       }
 
       if( plot ) {
-         sprintf( pat, ".*(_%s).*", spec );
+         snprintf( pat, sizeof( pat ), ".*(_%s).*", spec );
          psetting = astChrSub( setting, pat, &null, 1 );
          astSetAttrib( plot, psetting );
          psetting = astFree( (void *) psetting );
@@ -6556,21 +6758,21 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 /* ..._XY etc */
 /* ---------- */
    } else if ( nc = 0,
-               ( 2 == astSscanf( attrib, "%[a-z]_%[xyz]%n", attname, spec,
+               ( 2 == astSscanf( attrib, "%49[a-z]_%9[xyz]%n", attname, spec,
                  &nc ) ) ) {
 
       if( !strcmp( spec, "xy" ) || !strcmp( spec, "yx" ) ) {
          plot = this->plotxy;
       } else if( !strcmp( spec, "xz" ) || !strcmp( spec, "zx" ) ) {
-         plot = this->plotyz;
-      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
          plot = this->plotxz;
+      } else if( !strcmp( spec, "yz" ) || !strcmp( spec, "zy" ) ) {
+         plot = this->plotyz;
       } else {
          plot = NULL;
       }
 
       if( plot ) {
-         sprintf( patt, "%s%s", attname, attrib + nc );
+         snprintf( patt, sizeof( patt ), "%s%s", attname, attrib + nc );
          result = astTestAttrib( plot, patt );
 
       } else {
@@ -6628,11 +6830,11 @@ static void Text( AstPlot *this_plot, const char *text, const double pos[],
 *        the physical coordinates of the point where the reference
 *        position of the text string is to be placed.
 *     up
-*        An array holding the components of a vector in the "up"
-*        direction of the text (in graphical coordinates). For
-*        example, to get horizontal text, the vector {0.0f,1.0f} should
-*        be supplied. "Up" is taken to be the projection of the positive
-*        Z axis onto the plane specified by the current value of the
+*        An array of three values holding the components of a vector in
+*        the "up" direction of the text (in graphical coordinates). The
+*        vector actually used is the projection of the supplied vector
+*        onto the text plane specified by the current value of the
+*        Plot3D's Norm attribute.
 *     just
 *        Pointer to a null-terminated character string identifying the
 *        reference point for the text being drawn. The first character in
@@ -6874,8 +7076,13 @@ static AstPointSet *Transform( AstMapping *this_mapping, AstPointSet *in,
 /* Annul the mapping. */
    map = astAnnul( map );
 
-/* If an error has occurred, annul the result. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -6921,6 +7128,8 @@ static void UpdatePlots( AstPlot3D *this, int *status ) {
 */
 
 /* Local Variables: */
+   astDECLARE_GLOBALS          /* Thread-specific global data */
+   AstFrame *dummy_frame;      /* The Frame to put in dummy_frameset */
    AstFrame *frm;
    AstFrameSet *fsetxy;
    AstFrameSet *fsetxz;
@@ -6939,6 +7148,9 @@ static void UpdatePlots( AstPlot3D *this, int *status ) {
 /* Check the inherited status. */
    if( !astOK ) return;
 
+/* Get a pointer to the thread-specific global data. */
+   astGET_GLOBALS(this);
+
 /* Return without action if the Plot3D does not contain the three 2D
    Plots. This may be the case for instance if this function is called
    before the Plot3D is fully constructed. */
@@ -6950,6 +7162,18 @@ static void UpdatePlots( AstPlot3D *this, int *status ) {
    parent FrameSet, remove the GRAPHICS Frame (Frame 1) and set the base
    Frame to be the Frame that was the base Frame when the Plot3D was
    constructed. */
+/* If not yet done, create a FrameSet to indicate to astCast the class to
+   which the Plot3D is to be cast. In the thread-safe build this belongs to
+   the calling thread, which may never have initialised the Plot3D class
+   itself, so it is created here on first use rather than when the class
+   is initialised. */
+      if( !dummy_frameset ) {
+         astBeginPM;
+         dummy_frame = astFrame( 1, " ", status );
+         dummy_frameset = astFrameSet( dummy_frame, " ", status );
+         dummy_frame = astAnnul( dummy_frame );
+         astEndPM;
+      }
       fset = (AstFrameSet *) astCast( this, dummy_frameset );
       astSetBase( fset, this->pix_frame );
       astRemoveFrame( fset, 1 );
@@ -7446,10 +7670,11 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 /* Norm. */
 /* ----- */
    for ( axis = 0; axis < 3; axis++ ) {
-      dval = astGetNorm( this, axis );
+      set = TestNorm( this, axis, status );
+      dval = set ? GetNorm( this, axis, status ) : astGetNorm( this, axis );
       helpful = ( dval != -DBL_MAX );
       (void) sprintf( key, "Norm%d", axis + 1 );
-      astWriteDouble( channel, key, 0, helpful, dval, "Text plane normal vector");
+      astWriteDouble( channel, key, set, helpful, dval, "Text plane normal vector");
    }
 
 /* RootCorner. */
@@ -8072,6 +8297,7 @@ AstPlot3D *astLoadPlot3D_( void *mem, size_t size, AstPlot3DVtab *vtab,
 /* Local Variables: */
    astDECLARE_GLOBALS
    AstPlot3D *new;
+   AstPlot *plot;
    char key[ KEY_LEN + 1 ];
    char *text;
    int axis;
@@ -8180,6 +8406,41 @@ AstPlot3D *astLoadPlot3D_( void *mem, size_t size, AstPlot3DVtab *vtab,
 /* Plot that spans two connected 3D axes. */
       new->baseplot = astReadInt( channel, "basepl", -1 );
 
+/* Check the axis labelling information read above is usable. Each 3D axis
+   is labelled using a nominated axis of one of the three encapsulated
+   Plots, with a second Plot touching the axis. The constructor only ever
+   stores XY, XZ or YZ as a Plot identifier and 0 or 1 as a Plot axis
+   index, so a hand-crafted dump holding any other value would select a
+   null Plot (via the GET_PLOT macro) or index a Plot axis out of bounds
+   when the Plot3D was subsequently drawn. Reject such a dump here. */
+      for( axis = 0; astOK && axis < 3; axis++ ) {
+         if( ( new->axis_plot1[ axis ] != XY &&
+               new->axis_plot1[ axis ] != XZ &&
+               new->axis_plot1[ axis ] != YZ ) ||
+             ( new->axis_plot2[ axis ] != XY &&
+               new->axis_plot2[ axis ] != XZ &&
+               new->axis_plot2[ axis ] != YZ ) ) {
+            astError( AST__LDERR, "astLoad(Plot3D): Corrupt Plot3D "
+                      "specifies an invalid Plot for labelling 3D axis %d.",
+                      status, axis + 1 );
+         } else if( new->axis_index1[ axis ] < 0 ||
+                    new->axis_index1[ axis ] > 1 ||
+                    new->axis_index2[ axis ] < 0 ||
+                    new->axis_index2[ axis ] > 1 ) {
+            astError( AST__LDERR, "astLoad(Plot3D): Corrupt Plot3D "
+                      "specifies an invalid Plot axis index for labelling "
+                      "3D axis %d.", status, axis + 1 );
+         }
+      }
+
+/* Likewise, the Plot that spans the two connected 3D axes must be one of
+   the three encapsulated Plots. */
+      if( astOK && new->baseplot != XY && new->baseplot != XZ &&
+          new->baseplot != YZ ) {
+         astError( AST__LDERR, "astLoad(Plot3D): Corrupt Plot3D specifies "
+                   "an invalid base Plot.", status );
+      }
+
 /* XY Plot */
       new->plotxy = astReadObject( channel, "plotxy", NULL );
 
@@ -8188,6 +8449,21 @@ AstPlot3D *astLoadPlot3D_( void *mem, size_t size, AstPlot3DVtab *vtab,
 
 /* YZ Plot */
       new->plotyz = astReadObject( channel, "plotyz", NULL );
+
+/* The rest of this class uses the three encapsulated Plots without
+   further checks, so each one must have been read from the dump and must
+   be a Plot that maps a 2D base Frame onto a 2D current Frame, like those
+   created by the constructor. */
+      for( i = 0; astOK && i < 3; i++ ) {
+         plot = ( i == 0 ) ? new->plotxy :
+                ( ( i == 1 ) ? new->plotxz : new->plotyz );
+         if( !plot || !astIsAPlot( plot ) || astGetNin( plot ) != 2 ||
+             astGetNout( plot ) != 2 ) {
+            astError( AST__LDERR, "astLoad(Plot3D): Corrupt Plot3D has a "
+                      "missing or invalid %s Plot.", status,
+                      ( i == 0 ) ? "XY" : ( ( i == 1 ) ? "XZ" : "YZ" ) );
+         }
+      }
 
 /* The index within the Plot3D FrameSet, of the original base Frame in
    the FrameSet supplied when the Plot3D was constructed. */
@@ -8524,19 +8800,27 @@ f     function is invoked with STATUS set to an error value, or if it
    that are not currently implemented by this class. They just report an
    error if called. */
 
+/* The method name is spliced into the message as a string literal: the
+   ## operator does not paste inside quotes, so the name is stringised
+   through METHOD_STR and placed beside the literal text. */
+#define METHOD_STR2(name) #name
+#define METHOD_STR(name) METHOD_STR2(name)
+
 #define METHOD1(name) \
 static void name(ARGLIST,int *status){ \
    if( !astOK ) return; \
-   astError( AST__INTER, "ast##name(%s): The ast##name " \
-             "method cannot be used with a %s (programming error).", status,  \
+   astError( AST__INTER, "ast" METHOD_STR(name) "(%s): The ast" \
+             METHOD_STR(name) " method cannot be used with a %s " \
+             "(programming error).", status, \
              astGetClass( this ), astGetClass( this ) ); \
 }
 
 #define METHOD2(name,rettype,retval) \
 static rettype name(ARGLIST,int *status){ \
    if( !astOK ) return retval; \
-   astError( AST__INTER, "ast##name(%s): The ast##name " \
-             "method cannot be used with a %s (programming error).", status,  \
+   astError( AST__INTER, "ast" METHOD_STR(name) "(%s): The ast" \
+             METHOD_STR(name) " method cannot be used with a %s " \
+             "(programming error).", status, \
              astGetClass( this ), astGetClass( this ) ); \
    return retval; \
 }

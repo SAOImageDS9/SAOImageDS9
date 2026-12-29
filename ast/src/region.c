@@ -279,6 +279,100 @@ f     - AST_SHOWMESH: Display a mesh of points on the surface of a Region
 *        astEQUAL applies near zero. The width was 1.0E-6 of the axis
 *        value, which is zero there, and a zero-width uncertainty made a
 *        PointList report its own points as outside.
+*     8-OCT-2026 (TIMJ):
+*        RegSetAttrib: Lower-case only the attribute name in the setting,
+*        not its value, so that a string attribute set on a Region that
+*        is not Adaptive (for instance Label or Title) keeps its case.
+*     9-OCT-2026 (TIMJ):
+*        Dump: write Adapt as set when it has been set explicitly, as
+*        well as when it is non-zero. A Region whose Adaptive attribute
+*        was set to zero wrote it commented out, so reading the dump back
+*        gave a Region whose Adaptive attribute was the default of 1.
+*        Load: give an uncertainty Region that was dumped without a
+*        Frame the base Frame of a Region read with a FrameSet, as is
+*        done for a Region read with a single Frame. It kept the dummy
+*        Frame it was read with, losing its Domain, System and so on.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadRegion, check the classes of the uncertainty Region,
+*        Frame and FrameSet read from a dump, and that the uncertainty
+*        Region has the same number of axes as the base Frame. Added the
+*        protected function astCheckLoadedPoints for the loaders of derived
+*        classes to check the points that define them. SystemCode no longer
+*        uses the encapsulated FrameSet before it has been loaded. SetRegFS
+*        reports an error if the Frame does not have an axis for each
+*        coordinate of the points that define the Region.
+*     16-NOV-2026 (TIMJ):
+*        Cast: initialise the virtual function table of the Region class
+*        before comparing it with that of another class. No object of the
+*        Region class itself is ever created, so the table was never set
+*        up, and casting a Region used a table full of zeros.
+*     16-NOV-2026 (TIMJ):
+*        RegClearAttrib and RegSetAttrib: limit the length of the attribute
+*        name read from a name or setting that has an axis index to the
+*        size of the buffer that receives it.
+*     19-NOV-2026 (TIMJ):
+*        SetAttrib: pass a setting on to the encapsulated FrameSet as the
+*        value for a "%s" specifier. It was passed as the format, so that a
+*        "%" within an attribute value was used as a format specifier.
+*     19-NOV-2026 (TIMJ):
+*        astMask<X>: compare the bounds of the Region with the bounds of the
+*        array as floating point values before they are converted to
+*        integers. The upper bound of a Region with no upper limit is too
+*        large for an int, and every pixel was then taken to be outside the
+*        Region.
+*     19-NOV-2026 (TIMJ):
+*        MapRegion: when the new Frame has fewer axes, do not annul the
+*        Mapping returned by astMapSplit twice, invert a copy of it since it
+*        can be the Mapping supplied by the caller, use the supplied Region
+*        if the axes picked from it are not a Region, and re-instate the
+*        Invert attribute of the supplied Mapping even if an error occurs.
+*     19-NOV-2026 (TIMJ):
+*        OverlapX: find the bounds of the second Region in the current
+*        Frame of the first Region, which is where astBndBaseMesh needs
+*        them. They were found in its base Frame, and then read and doubled
+*        as if they had an element for each current Frame axis.
+*     19-NOV-2026 (TIMJ):
+*        BndBaseMesh: report an error if neither the Region nor its negation
+*        is bounded. Such a Region has no boundary mesh, so its intersection
+*        with the box called this function again for the same mesh, without
+*        end.
+*     19-NOV-2026 (TIMJ):
+*        SetAttrib: protect the commas in a setting that is passed on to the
+*        encapsulated FrameSet, and put its value in quotes, so that astSet
+*        does not read it as a list of settings or remove quotes from it. A
+*        value that held a comma and an equals sign was cut short at the
+*        comma, and the rest was taken to be a second setting.
+*     19-NOV-2026 (TIMJ):
+*        Cast: only cast into a sub-class of Region if the Region is an
+*        instance of that sub-class. A Region was copied as if it were of
+*        any other class of Region, which read beyond its end if the other
+*        class was the larger, as an StcObsDataLocation is than an
+*        StcSearchLocation.
+*     8-DEC-2026 (TIMJ):
+*        Mask<X>: when masking the inside of the Region, assign the mask
+*        value to each pixel that the Region itself classifies as inside,
+*        rather than leaving unchanged each pixel inside the negated
+*        Region. The Closed attribute applies to the negated Region too,
+*        so boundary pixels of a closed Region were masked by neither the
+*        inside nor the outside mask, and boundary pixels of an open Region
+*        were masked by both. The astMask prologue now says that boundary
+*        pixels follow the Closed attribute whatever the value of Negated.
+*        Mask<X> also classifies the pixels within the bounding box of the
+*        Region a chunk at a time and writes directly into the supplied
+*        array, rather than resampling the whole box into a copy of the
+*        array, so the memory it needs no longer grows with the size of
+*        the array. It no longer resamples an array into itself, and no
+*        longer uses the flags from a resampling that failed.
+*        The 4-byte astMask<X> interface returns zero, rather than an
+*        uninitialised value, if it cannot allocate its 8-byte copies of
+*        the bounds.
+*     10-DEC-2026 (TIMJ):
+*        OverlapX: initialise the inside flag, which is not set after an
+*        error. Declare astMapRegionId_ locally (-Wmissing-prototypes).
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 
 *  Implementation Notes:
@@ -891,13 +985,11 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Region)
+astMAKE_INITGLOBALS(Region) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Region,Class_Init)
@@ -1744,11 +1836,35 @@ static AstPointSet *BndBaseMesh( AstRegion *this, double *lbnd, double *ubnd, in
    AstCmpRegion *cmpreg;
    AstPointSet *result;
    double **ptr;
+   int hasmesh;
    int ic;
    int nc;
 
 /* Check the local error status. */
    if ( !astOK ) return NULL;
+
+/* This implementation takes the mesh from the intersection of the Region
+   and the box, which needs the Region to have a boundary mesh of its own.
+   It has one if either the Region or its negation is bounded. If it has
+   none, the intersection would call this function again to get the same
+   mesh, without end, so report an error instead. A class of Region that
+   can find the part of an unbounded boundary that is within a box
+   over-rides this function. */
+   hasmesh = astGetBounded( this );
+   if( !hasmesh ) {
+      astNegate( this );
+      hasmesh = astGetBounded( this );
+      astNegate( this );
+   }
+   if( !hasmesh ) {
+      if( astOK ) astError( AST__INTER, "astBndBaseMesh(%s): The part of "
+                            "the boundary of the %s that is within a box "
+                            "cannot be found, since neither the %s nor its "
+                            "negation is bounded.", status,
+                            astGetClass( this ), astGetClass( this ),
+                            astGetClass( this ) );
+      return NULL;
+   }
 
 /* Form a Box describing the required box. */
    box = astBox( this, 1, lbnd, ubnd, NULL, "", status );
@@ -2009,6 +2125,14 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
 /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(NULL);
 
+/* The virtual function table for this class is compared with that of
+   "obj" below. It has not yet been initialised if the only objects
+   created so far belong to sub-classes of Region, so do it now. */
+   if( !class_init ) {
+      astInitRegionVtab( &class_vtab, "Region" );
+      class_init = 1;
+   }
+
 /* See how many steps up the class inheritance ladder it is from "obj"
    to this class (Region). A positive value is returned if Region is
    a sub-class of "obj". A negative value is returned if "obj" is a
@@ -2018,11 +2142,19 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
    generation_gap = astClassCompare( (AstObjectVtab *) &class_vtab,
                                      astVTAB( obj ) );
 
-/* If "obj" is a Region or a sub-class of Region, we can cast by
+/* If "obj" is a Region or a sub-class of Region, a cast is
+   possible only if "this" is an instance of the class of "obj" (that is,
+   it is of that class or of a sub-class of it). If so, we can cast by
    truncating the vtab for "this" so that it matches the vtab of "obJ",
-   and then taking a deep copy of "this". */
+   and then taking a deep copy of "this". Otherwise "this" does not hold
+   the components that the class of "obj" needs, and a NULL pointer is
+   returned. */
    if( generation_gap <= 0 && generation_gap != AST__COUSIN ) {
-      new = astCastCopy( this_object, obj );
+      generation_gap = astClassCompare( astVTAB( this_object ),
+                                        astVTAB( obj ) );
+      if( generation_gap >= 0 && generation_gap != AST__COUSIN ) {
+         new = astCastCopy( this_object, obj );
+      }
 
 /* If "obj" is not a Region or a sub-class of Region (e.g. a Frame or
    some sub-class of Frame), we attempt to cast the current Frame of the
@@ -4687,14 +4819,14 @@ void astInitRegionVtab_(  AstRegionVtab *vtab, const char *name, int *status ) {
    mapping = (AstMappingVtab *) vtab;
    frame = (AstFrameVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_getusedefs = object->GetUseDefs;
+   astSaveParent( parent_getusedefs, object->GetUseDefs );
    object->GetUseDefs = GetUseDefs;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
@@ -5446,6 +5578,7 @@ static AstRegion *MapRegion( AstRegion *this, AstMapping *map0,
 
 /* Local Variables: */
    AstFrame *frame;
+   AstFrame *picked;
    AstFrameSet *fs;
    AstMapping *tmap;
    AstMapping *usemap;
@@ -5471,6 +5604,9 @@ static AstRegion *MapRegion( AstRegion *this, AstMapping *map0,
    int np;
    int ntotal;
    int ok;
+   int old_report;
+   int old_status;
+   int oldinv;
 
 /* Initialise returned value. */
    result = NULL;
@@ -5604,7 +5740,9 @@ static AstRegion *MapRegion( AstRegion *this, AstMapping *map0,
    if( nnew < nold ) {
 
 /* First invert the Mapping since astMapSplit only allows selection of
-   inputs, and we want to select outputs. */
+   inputs, and we want to select outputs. Note the original value of its
+   Invert attribute, so that it can be re-instated afterwards. */
+      oldinv = astGetInvert( map );
       astInvert( map );
 
 /* Create an array holding the indices of the required inputs. */
@@ -5663,20 +5801,26 @@ static AstRegion *MapRegion( AstRegion *this, AstMapping *map0,
 
 /* The values in the "outax" array will hold the zero-based indices of
    the original old axes that are retained by the new Mapping. We need to
-   create a copy of the supplied Region that includes only these axes. */
-            usethis = astAnnul( usethis );
-            usethis = astPickAxes( this, nkept, outax, NULL );
+   create a copy of the supplied Region that includes only these axes.
+   The selected axes need not form a Region (one axis of a Circle does
+   not, for instance), in which case a Frame is returned, and the
+   supplied Region and Mapping are used unchanged. */
+            picked = astPickAxes( this, nkept, outax, NULL );
+            if( picked && astIsARegion( picked ) ) {
+               usethis = astAnnul( usethis );
+               usethis = (AstRegion *) picked;
 
 /* Use the temportary Mapping returned by astMapSplit in place of the
    supplied Mapping (remember to invert to undo the inversion performed
-   above). */
-            usemap = astAnnul( usemap );
-            usemap = astClone( tmap );
-            astInvert( usemap );
+   above). A copy is inverted, since astMapSplit may have returned the
+   supplied Mapping itself, or a part of it. */
+               usemap = astAnnul( usemap );
+               usemap = astCopy( tmap );
+               astInvert( usemap );
 
-/* Free temporary resources. */
-            tmap = astAnnul( tmap );
-            outax = astFree( outax );
+            } else if( picked ) {
+               picked = astAnnul( picked );
+            }
 
 /* If we need to retain some extra axes because they generate good values
    (even though they are independent of the new Frame axes)... */
@@ -5692,23 +5836,46 @@ static AstRegion *MapRegion( AstRegion *this, AstMapping *map0,
 
             outax = astMapSplit( map, ntotal, keep, &tmap );
             if( outax ) {
-               usethis = astAnnul( usethis );
-               usethis = astPickAxes( this, ntotal, keep, NULL );
+               picked = astPickAxes( this, ntotal, keep, NULL );
+               if( picked && astIsARegion( picked ) ) {
+                  usethis = astAnnul( usethis );
+                  usethis = (AstRegion *) picked;
 
-               usemap = astAnnul( usemap );
-               usemap = astClone( tmap );
+                  usemap = astAnnul( usemap );
+                  usemap = astClone( tmap );
+
+               } else if( picked ) {
+                  picked = astAnnul( picked );
+               }
             }
 
             astInvert( map );
          }
+
+/* Free temporary resources. There is no Mapping to annul if the second
+   attempt to split the Mapping failed. */
          keep = astFree( keep );
          outax = astFree( outax );
-         tmap = astAnnul( tmap );
+         if( tmap ) tmap = astAnnul( tmap );
       }
       inax = astFree( inax );
 
-/* Invert the Mapping again to bring it back to its original state. */
-      astInvert( map );
+/* Bring the Mapping back to its original state. It is the Mapping that
+   was supplied by the caller, so this is done even if an error has
+   occurred, in which case the error status is cleared while the Mapping
+   is inverted and then re-instated. */
+      old_status = astStatus;
+      old_report = 0;
+      if( !astOK ) {
+         old_report = astReporting( 0 );
+         astClearStatus;
+      }
+      if( astGetInvert( map ) != oldinv ) astInvert( map );
+      if( old_status ) {
+         if( !astOK ) astClearStatus;
+         astSetStatus( old_status );
+         astReporting( old_report );
+      }
    }
 
 /* Take a deep copy of the supplied Region. */
@@ -5831,10 +5998,14 @@ f        .FALSE.
 c        "val",
 f        VAL,
 *        and all other pixels are left unchanged. Note, the Negated
-*        attribute of the Region is used to determine which pixel are
-*        inside the Region and which are outside. So the inside of a Region
-*        which has not been negated is the same as the outside of the
-*        corresponding negated Region.
+*        attribute of the Region is used to determine which pixels are
+*        inside the Region and which are outside, and the Closed attribute
+*        determines whether a pixel whose centre lies exactly on the
+*        boundary of the Region is inside it. Negating a Region does not
+*        change its Closed attribute, so the boundary pixels of a closed
+*        Region are inside both the Region and its negation. Masking the
+*        inside of a Region therefore differs from masking the outside of
+*        the corresponding negated Region at pixel centres on the boundary.
 *
 *        For types of Region such as PointList which have zero volume,
 *        pixel centres will rarely fall exactly within the Region. For
@@ -5974,6 +6145,11 @@ f     AST_MASK<X> becomes AST_MASK8<X>.
 
 *--
 */
+/* The maximum number of pixels of the Region's bounding box that Mask<X>
+   classifies in one call to astResample, and so the size of each of the two
+   byte arrays it uses as workspace. */
+#define MASK_CHUNK 262144
+
 /* Define a macro to implement the function for a specific data
    type. */
 #define MAKE_MASK(X,Xtype) \
@@ -5982,21 +6158,39 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
                        Xtype in[], Xtype val, int *status ) { \
 \
 /* Local Variables: */ \
+   AstDim *clbnd;                /* Lower grid bounds of current chunk */ \
+   AstDim *cubnd;                /* Upper grid bounds of current chunk */ \
    AstDim *lbndg;                /* Pointer to array holding lower grid bounds */ \
+   AstDim *pos;                  /* Grid indices of current pixel or row */ \
+   AstDim *stride;               /* Vector index increment for each grid axis */ \
    AstDim *ubndg;                /* Pointer to array holding upper grid bounds */ \
+   AstDim ichunk;                /* Loop counter for chunks of the bounding box */ \
    AstDim ipix;                  /* Loop counter for pixel index */ \
+   AstDim ipixc;                 /* Loop counter for chunk pixel index */ \
+   AstDim irow;                  /* Loop counter for rows of the supplied array */ \
+   AstDim maxpl;                 /* Maximum number of planes in a chunk */ \
+   AstDim nchunk;                /* Number of chunks in the bounding box */ \
    AstDim npix;                  /* Number of pixels in supplied array */ \
+   AstDim npixc;                 /* Number of pixels in a chunk */ \
    AstDim npixg;                 /* Number of pixels in bounding box */ \
+   AstDim nplane;                /* Number of pixels in a plane of the bounding box */ \
+   AstDim nrow;                  /* Number of rows in the supplied array */ \
+   AstDim ntot;                  /* Number of planes in the bounding box */ \
+   AstDim nx;                    /* Number of pixels in a row of the supplied array */ \
    AstDim result;                /* Result value to return */ \
    AstFrame *grid_frame;         /* Pointer to Frame describing grid coords */ \
-   AstRegion *used_region;       /* Pointer to Region to be used by astResample */ \
-   Xtype *c;                     /* Pointer to next array element */ \
-   Xtype *d;                     /* Pointer to next array element */ \
-   Xtype *out;                   /* Pointer to the array used for resample output */ \
-   Xtype *tmp_out;               /* Pointer to temporary output array */ \
+   AstMapping *simple;           /* Pointer to Region used to classify pixels */ \
+   AstRegion *used_region;       /* Pointer to Region in grid coordinates */ \
+   Xtype *c;                     /* Pointer to first element of current row */ \
    double *lbndgd;               /* Pointer to array holding lower grid bounds */ \
    double *ubndgd;               /* Pointer to array holding upper grid bounds */ \
+   double dhi;                   /* Expanded upper bound of Region on an axis */ \
+   double dlo;                   /* Expanded lower bound of Region on an axis */ \
+   unsigned char *flags;         /* Inside (0) or outside (1) flag per chunk pixel */ \
+   unsigned char *zeros;         /* Array of zeros to resample into "flags" */ \
    int idim;                     /* Loop counter for coordinate dimensions */ \
+   int inbox;                    /* Does the current row pass through the box? */ \
+   int last;                     /* Index of the last grid axis */ \
    int nax;                      /* Number of Region axes */ \
    int nin;                      /* Number of Mapping input coordinates */ \
    int nout;                     /* Number of Mapping output coordinates */ \
@@ -6094,12 +6288,24 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
       npix = 1; \
       npixg = 1; \
       for ( idim = 0; idim < ndim; idim++ ) { \
+         lbndg[ idim ] = lbnd[ idim ]; \
+         ubndg[ idim ] = ubnd[ idim ]; \
          if( lbndgd[ idim ] != AST__BAD && ubndgd[ idim ] != AST__BAD ) { \
-            lbndg[ idim ] = astMAX( lbnd[ idim ], (int)round( lbndgd[ idim ] ) - 2 ); \
-            ubndg[ idim ] = astMIN( ubnd[ idim ], (int)round( ubndgd[ idim ] ) + 2 ); \
-         } else { \
-            lbndg[ idim ] = lbnd[ idim ]; \
-            ubndg[ idim ] = ubnd[ idim ]; \
+\
+/* The Region may have no limit on this axis, so each expanded bound is \
+   compared with the array bounds as a floating point value, and is only \
+   converted to an integer if it falls within the array. */ \
+            dlo = round( lbndgd[ idim ] ) - 2.0; \
+            dhi = round( ubndgd[ idim ] ) + 2.0; \
+\
+/* If the box does not reach the array on this axis, the bounding box \
+   is null. */ \
+            if( dlo > (double) ubnd[ idim ] || dhi < (double) lbnd[ idim ] ) { \
+               npixg = -1; \
+            } else { \
+               if( dlo > (double) lbnd[ idim ] ) lbndg[ idim ] = (AstDim) dlo; \
+               if( dhi < (double) ubnd[ idim ] ) ubndg[ idim ] = (AstDim) dhi; \
+            } \
          } \
          npix *= ( ubnd[ idim ] - lbnd[ idim ] + 1 ); \
          if( npixg >= 0 ) npixg *= ( ubndg[ idim ] - lbndg[ idim ] + 1 ); \
@@ -6115,64 +6321,161 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
             result = npix; \
          } \
 \
-/* If the bounding box is null, return without action. */ \
+/* Otherwise, mask the array. The Negated attribute of the Region decides \
+   which pixels outside the box are to be masked. */ \
       } else if( npixg > 0 && astOK ) { \
+         pos = astMalloc( sizeof( AstDim )*(size_t) ndim ); \
+         stride = astMalloc( sizeof( AstDim )*(size_t) ndim ); \
+         clbnd = astMalloc( sizeof( AstDim )*(size_t) ndim ); \
+         cubnd = astMalloc( sizeof( AstDim )*(size_t) ndim ); \
 \
 /* All points outside this box are either all inside, or all outside, the \
-   Region. So we can speed up processing by setting all the points which are \
-   outside the box to the supplied data value (if required). This is \
-   faster than checking each point individually using the Transform method \
-   of the Region. We do this by supplying an alternative output array to \
-   the resampling function below, which has been pre-filled with "val" at \
-   every pixel. */ \
-         if( ( inside != 0 ) == ( astGetNegated( used_region ) != 0 ) ) { \
+   Region: inside if the Region has been negated, and outside otherwise. \
+   If they are to be assigned the supplied value, do so now without using \
+   the Transform method of the Region. Visit each row of the supplied array \
+   (a run of pixels along the first grid axis) in turn, assigning the value \
+   to the parts of the row that lie outside the box. */ \
+         if( astOK && ( inside != 0 ) == ( astGetNegated( used_region ) != 0 ) ) { \
+            nx = ubnd[ 0 ] - lbnd[ 0 ] + 1; \
+            nrow = npix/nx; \
+            for( idim = 1; idim < ndim; idim++ ) pos[ idim ] = lbnd[ idim ]; \
+            c = in; \
+            for( irow = 0; irow < nrow; irow++ ) { \
 \
-/* Allocate memory for the alternative output array, and fill it with \
-   "val". */ \
-            tmp_out = astMalloc( sizeof( Xtype )*(size_t) npix ); \
-            if( tmp_out ) { \
-               c = tmp_out; \
-               for( ipix = 0; ipix < npix; ipix++ ) *(c++) = val; \
-               result = npix - npixg; \
+/* See if the row passes through the box on all the remaining axes. */ \
+               inbox = 1; \
+               for( idim = 1; idim < ndim; idim++ ) { \
+                  if( pos[ idim ] < lbndg[ idim ] || pos[ idim ] > ubndg[ idim ] ) { \
+                     inbox = 0; \
+                     break; \
+                  } \
+               } \
+\
+/* If not, the whole row is outside the box. Otherwise, only the pixels \
+   before and after the box on the first axis are outside it. */ \
+               if( !inbox ) { \
+                  for( ipix = 0; ipix < nx; ipix++ ) c[ ipix ] = val; \
+                  result += nx; \
+               } else { \
+                  for( ipix = 0; ipix < lbndg[ 0 ] - lbnd[ 0 ]; ipix++ ) c[ ipix ] = val; \
+                  for( ipix = ubndg[ 0 ] - lbnd[ 0 ] + 1; ipix < nx; ipix++ ) c[ ipix ] = val; \
+                  result += nx - ( ubndg[ 0 ] - lbndg[ 0 ] + 1 ); \
+               } \
+\
+/* Move on to the next row, wrapping round to the start of the array on \
+   each axis that has reached its end. */ \
+               c += nx; \
+               for( idim = 1; idim < ndim; idim++ ) { \
+                  if( pos[ idim ] < ubnd[ idim ] ) { \
+                     pos[ idim ]++; \
+                     break; \
+                  } \
+                  pos[ idim ] = lbnd[ idim ]; \
+               } \
             } \
-\
-/* Indicate that we will use this temporary array rather than the \
-   supplied array. */ \
-            out = tmp_out; \
-\
-/* If the outside of the grid box is outside the region of interest it \
-   will be unchanged in the resturned array. Therefore we can use the \
-   supplied array as the output array below. */ \
-         } else { \
-            tmp_out = NULL; \
-            out = in; \
          } \
 \
-/* Temporarily invert the Region if required. The Region Transform methods \
-   leave interior points unchanged and assign AST__BAD to exterior points. \
-   This is the opposite of what we want (which is to leave exterior \
-   points unchanged and assign VAL to interior points), so we negate the \
-   region if the inside is to be assigned the value VAL.*/ \
-         if( inside ) astNegate( used_region ); \
+/* The pixels within the box are classified by the Region itself. The \
+   Region Transform methods leave interior points unchanged and assign \
+   AST__BAD to exterior points, so resampling an array of zeros through the \
+   Region with a bad value of one flags each pixel as inside (zero) or \
+   outside (one) the Region. The Region is not negated to find the inside, \
+   since the Closed attribute applies to the negated Region too: a point on \
+   the boundary of a closed Region is inside both the Region and its \
+   negation, and a point on the boundary of an open Region is inside \
+   neither. The box is classified a chunk at a time so that the workspace \
+   needed does not grow with the size of the box. Each chunk is a whole \
+   number of planes of the box perpendicular to the last grid axis (a run \
+   of pixels if the grid is 1-dimensional), the planes being shared as \
+   evenly as possible between the chunks. */ \
+         last = ndim - 1; \
+         ntot = ubndg[ last ] - lbndg[ last ] + 1; \
+         nplane = npixg/ntot; \
+         maxpl = MASK_CHUNK/nplane; \
+         if( maxpl < 1 ) maxpl = 1; \
+         nchunk = ( ntot + maxpl - 1 )/maxpl; \
+         npixc = nplane*( ( ntot + nchunk - 1 )/nchunk ); \
 \
-/* Invoke astResample to mask just the region inside the bounding box found \
-   above (specified by lbndg and ubndg), since all the points outside this \
-   box will already contain their required value. */ \
-         result += astResample8##X( used_region, ndim, lbnd, ubnd, in, NULL, AST__NEAREST, \
-                                    NULL, NULL, 0, 0.0, 100, val, ndim, \
-                                    lbnd, ubnd, lbndg, ubndg, out, NULL ); \
+/* astResample simplifies the Region it is given when it resamples more \
+   than 1024 pixels. If the box is split into chunks, simplify the Region \
+   once here so that every chunk is classified by the same Region. \
+   astResample finds this Region already simplified and uses it as it is. */ \
+         if( nchunk > 1 ) { \
+            simple = astSimplify( used_region ); \
+         } else { \
+            simple = astClone( used_region ); \
+         } \
 \
-/* Revert to the original setting of the Negated attribute. */ \
-         if( inside ) astNegate( used_region ); \
+         zeros = astCalloc( (size_t) npixc, sizeof( unsigned char ) ); \
+         flags = astMalloc( sizeof( unsigned char )*(size_t) npixc ); \
+         if( astOK ) { \
 \
-/* If required, copy the output data from the temporary output array to \
-   the supplied array, and then free the temporary output array. */ \
-         if( tmp_out ) { \
-            c = tmp_out; \
-            d = in; \
-            for( ipix = 0; ipix < npix; ipix++ ) *(d++) = *(c++); \
-            tmp_out = astFree( tmp_out ); \
-         }\
+/* Find the change in vector index within the supplied array for a step \
+   along each grid axis. The first grid axis varies fastest. */ \
+            stride[ 0 ] = 1; \
+            for( idim = 1; idim < ndim; idim++ ) { \
+               stride[ idim ] = stride[ idim - 1 ]*( ubnd[ idim - 1 ] - lbnd[ idim - 1 ] + 1 ); \
+            } \
+\
+/* Each chunk spans the whole box on all but the last axis. */ \
+            for( idim = 0; idim < last; idim++ ) { \
+               clbnd[ idim ] = lbndg[ idim ]; \
+               cubnd[ idim ] = ubndg[ idim ]; \
+            } \
+\
+/* Loop round the chunks. */ \
+            for( ichunk = 0; ichunk < nchunk && astOK; ichunk++ ) { \
+               clbnd[ last ] = lbndg[ last ] + ( ichunk*ntot )/nchunk; \
+               cubnd[ last ] = lbndg[ last ] + ( ( ichunk + 1 )*ntot )/nchunk - 1; \
+               npixc = nplane*( cubnd[ last ] - clbnd[ last ] + 1 ); \
+\
+/* Flag each pixel in the chunk as inside (zero) or outside (one) the \
+   Region. Do not use the flags if this failed. */ \
+               (void) astResample8UB( simple, ndim, clbnd, cubnd, zeros, NULL, \
+                                      AST__NEAREST, NULL, NULL, 0, 0.0, 100, 1, \
+                                      ndim, clbnd, cubnd, clbnd, cubnd, flags, \
+                                      NULL ); \
+               if( !astOK ) break; \
+\
+/* Find the vector index within the supplied array of the first pixel in \
+   the chunk. */ \
+               ipix = 0; \
+               for( idim = 0; idim < ndim; idim++ ) { \
+                  pos[ idim ] = clbnd[ idim ]; \
+                  ipix += ( clbnd[ idim ] - lbnd[ idim ] )*stride[ idim ]; \
+               } \
+\
+/* Visit each pixel in the chunk, assigning the supplied value to those \
+   that are to be masked. */ \
+               for( ipixc = 0; ipixc < npixc; ipixc++ ) { \
+                  if( ( flags[ ipixc ] == 0 ) == ( inside != 0 ) ) { \
+                     in[ ipix ] = val; \
+                     result++; \
+                  } \
+\
+/* Move on to the next pixel in the chunk, wrapping round to the start of \
+   the chunk on each axis that has reached its end. */ \
+                  for( idim = 0; idim < ndim; idim++ ) { \
+                     if( pos[ idim ] < cubnd[ idim ] ) { \
+                        pos[ idim ]++; \
+                        ipix += stride[ idim ]; \
+                        break; \
+                     } \
+                     ipix -= ( pos[ idim ] - clbnd[ idim ] )*stride[ idim ]; \
+                     pos[ idim ] = clbnd[ idim ]; \
+                  } \
+               } \
+            } \
+         } \
+\
+/* Free resources. */ \
+         if( simple ) simple = astAnnul( simple ); \
+         zeros = astFree( zeros ); \
+         flags = astFree( flags ); \
+         pos = astFree( pos ); \
+         stride = astFree( stride ); \
+         clbnd = astFree( clbnd ); \
+         cubnd = astFree( cubnd ); \
       }\
    } \
 \
@@ -6206,8 +6509,9 @@ MAKE_MASK(B,signed char)
 MAKE_MASK(UB,unsigned char)
 MAKE_MASK(F,float)
 
-/* Undefine the macro. */
+/* Undefine the macros. */
 #undef MAKE_MASK
+#undef MASK_CHUNK
 
 
 
@@ -7045,6 +7349,7 @@ static int OverlapX( AstRegion *that, AstRegion *this, int *status ){
    AstPointSet *ps3;              /* Mesh covering first Region */
    AstPointSet *ps4;              /* Mesh covering first Region */
    AstPointSet *ps5;              /* Another PointSet */
+   AstPointSet *ps6;              /* Second Region mesh in "reg1" current Frame */
    AstPointSet *reg2_mesh;        /* Mesh covering second Region */
    AstPointSet *reg2_submesh;     /* Second Region mesh minus boundary points */
    AstRegion *reg1;               /* Region to use as the first Region */
@@ -7052,6 +7357,7 @@ static int OverlapX( AstRegion *that, AstRegion *this, int *status ){
    AstRegion *unc1;               /* "unc" mapped into Frame of first Region */
    AstRegion *unc;                /* Uncertainty in second Region */
    double **ptr1;                 /* Pointer to mesh axis values */
+   double **ptr6;                 /* Pointer to "ps6" axis values */
    double **ptr;                  /* Pointer to pointset data */
    double *lbnd;                  /* Lower bounds of reg2 bounding box */
    double *p;                     /* Pointer to next axis value */
@@ -7064,12 +7370,14 @@ static int OverlapX( AstRegion *that, AstRegion *this, int *status ){
    int good;                      /* Any good axis values found? */
    int i;                         /* Mesh axis index */
    int iax;                       /* Axis index */
-   int inside1;                   /* The position is inside reg1? */
+   int inside1 = 0;               /* The position is inside reg1? */
    int inside2;                   /* The position is inside reg2? */
    int ip;                        /* Index of point */
    int j;                         /* Mesh point index */
    int nc;                        /* Number of axis values per point */
+   int nc6;                       /* Number of axis values per point in "ps6" */
    int np;                        /* Number of points in mesh */
+   int np6;                       /* Number of points in "ps6" */
    int rep;                       /* Deliver error reports immediately? */
    int result;                    /* Value to return */
    int touch;                     /* Do the Regions touch? */
@@ -7142,23 +7450,17 @@ L1:
 /* Transform the mesh into the base Frame of the first Region. */
       ps1 = astTransform( map, reg2_mesh, 1, NULL );
 
-/* Check there are some good points in the transformed pointset.
-   Also find the bounds of the mesh. */
+/* Check there are some good points in the transformed pointset. */
       good = 0;
       np = astGetNpoint( ps1 );
       nc = astGetNcoord( ps1 );
       ptr1 = astGetPoints( ps1 );
-      lbnd = astGrow( lbnd, nc, sizeof(double) );
-      ubnd = astGrow( ubnd, nc, sizeof(double) );
       if( astOK ) {
-         for( i = 0; i < nc; i++ ) {
-            lbnd[ i ] = DBL_MAX;
-            ubnd[ i ] = -DBL_MAX;
+         for( i = 0; i < nc && !good; i++ ) {
             for( j = 0; j < np; j++ ) {
                if( ptr1[ i ][ j ] != AST__BAD ) {
                   good = 1;
-                  if( ptr1[ i ][ j ] > ubnd[ i ] ) ubnd[ i ] = ptr1[ i ][ j ];
-                  if( ptr1[ i ][ j ] < lbnd[ i ] ) lbnd[ i ] = ptr1[ i ][ j ];
+                  break;
                }
             }
          }
@@ -7336,12 +7638,32 @@ L1:
    unbounded, then attempt to get a mesh of points covering the part of the
    boundary of the first Region that overlaps a box twice the size of the
    second region's bounding box. This is again in the base FRame of the
-   first Region. */
+   first Region. The box itself is needed in the current Frame of the
+   first Region, so first find the bounds of the mesh covering the second
+   Region within that Frame. */
                if( !ps3 ) {
-                  for( i = 0; i < nc; i++ ) {
-                     lbnd[ i ] *= 2.0;
-                     ubnd[ i ] *= 2.0;
+                  ps6 = astTransform( cmap, reg2_mesh, 1, NULL );
+                  np6 = astGetNpoint( ps6 );
+                  nc6 = astGetNcoord( ps6 );
+                  ptr6 = astGetPoints( ps6 );
+                  lbnd = astGrow( lbnd, nc6, sizeof(double) );
+                  ubnd = astGrow( ubnd, nc6, sizeof(double) );
+                  if( astOK ) {
+                     for( i = 0; i < nc6; i++ ) {
+                        lbnd[ i ] = DBL_MAX;
+                        ubnd[ i ] = -DBL_MAX;
+                        for( j = 0; j < np6; j++ ) {
+                           if( ptr6[ i ][ j ] != AST__BAD ) {
+                              if( ptr6[ i ][ j ] > ubnd[ i ] ) ubnd[ i ] = ptr6[ i ][ j ];
+                              if( ptr6[ i ][ j ] < lbnd[ i ] ) lbnd[ i ] = ptr6[ i ][ j ];
+                           }
+                        }
+                        lbnd[ i ] *= 2.0;
+                        ubnd[ i ] *= 2.0;
+                     }
                   }
+                  ps6 = astAnnul( ps6 );
+
                   rep = astReporting( 0 );
                   ps3 = astBndBaseMesh( reg1, lbnd, ubnd );
                   if( !astOK ) astClearStatus;
@@ -8578,7 +8900,7 @@ static void RegClearAttrib( AstRegion *this, const char *aattrib,
    (since the base<->current Mapping may permute the axes). First parse the
    supplied attribute name to locate any axis index. */
    len = strlen( attrib );
-   if( nc = 0, ( 2 == astSscanf( attrib, "%[^(](%d) %n", buf1, &axis,
+   if( nc = 0, ( 2 == astSscanf( attrib, "%99[^(](%d) %n", buf1, &axis,
                                  &nc ) ) && ( nc >= len ) ) {
 
 /* If found, convert the axis index from one-based to zero-based. */
@@ -10004,10 +10326,13 @@ static void RegSetAttrib( AstRegion *this, const char *asetting,
 /* Check the global error status. */
    if ( !astOK ) return;
 
-/* Produce a lower case version of the setting string */
+/* Produce a copy of the setting string with the attribute name in lower
+   case. The value is copied unchanged, since a string attribute such as
+   Label or Title keeps the case it is given. */
    nc = strlen( asetting );
    setting = astMalloc( nc + 1 );
-   for( i = 0; i < nc; i++ ) setting[ i ] = tolower( asetting[ i ] );
+   for( i = 0; i < nc && asetting[ i ] != '='; i++ ) setting[ i ] = tolower( asetting[ i ] );
+   for( ; i < nc; i++ ) setting[ i ] = asetting[ i ];
    setting[ nc ] = 0;
 
 /* Apply the setting to the current Frame in the encapsulated FrameSet.
@@ -10025,7 +10350,7 @@ static void RegSetAttrib( AstRegion *this, const char *asetting,
    (since the base<->current Mapping may permute the axes). First parse the
    supplied attribute setting to locate any axis index. */
    len = strlen( setting );
-   if( nc = 0, ( 2 == astSscanf( setting, "%[^(](%d)= %n%*s %n", buf1, &axis,
+   if( nc = 0, ( 2 == astSscanf( setting, "%99[^(](%d)= %n%*s %n", buf1, &axis,
                                  &value, &nc ) ) && ( nc >= len ) ) {
 
 /* If found, convert the axis index from one-based to zero-based. */
@@ -10483,7 +10808,10 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 
 /* Local Variables: */
    AstRegion *this;              /* Pointer to the Region structure */
+   char *copy;                   /* Setting to pass to the FrameSet */
+   const char *eq;               /* Pointer to equals sign in setting */
    double dval;                  /* Floating point attribute value */
+   int i;                        /* Index of character in setting */
    int ival;                     /* Integer attribute value */
    int id;                       /* Offset of ID string */
    int len;                      /* Length of setting string */
@@ -10605,9 +10933,36 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 
 /* If the Region is to adapt to coordinate system chanmges, use the public
    astSet method so that the current Frame in the encapsulated FrameSet will
-   be re-mapped if the attribute changes require it. */
+   be re-mapped if the attribute changes require it. The setting is
+   supplied as the value for a "%s" specifier, so that no part of it is
+   used as a format specifier.
+
+   The setting has already been separated from any others, but astSet
+   reads it as a list of settings: it starts a new setting at a comma if
+   there is more than one equals sign, and it removes a pair of quotes
+   from round the value. So that the setting reaches the FrameSet as it
+   is, each comma in the value is replaced by a carriage return, as astSetC
+   does, and the value is put in quotes. astSet reverses both. */
       if( astGetAdaptive( this ) ) {
-         astSet( this->frameset, setting, status );
+         eq = strchr( setting, '=' );
+         if( eq ) {
+            nc = (int)( eq - setting ) + 1;
+            copy = astMalloc( (size_t) len + 3 );
+            if( astOK ) {
+               memcpy( copy, setting, (size_t) nc );
+               copy[ nc ] = '"';
+               for( i = nc; i < len; i++ ) {
+                  copy[ i + 1 ] = ( setting[ i ] == ',' ) ? '\r' : setting[ i ];
+               }
+               copy[ len + 1 ] = '"';
+               copy[ len + 2 ] = 0;
+               astSet( this->frameset, "%s", status, copy );
+            }
+            copy = astFree( copy );
+
+         } else {
+            astSet( this->frameset, "%s", status, setting );
+         }
 
 /* If the Region is not to adapt to coordinate system chanmges, use the
    astRegSetAttrib method which assigns the attribute setting to both
@@ -10723,6 +11078,20 @@ static void SetRegFS( AstRegion *this, AstFrame *frm, int *status ) {
 
 /* Check the global error status. */
    if ( !astOK ) return;
+
+/* The points that define the Region are positions in the base Frame of
+   its FrameSet, so the Frame must have an axis for each coordinate of a
+   point. A Region read from a dump without its Frame is given the Frame
+   of the Region that contains it, which a corrupt dump can make the wrong
+   one. */
+   if( this->points && astGetNcoord( this->points ) != astGetNaxes( frm ) ) {
+      astError( AST__REGIN, "astSetRegFS(%s): The %s is defined by points "
+                "with %d coordinate value(s), so it cannot be given a %s "
+                "with %d axes.", status, astGetClass( this ),
+                astGetClass( this ), astGetNcoord( this->points ),
+                astGetClass( frm ), astGetNaxes( frm ) );
+      return;
+   }
 
 /* Take a copy of the supplied Frame. */
    f1 = astCopy( frm );
@@ -11515,6 +11884,12 @@ static AstSystemType SystemCode( AstFrame *this_frame, const char *system, int *
 
 /* Obtain a pointer to the FrameSet structure. */
    this = (AstRegion *) this_frame;
+
+/* A Region has no encapsulated FrameSet while astLoadFrame is loading its
+   parent Frame structure, which is the only time that it can lack one. The
+   dump of a Region holds no System value at that level, so one found there
+   is not recognised. */
+   if ( !this->frameset ) return result;
 
 /* Obtain a pointer to the Region's encapsulated Frame and invoke the
    astSystemCode method for this Frame. Annul the Frame pointer afterwards. */
@@ -13094,7 +13469,7 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 /* -------- */
    set = TestAdaptive( this, status );
    ival = set ? GetAdaptive( this, status ) : astGetAdaptive( this );
-   astWriteInt( channel, "Adapt", (ival != 0), 0, ival,
+   astWriteInt( channel, "Adapt", ( ival != 0 ) || set, 0, ival,
                 ival ? "Region adapts to coord sys changes" : "Region does not adapt to coord sys changes" );
 
 /* FrameSet */
@@ -13568,6 +13943,7 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
 /* Uncertainty */
 /* ----------- */
       new->unc = astReadObject( channel, "unc", NULL );
+      astCheckLoaded( new->unc, Region, 0, name, "uncertainty Region" );
       new->defunc = NULL;
 
 /* FrameSet */
@@ -13578,6 +13954,7 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
       new->nomap = 0;
       new->frameset = NULL;
       f1 = astReadObject( channel, "frm", NULL );
+      astCheckLoaded( f1, Frame, 0, name, "Frame" );
       if( f1 ) {
          new->regionfs = 1;
          nax = astGetNaxes( f1 );
@@ -13588,6 +13965,7 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
    of axes spanning its base Frame ("Nin"). */
       } else {
          new->frameset = astReadObject( channel, "frmset", NULL );
+         astCheckLoaded( new->frameset, FrameSet, 0, name, "FrameSet" );
          if( new->frameset ) {
             nax = astGetNin( new->frameset );
 
@@ -13595,6 +13973,16 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
    unknown and so we must read it from an attribute as normal. */
             new->regionfs = astReadInt( channel, "regfs", 1 );
             if ( TestRegionFS( new, status ) ) SetRegionFS( new, new->regionfs, status );
+
+/* An uncertainty Region dumped without a Frame (because its RegionFS
+   attribute is zero) has been read with a dummy FrameSet. Its Frame is
+   the base Frame of this Region, so give it that, as astSetRegFS does
+   when a single Frame is read. */
+            if( new->unc && !astGetRegionFS( new->unc ) ) {
+               f1 = astGetFrame( new->frameset, AST__BASE );
+               astSetRegFS( new->unc, f1 );
+               f1 = astAnnul( f1 );
+            }
 
          } else {
             nax = 0;
@@ -13623,6 +14011,14 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
                    "for each point.", status, astGetClass( new ), nax );
       }
 
+/* The uncertainty Region is defined within the base Frame of the FrameSet,
+   so it must have the same number of axes. */
+      if ( astOK && new->unc && ( astGetNaxes( new->unc ) != nax ) ) {
+         astError( AST__LDERR, "astLoadRegion(%s): The uncertainty Region "
+                   "read for a %s has %d axes, but the %s has %d.", status,
+                   name, name, astGetNaxes( new->unc ), name, nax );
+      }
+
 /* Initialise other fields which are used as caches for values derived
    from the attributes set above. */
       new->basemesh = NULL;
@@ -13637,6 +14033,87 @@ AstRegion *astLoadRegion_( void *mem, size_t size,
 
 /* Undefine macros local to this function. */
 #undef KEY_LEN
+}
+
+void astCheckLoadedPoints_( AstRegion *this, const char *name, int minpt,
+                            int maxpt, int naxes, int *status ) {
+/*
+*+
+*  Name:
+*     astCheckLoadedPoints
+
+*  Purpose:
+*     Check the points that define a Region read from a dump.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "region.h"
+*     void astCheckLoadedPoints( AstRegion *this, const char *name,
+*                                int minpt, int maxpt, int naxes )
+
+*  Class Membership:
+*     Region member function.
+
+*  Description:
+*     astLoadRegion reads the PointSet that defines a Region from a dump,
+*     and checks only that it has a coordinate for each axis of the base
+*     Frame of the Region. Most classes of Region need a particular number
+*     of points, which their constructors ensure and their other functions
+*     rely on. The loader for such a class should call this function,
+*     before it uses the points, to report an error if the dump did not
+*     supply what the class needs.
+
+*  Parameters:
+*     this
+*        Pointer to the Region.
+*     name
+*        The name of the class being loaded, for use in error messages.
+*     minpt
+*        The smallest number of points that the Region can have.
+*     maxpt
+*        The largest number of points that the Region can have, or a
+*        negative value if there is no upper limit.
+*     naxes
+*        The number of axes that the Region must have, or zero if it can
+*        have any number.
+
+*  Notes:
+*     - An error with status AST__LDERR is reported if the PointSet is
+*     missing, or holds an unusable number of points, or the Region has
+*     the wrong number of axes.
+*-
+*/
+
+/* Local Variables: */
+   AstDim np;                    /* Number of points read */
+   int nax;                      /* Number of base Frame axes */
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Check the number of axes in the base Frame, which is the number of
+   coordinates that astLoadRegion requires each point to have. */
+   nax = astGetNin( this->frameset );
+   if ( naxes > 0 && nax != naxes ) {
+      astError( AST__LDERR, "astLoad(%s): The %s read has %d axes, but a %s "
+                "must have %d.", status, name, name, nax, name, naxes );
+
+/* Check that there are some points. */
+   } else if ( !this->points ) {
+      astError( AST__LDERR, "astLoad(%s): The points that define the %s are "
+                "missing from the %s read.", status, name, name, name );
+
+/* Check the number of points. */
+   } else {
+      np = astGetNpoint( this->points );
+      if ( np < minpt || ( maxpt >= 0 && np > maxpt ) ) {
+         astError( AST__LDERR, "astLoad(%s): The %s read is defined by %"
+                   AST__DIMFMT " points, which is not a number that a %s "
+                   "can have.", status, name, name, np, name );
+      }
+   }
 }
 
 /* Virtual function interfaces. */
@@ -13877,7 +14354,8 @@ int astMask4##X##_( AstRegion *this, AstMapping *map, int inside, int ndim, \
    int i; \
    int result; \
 \
-   if ( !astOK ) return 0; \
+   result = 0; \
+   if ( !astOK ) return result; \
 \
    lbnd8 = astMalloc( ndim*sizeof(AstDim) ); \
    ubnd8 = astMalloc( ndim*sizeof(AstDim) ); \
@@ -13932,6 +14410,7 @@ MAKE_MASK4_(UB,unsigned char)
 /* The following functions have public prototypes only (i.e. no
    protected prototypes), so we must provide local prototypes for use
    within this module. */
+AstRegion *astMapRegionId_( AstRegion *, AstMapping *, AstFrame *, int * );
 
 /* Special interface function implementations. */
 /* ------------------------------------------- */

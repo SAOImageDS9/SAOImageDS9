@@ -15,10 +15,16 @@ and transform-oracle section headers are relative to that directory:
   draw.
 * `simplify/` contains the scenario and focused `.map`/`.simp` pairs, with
   registered cases in `simplify/cases.txt`.
-* `oracle/` contains the three transform oracles and per-fixture overrides.
+* `oracle/` contains the three transform oracles, per-fixture overrides, and
+  `wcsdiff-expected.txt`, the classification of every header fixture by the
+  comparison with wcslib described below.
 * `plot/expected/` contains SVG and PostScript references.  Plot headers,
   attributes, frame attributes, and boxes are recorded in `plot/cases.txt`;
   plot headers refer to their canonical copies under `wcsconv/inputs/`.
+* `plot/geometry.txt` lists the rows of the grid geometry test
+  (`testgridgeom`) and the level at which each may fail; `plot/proj/`
+  holds the generated headers of its projection sweep, regenerated with
+  `gen_proj_heads`.
 * `programs/` contains data used by individual C and Fortran programs.
 
 CMake stages `fixtures/` unchanged below the build-tree `ast_tester/`
@@ -116,3 +122,50 @@ files.  Temporary output paths are recommended for review:
 The generator recursively discovers `.head` and `.ast` inputs below the
 fixture root, and scans `simplify/` for `.map`/`.simp` pairs.  It sorts full
 fixture-root-relative paths so output is deterministic.
+
+Cross-validation against wcslib
+-------------------------------
+
+`wcsdiff.py` compares AST's transforms with wcslib's over every FITS header
+fixture.  AST's side is `fixtures/oracle/headers.oracle`, which records what
+this library produces at 24 sample points per header together with a
+`# axes:` line naming the kind and unit of each world axis.  The script
+re-reads each header with astropy's wcslib wrapper, transforms the same
+inputs, converts the results into AST's units and compares world coordinates,
+inverse pixels and validity masks.  Each header gets one class, in order of
+precedence: `MISSING`, `NOMETA`, `NATIVE`, `WCSLIB_REJECT`, `AXES`, `UNITS`,
+`OFFSET`, `DIFF`, `MASK`, `AGREE`.  It needs numpy and astropy:
+
+    python -I -B ast_tester/wcsdiff.py --details /tmp/wcsdiff-details
+    python -I -B ast_tester/wcsdiff.py --write-expected ast_tester/fixtures/oracle/wcsdiff-expected.txt
+    python -I -B ast_tester/wcsdiff.py --check ast_tester/fixtures/oracle/wcsdiff-expected.txt
+
+The expectations file holds a row per header with its class, metrics and a
+note.  The note is written by a person after triage and names the cause of
+the divergence, with a pointer into `docs/issues/` where the cause looks like
+a defect; `--write-expected` keeps existing notes.  The `wcsdiff` ctest runs
+`--check` and fails when a header's class differs from the file, and
+`wcsdiff_unit` runs `test_wcsdiff.py` (`python -I -B -m unittest discover -s
+ast_tester -p test_wcsdiff.py`); both are skipped when the Python found at
+configure time cannot import astropy and numpy.  After adding a header
+fixture, regenerate or splice its oracle sections, run `--write-expected`,
+and write the note for any new row that is not `AGREE`.
+
+The same script checks the headers that AST writes.  `testfitsaxes` writes
+about a thousand FrameSets as FITS-WCS headers.  Given a directory, it saves
+each header there, with any look-up tables in a `.tab` file beside it, and the
+world coordinates that they should give in `headers.oracle`:
+
+    mkdir /tmp/fitsaxes
+    srcdir=ast_tester build/ast_tester/testfitsaxes /tmp/fitsaxes
+    python -I -B ast_tester/wcsdiff.py --root /tmp/fitsaxes \
+        --oracle /tmp/fitsaxes/headers.oracle --other-rel 5e-7 --require-agreement
+
+`--require-agreement` makes any class but `AGREE` a failure, and `--other-rel`
+sets the largest relative difference allowed on an axis that is not celestial.
+The default for that is too strict here: AST and wcslib use different formulae
+for the refractive index of air, and the coordinates are those of the original
+FrameSet, while a header gives the reference pixel to a millionth of a pixel and
+some of the CDELT values to about two parts in 1e8.
+The `wcsdiff_written` ctest does this, and is skipped along with the others
+when astropy is not available.

@@ -204,6 +204,9 @@
 *     Protected:
 *        astEQUAL
 *           Compare two doubles for equality.
+*        astEQUALREL
+*           Compare two doubles for equality using a relative tolerance
+*           alone.
 *        astMAX
 *           Return maximum of two values.
 *        astMIN
@@ -357,6 +360,23 @@
 *        multiplier in astEQUALS. Applying the multiplier first overflows
 *        to infinity for operands near the top of the range, which made
 *        every comparison against such a value report equality.
+*     13-NOV-2026 (TIMJ):
+*        Added the protected macro astCheckLoaded. Made astEQUALS report
+*        two identical values, or two NaNs, as equal. It did not find an
+*        infinite or NaN value equal to itself, so astSimplify never
+*        finished for a Mapping that held one.
+*     21-NOV-2026 (TIMJ):
+*        Added astEQUALREL, which applies the relative tolerance of
+*        astEQUAL without its absolute floor of 1.0e-12, for values that
+*        carry the units of a coordinate axis and so may legitimately be
+*        far smaller than the floor.
+*     22-DEC-2026 (EMB):
+*        Added a pointer to the thread-specific data holding the vtab to the
+*        Object vtab: this is needed so that Object instances can ref/deref
+*        the globals holding its current vtab. Added astFreeObjectGlobals and
+*        astFreeObjectVtabs.
+*     28-DEC-2026 (TIMJ):
+*        Added astSaveParent.
 */
 
 /* Include files. */
@@ -408,6 +428,18 @@
 #define AST__LOCK 1      /* Lock the object */
 #define AST__UNLOCK 2    /* Unlock the object */
 #define AST__CHECKLOCK 3 /* Check if the object is locked */
+
+/* Values returned by astManageLock */
+#define AST__LOCKSTAT_OK 0          /* Success */
+#define AST__LOCKSTAT_BUSY 1        /* AST__LOCK or AST__UNLOCK failed: the
+                                       object is locked by another thread */
+#define AST__LOCKSTAT_LOCKFAIL 2    /* Failed to lock a POSIX mutex */
+#define AST__LOCKSTAT_UNLOCKFAIL 3  /* Failed to unlock a POSIX mutex */
+#define AST__LOCKSTAT_BADMODE 4     /* Unknown "mode" value */
+#define AST__LOCKSTAT_OTHER 5       /* AST__CHECKLOCK failed: the object is
+                                       locked by another thread */
+#define AST__LOCKSTAT_UNLOCKED 6    /* AST__CHECKLOCK failed: the object is
+                                       unlocked */
 
 #endif
 
@@ -1473,9 +1505,25 @@ int astTest##attribute##_( Ast##class *this, int *status ) { \
    when the relative comparison was applied to values of order
    DBL_EPSILON itself. The operands are scaled down by DBL_EPSILON before
    the multiplier is applied, since multiplying first overflows to
-   infinity for operands near the top of the range. */
-#define astEQUALS(aa,bb,tol) (((aa)==AST__BAD)?(((bb)==AST__BAD)?1:0):(((bb)==AST__BAD)?0:(fabs((aa)-(bb))<=astMAX((tol)*((fabs(aa)+fabs(bb))*DBL_EPSILON),1.0E-12))))
+   infinity for operands near the top of the range. Two values that are
+   identical are always equal, as are two NaNs. This matters for infinite
+   and NaN values, which the tolerance test never finds equal to anything,
+   themselves included, since their difference is a NaN. A function that
+   repeats a step until its result is equal to the previous one would
+   otherwise never stop once it had such a value. */
+#define astEQUALS(aa,bb,tol) ((((aa)==(bb))||(isnan(aa)&&isnan(bb)))?1:(((aa)==AST__BAD)?(((bb)==AST__BAD)?1:0):(((bb)==AST__BAD)?0:(fabs((aa)-(bb))<=astMAX((tol)*((fabs(aa)+fabs(bb))*DBL_EPSILON),1.0E-12)))))
 #define astEQUAL(aa,bb) astEQUALS(aa,bb,1.0E5)
+
+/* Check for equality of floating point values that carry the units of a
+   coordinate axis, such as the terms of a WinMap, the factor of a ZoomMap
+   or a wavelength in meters. Such a value may legitimately be far smaller
+   than the absolute floor of astEQUAL (an energy in joules is of order
+   1.0e-26), and astEQUAL then finds it equal to zero, and to any other
+   value of similar size. This macro applies the relative tolerance of
+   astEQUAL alone, so zero is equal only to zero. Two identical values are
+   always equal (including two bad values), as are two NaNs. A value that
+   is not finite is not equal to any other value. */
+#define astEQUALREL(aa,bb) ((((aa)==(bb))||(((aa)!=(aa))&&((bb)!=(bb))))?1:((((aa)==AST__BAD)||((bb)==AST__BAD))?0:((fabs((aa)-(bb))<=DBL_MAX)&&(fabs((aa)-(bb))<=1.0E5*((fabs(aa)+fabs(bb))*DBL_EPSILON)))))
 
 
 /* AST__NULL. */
@@ -1661,6 +1709,9 @@ typedef struct AstObjectVtab {
 
 #if defined(THREAD_SAFE)
    int (* ManageLock)( AstObject *, int, int, AstObject **, int * );
+
+/* The thread-specific data structure holding this vtab. */
+   struct AstGlobals *globals;
 #endif
 
 } AstObjectVtab;
@@ -1721,8 +1772,16 @@ void astInitObjectVtab_( AstObjectVtab *, const char *, int * );
 AstObject *astLoadObject_( void *, size_t, AstObjectVtab *,
                            const char *, AstChannel *channel, int * );
 
+/* Check on an Object read by a loader. */
+int astCheckLoaded_( void *, int, int, const char *, const char *,
+                     const char *, int * );
+
 #if defined(THREAD_SAFE)
+void astLockParents_( void );
+void astUnlockParents_( void );
 void astInitObjectGlobals_( AstObjectGlobals * );
+void astFreeObjectGlobals_( AstObjectGlobals *, int * );
+void astFreeObjectVtabs_( AstObjectGlobals *, int * );
 #endif
 
 #endif
@@ -1761,6 +1820,7 @@ void astSetId_( void *, const char *, ... )__attribute__((format(printf,2,3)));
 
 struct AstKeyMap *astActiveObjects_( const char *, int, int, int *);
 AstObject *astAnnulId_( AstObject *, int * );
+AstObject *astCloneId_( AstObject *, int * );
 AstObject *astCheckLock_( AstObject *, int * );
 AstObject *astClone_( AstObject *, int * );
 AstObject *astCopy_( const AstObject *, int * );
@@ -1864,6 +1924,12 @@ astINVOKE(O,astInitObject_(mem,size,init,vtab,name,STATUS_PTR))
 /* Loader. */
 #define astLoadObject(mem,size,vtab,name,channel) \
 astINVOKE(O,astLoadObject_(mem,size,vtab,name,astCheckChannel(channel),STATUS_PTR))
+
+/* Check that an Object read by a loader as a component of another Object
+   belongs to class "class" (given without quotes). See astCheckLoaded_ for
+   the other arguments. */
+#define astCheckLoaded(obj,class,needed,name,item) \
+astCheckLoaded_(obj,(obj)?astIsA##class(obj):0,needed,#class,name,item,STATUS_PTR)
 #endif
 
 /* Interfaces to other class functions. */
@@ -1908,11 +1974,13 @@ astINVOKE(O,astLoadObject_(mem,size,vtab,name,astCheckChannel(channel),STATUS_PT
 
 #if defined(astCLASS)                      /* Protected only */
 #define astAnnul(this) astINVOKE(O,astAnnul_(astCheckObject(this),STATUS_PTR))
+#define astClone(this) astINVOKE(O,astClone_(astCheckObject(this),STATUS_PTR))
 #define astDelete(this) astINVOKE(O,astDelete_(astCheckObject(this),STATUS_PTR))
 #define astSet astINVOKE(F,astSet_)
 
 #else                                          /* Public only */
 #define astAnnul(this) astINVOKE(O,astAnnulId_((AstObject *)(this),STATUS_PTR))
+#define astClone(this) astINVOKE(O,astCloneId_((AstObject *)(this),STATUS_PTR))
 #define astDelete(this) astINVOKE(O,astDeleteId_((AstObject *)(this),STATUS_PTR))
 #define astExport(this) astINVOKE(V,astExportId_((AstObject *)(this),STATUS_PTR))
 #define astImport(this) astINVOKE(V,astImportId_((AstObject *)(this),STATUS_PTR))
@@ -1926,7 +1994,6 @@ astINVOKE(O,astLoadObject_(mem,size,vtab,name,astCheckChannel(channel),STATUS_PT
 #define astEqual(this,that) astINVOKE(V,(((AstObject*)this==(AstObject*)that)||astEqual_(astCheckObject(this),astCheckObject(that),STATUS_PTR)))
 #define astExempt(this) astINVOKE(V,astExemptId_((AstObject *)(this),STATUS_PTR))
 #define astClear(this,attrib) astINVOKE(V,astClear_(astCheckObject(this),attrib,STATUS_PTR))
-#define astClone(this) astINVOKE(O,astClone_(astCheckObject(this),STATUS_PTR))
 #define astCopy(this) astINVOKE(O,astCopy_(astCheckObject(this),STATUS_PTR))
 #define astGetC(this,attrib) astINVOKE(V,astGetC_(astCheckObject(this),attrib,STATUS_PTR))
 #define astGetD(this,attrib) astINVOKE(V,astGetD_(astCheckObject(this),attrib,STATUS_PTR))
@@ -1960,6 +2027,24 @@ astINVOKE(V,astSetProxy_(astCheckObject(this),proxy,STATUS_PTR))
 
 
 #if defined(astCLASS)            /* Protected */
+
+/* Used in a class initialiser to save a pointer to a method inherited from
+   the parent class in the static variable "saved". Each thread initialises
+   its own virtual function tables but the static variables are shared by
+   all threads, so they are only written with a mutex locked. All threads
+   save the same value, so only the first to initialise the class writes to
+   the variable. This means that a thread can use the variable without
+   locking the mutex once it has initialised the class itself. */
+#if defined(THREAD_SAFE)
+#define astSaveParent(saved,method) \
+do { \
+   astLockParents_(); \
+   if( (saved) != (method) ) (saved) = (method); \
+   astUnlockParents_(); \
+} while( 0 )
+#else
+#define astSaveParent(saved,method) (saved) = (method)
+#endif
 
 #if defined(THREAD_SAFE)
 #define astManageLock(this,mode,extra,fail) \

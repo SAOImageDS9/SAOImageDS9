@@ -60,6 +60,9 @@
 *     10-DEC-2008 (DSB):
 *        Allow a prefix to be included with the attribute name in
 *        astXmlGetAttributeValue.
+*     10-DEC-2026 (TIMJ):
+*        ReadContent: remove the prolog_ok flag, which was set but
+*        never read.
 */
 
 
@@ -181,8 +184,9 @@ AstXml##type *astXmlCheck##type##_( void *this, int nullok, int *status ) { \
 
 #define next_id astGLOBAL(Xml,Next_ID)
 #define gettag_buff astGLOBAL(Xml,GetTag_Buff)
-#define GLOBAL_inits globals->Next_ID = 0;
-astMAKE_INITGLOBALS(Xml)
+astMAKE_INITGLOBALS(Xml) {
+   globals->Next_ID = 0;
+}
 
 /* Set up mutexes */
 static pthread_mutex_t mutex1 = PTHREAD_MUTEX_INITIALIZER;
@@ -6164,7 +6168,6 @@ static AstXmlElement *ReadContent( AstXmlDocument **doc, int wanted,
    int ncmsg;                   /* Length of "msg" */
    int newwanted;               /* Is the new element wanted? */
    int state;                   /* Current action being performed */
-   int prolog_ok;               /* OK for source to start with a prolog? */
    int where;                   /* Where to add the item within the document */
 
 /* Initialise */
@@ -6182,11 +6185,8 @@ static AstXmlElement *ReadContent( AstXmlDocument **doc, int wanted,
    in anything, ignore the supplied "wanted" value and use -1 to ensure
    that we ask the client when the first element start tag is encountered. */
    if( !*doc ){
-      prolog_ok = 1;
       *doc = NewDocument( status );
       wanted = -1;
-   } else {
-      prolog_ok = 0;
    }
 
 /* Any content read from the source (except for prologue and epilogue)

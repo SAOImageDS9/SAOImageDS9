@@ -1,0 +1,98 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "COORDS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin PointList 	# Collection of points
+#         Title = "Modified Julian Date [TT] offset from 1995-10-10 12:00:00" 	# Title of coordinate system
+#         Naxes = 1 	# Number of coordinate axes
+#         Domain = "TIME" 	# Coordinate system domain
+#         Epoch = 1995.7727583847322 	# Julian epoch of observation
+#         Lbl1 = "Modified Julian Date offset from 1995-10-10 12:00:00" 	# Label for axis 1
+#         System = "MJD" 	# Coordinate system type
+#         Uni1 = "d" 	# Units for axis 1 (day)
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin TimeFrame 	# Description of time coordinate system
+#               Title = "Modified Julian Date [TT] offset from 1995-10-10 12:00:00" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+#               Domain = "TIME" 	# Coordinate system domain
+                Epoch = 1995.7727583847322 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 1995-10-10 12:00:00" 	# Label for axis 1
+#               System = "MJD" 	# Coordinate system type
+#               Uni1 = "d" 	# Units for axis 1 (day)
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                   End Axis
+             IsA Frame 	# Coordinate system description
+                TmScl = "TT" 	# Time scale
+                TmOrg = 50000.5 	# Time offset
+             End TimeFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 1 	# Number of points
+                Ncoord = 1 	# Number of coordinates per point
+                X1 = 0 	# Coordinate values...
+             End PointSet
+          Unc = 	# Region defining positional uncertainties.
+             Begin Box 	# Axis intervals
+#               Title = "Modified Julian Date [TT] offset from 1995-10-10 12:00:00" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "TIME" 	# Coordinate system domain
+#               Epoch = 1995.7727583847322 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 1995-10-10 12:00:00" 	# Label for axis 1
+#               System = "MJD" 	# Coordinate system type
+#               Uni1 = "d" 	# Units for axis 1 (day)
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 0 	# Coordinate values...
+                      X2 = 1.7361111111111112e-06
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+       IsA Region 	# An area within a coordinate system
+       End PointList
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "TIME_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 14 	# Total member count
+                Key1 = "DERROR" 	# Item name
+                Typ1 = 2 	# Item data type (double)
+                Nel1 = 2 	# Vector length
+                V1_1 = 0.10000000000000001 	# Item values
+                V1_2 = 0.20000000000000001
+                Key2 = "ERROR" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "0.1 0.2" 	# Item value
+                Key3 = "ID" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "Time" 	# Item value
+                Key4 = "MJDTIME" 	# Item name
+                Typ4 = 2 	# Item data type (double)
+                Val4 = 50000.5 	# Item value
+                Key5 = "REFPOS" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "TOPOCENTER" 	# Item value
+                Key6 = "TIME" 	# Item name
+                Typ6 = 3 	# Item data type (string)
+                Val6 = "MJD 50000.5" 	# Item value
+                Key7 = "TIMESCALE" 	# Item name
+                Typ7 = 3 	# Item data type (string)
+                Val7 = "TT" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

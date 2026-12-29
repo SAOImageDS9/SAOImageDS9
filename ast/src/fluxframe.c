@@ -83,6 +83,33 @@ f     The FluxFrame class does not define any new routines beyond those
 *     29-APR-2011 (DSB):
 *        Prevent astFindFrame from matching a subclass template against a
 *        superclass target.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadFluxFrame, check that the SpecFrame read from a dump is
+*        a SpecFrame.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadFluxFrame, check that the dump supplied one axis.
+*     13-NOV-2026 (TIMJ):
+*        GetTitle: do not write beyond the end of the buffer when the
+*        formatted spectral value or its Unit is long.
+*     16-NOV-2026 (TIMJ):
+*        Dump: do not write beyond the end of the buffer that holds the
+*        comment for a preferred unit. The comment for the SFCBRW System
+*        was longer than the buffer.
+*     16-NOV-2026 (TIMJ):
+*        GetLabel and GetSymbol: do not write beyond the end of the buffer
+*        when the Label or Symbol made by astUnitMapper is long. The Symbol
+*        buffer now holds 200 characters.
+*     16-NOV-2026 (TIMJ):
+*        Dump and astLoadFluxFrame: use snprintf to format the name of the
+*        item that holds the preferred units for a System.
+*     10-DEC-2026 (TIMJ):
+*        Match: initialise the index of the matching target axis. Dump and
+*        Load: use an unsigned loop counter for the length of the UsedUnits
+*        keyword names. Remove variables that were set but never read.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -100,7 +127,7 @@ f     The FluxFrame class does not define any new routines beyond those
 /* Define other numerical constants for use in this module. */
 #define GETATTRIB_BUFF_LEN 50
 #define GETLABEL_BUFF_LEN 200
-#define GETSYMBOL_BUFF_LEN 20
+#define GETSYMBOL_BUFF_LEN 200
 #define GETTITLE_BUFF_LEN 200
 
 /* Header files. */
@@ -170,16 +197,14 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->GetLabel_Buff[ 0 ] = 0; \
-   globals->GetSymbol_Buff[ 0 ] = 0; \
-   globals->GetTitle_Buff[ 0 ] = 0; \
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(FluxFrame)
+astMAKE_INITGLOBALS(FluxFrame) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->GetLabel_Buff[ 0 ] = 0;
+   globals->GetSymbol_Buff[ 0 ] = 0;
+   globals->GetTitle_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(FluxFrame,Class_Init)
@@ -303,16 +328,12 @@ static void ClearAttrib( AstObject *this_object, const char *attrib, int *status
 
 /* Local Variables: */
    AstFluxFrame *this;           /* Pointer to the FluxFrame structure */
-   int len;                      /* Length of attrib string */
 
 /* Check the global error status. */
    if ( !astOK ) return;
 
 /* Obtain a pointer to the FluxFrame structure. */
    this = (AstFluxFrame *) this_object;
-
-/* Obtain the length of the "attrib" string. */
-   len = strlen( attrib );
 
 /* Check the attribute name and clear the appropriate attribute. */
 
@@ -903,7 +924,6 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
    AstFluxFrame *this;           /* Pointer to the FluxFrame structure */
    const char *result;           /* Pointer value to return */
    double dval;                  /* Attribute value */
-   int len;                      /* Length of attrib string */
 
 /* Initialise. */
    result = NULL;
@@ -916,9 +936,6 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 /* Obtain a pointer to the FluxFrame structure. */
    this = (AstFluxFrame *) this_object;
-
-/* Obtain the length of the attrib string. */
-   len = strlen( attrib );
 
 /* Compare "attrib" with each recognised attribute name in turn,
    obtaining the value of the required attribute. If necessary, write
@@ -1193,7 +1210,8 @@ static const char *GetLabel( AstFrame *this, int axis, int *status ) {
                                  astGetUnit( this, axis ), result,
                                  &new_lab );
             if( new_lab ) {
-               result = strcpy( getlabel_buff, new_lab );
+               snprintf( getlabel_buff, sizeof( getlabel_buff ), "%s", new_lab );
+               result = getlabel_buff;
                new_lab = astFree( new_lab );
             }
 
@@ -1380,7 +1398,8 @@ static const char *GetSymbol( AstFrame *this, int axis, int *status ) {
                                  astGetUnit( this, axis ), result,
                                  &new_sym );
             if( new_sym ) {
-               result = strcpy( getsymbol_buff, new_sym );
+               snprintf( getsymbol_buff, sizeof( getsymbol_buff ), "%s", new_sym );
+               result = getsymbol_buff;
                new_sym = astFree( new_sym );
             }
 
@@ -1625,7 +1644,8 @@ static const char *GetTitle( AstFrame *this_frame, int *status ) {
          result = gettitle_buff;
 
 /* Begin with the system's default label. */
-         pos = sprintf( gettitle_buff, "%s", SystemLabel( astGetSystem( this ), status ) );
+         pos = snprintf( gettitle_buff, sizeof( gettitle_buff ), "%s",
+                         SystemLabel( astGetSystem( this ), status ) );
          gettitle_buff[ 0 ] = toupper( gettitle_buff[ 0 ] );
 
 /* Append the spectral position, if known. */
@@ -1634,7 +1654,11 @@ static const char *GetTitle( AstFrame *this_frame, int *status ) {
          if( specval != AST__BAD && sf ) {
             sv = astFormat( sf, 0, specval );
             su = astGetUnit( sf, 0 );
-            pos += sprintf( gettitle_buff + pos, " at = %s %s", sv, su );
+            if( pos < (int) sizeof( gettitle_buff ) ) {
+               pos += snprintf( gettitle_buff + pos,
+                                sizeof( gettitle_buff ) - pos, " at = %s %s",
+                                sv, su );
+            }
          }
          sf = astAnnul( sf );
       }
@@ -1794,61 +1818,61 @@ void astInitFluxFrameVtab_(  AstFluxFrameVtab *vtab, const char *name, int *stat
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    frame = (AstFrameVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_getdomain = frame->GetDomain;
+   astSaveParent( parent_getdomain, frame->GetDomain );
    frame->GetDomain = GetDomain;
 
-   parent_getsystem = frame->GetSystem;
+   astSaveParent( parent_getsystem, frame->GetSystem );
    frame->GetSystem = GetSystem;
-   parent_setsystem = frame->SetSystem;
+   astSaveParent( parent_setsystem, frame->SetSystem );
    frame->SetSystem = SetSystem;
-   parent_clearsystem = frame->ClearSystem;
+   astSaveParent( parent_clearsystem, frame->ClearSystem );
    frame->ClearSystem = ClearSystem;
 
-   parent_getalignsystem = frame->GetAlignSystem;
+   astSaveParent( parent_getalignsystem, frame->GetAlignSystem );
    frame->GetAlignSystem = GetAlignSystem;
 
-   parent_getlabel = frame->GetLabel;
+   astSaveParent( parent_getlabel, frame->GetLabel );
    frame->GetLabel = GetLabel;
 
-   parent_getsymbol = frame->GetSymbol;
+   astSaveParent( parent_getsymbol, frame->GetSymbol );
    frame->GetSymbol = GetSymbol;
 
-   parent_gettitle = frame->GetTitle;
+   astSaveParent( parent_gettitle, frame->GetTitle );
    frame->GetTitle = GetTitle;
 
-   parent_clearunit = frame->ClearUnit;
+   astSaveParent( parent_clearunit, frame->ClearUnit );
    frame->ClearUnit = ClearUnit;
 
-   parent_getunit = frame->GetUnit;
+   astSaveParent( parent_getunit, frame->GetUnit );
    frame->GetUnit = GetUnit;
 
-   parent_setunit = frame->SetUnit;
+   astSaveParent( parent_setunit, frame->SetUnit );
    frame->SetUnit = SetUnit;
 
-   parent_match = frame->Match;
+   astSaveParent( parent_match, frame->Match );
    frame->Match = Match;
 
-   parent_overlay = frame->Overlay;
+   astSaveParent( parent_overlay, frame->Overlay );
    frame->Overlay = Overlay;
 
-   parent_subframe = frame->SubFrame;
+   astSaveParent( parent_subframe, frame->SubFrame );
    frame->SubFrame = SubFrame;
 
 /* Store replacement pointers for methods which will be over-ridden by new
@@ -2386,7 +2410,7 @@ static int Match( AstFrame *template_frame, AstFrame *target, int matchsub,
    int iaxis0;                   /* Axis index underlying axis 0 */
    int iaxis;                    /* Axis index */
    int match;                    /* Coordinate conversion possible? */
-   int target_axis0;             /* Index of FluxFrame axis in the target */
+   int target_axis0 = -1;        /* Index of FluxFrame axis in the target */
    int target_naxes;             /* Number of target axes */
 
 /* Initialise the returned values. */
@@ -2696,7 +2720,6 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
    double dval;                  /* Floating point attribute value */
    int len;                      /* Length of setting string */
    int nc;                       /* No. of characters read */
-   int ulen;                     /* Used length of setting string */
 
 /* Check the global error status. */
    if ( !astOK ) return;
@@ -2706,9 +2729,6 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 
 /* Obtain the length of the setting string. */
    len = strlen( setting );
-
-/* Obtain the used length of the setting string. */
-   ulen = astChrLen( setting );
 
 /* Test for each recognised attribute in turn, using "astSscanf" to parse the
    setting string and extract the attribute value (or an offset to it in the
@@ -3002,7 +3022,6 @@ static int SubFrame( AstFrame *target_frame, AstFrame *template,
    AstFluxFrame *temp;        /* Pointer to copy of target FluxFrame */
    AstSystemType align_sys;   /* System in which to align the FluxFrames */
    int match;                 /* Coordinate conversion is possible? */
-   int report;                /* Report errors if FluxFrames cannot be aligned? */
 
 /* Initialise the returned values. */
    *map = NULL;
@@ -3025,10 +3044,6 @@ static int SubFrame( AstFrame *target_frame, AstFrame *template,
 /* Form the result from a copy of the target. */
       *result = astCopy( target );
 
-/* Initialise a flag to indicate that MakeFluxMapping should not report
-   errors if no Mapping can be created. */
-      report = 0;
-
 /* If required, overlay the template attributes on to the result FluxFrame.
    Also get the system in which to align the two FluxFrames. These are the
    values from the template (if there is a template). */
@@ -3036,14 +3051,6 @@ static int SubFrame( AstFrame *target_frame, AstFrame *template,
          astOverlay( template, template_axes, *result );
          if( astIsAFluxFrame( template ) ) {
             align_sys = astGetAlignSystem( template );
-
-/* Since we now know that both the template and target are FluxFrames, it
-   should usually be possible to convert betwen them. If conversion is
-   *not* possible then the user will probably be interested in knowing the
-   reason why conversion is not possible. Therefore, indicate that
-   MakeFluxMapping should report errors if no Mapping can be created. */
-            report = 1;
-
          } else {
             align_sys = astGetAlignSystem( target );
          }
@@ -3200,7 +3207,11 @@ static AstSystemType SystemCode( AstFrame *this, const char *system, int *status
    }else if ( astChrMatch( "SFCBR", system ) ) {
       result = AST__SBRIGHT;
 
-   } else if ( astChrMatch( "SRCBR", system ) ) {
+/* "SFCBRW" is the name FluxSystemString gives AST__SBRIGHTW, and so the
+   one written and documented. "SRCBR" is accepted too, for settings that
+   use it. */
+   } else if ( astChrMatch( "SFCBRW", system ) ||
+               astChrMatch( "SRCBR", system ) ) {
       result = AST__SBRIGHTW;
 
    }
@@ -3412,7 +3423,6 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 
 /* Local Variables: */
    AstFluxFrame *this;           /* Pointer to the FluxFrame structure */
-   int len;                      /* Length of attrib string */
    int result;                   /* Result value to return */
 
 /* Initialise. */
@@ -3423,9 +3433,6 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 
 /* Obtain a pointer to the FluxFrame structure. */
    this = (AstFluxFrame *) this_object;
-
-/* Obtain the length of the attrib string. */
-   len = strlen( attrib );
 
 /* Check the attribute name and test the appropriate attribute. */
 
@@ -3787,10 +3794,10 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 /* Local Variables: */
    AstFluxFrame *this;           /* Pointer to the FluxFrame structure */
    char buff[ 20 ];              /* Buffer for item name */
-   char comm[ 50 ];              /* Buffer for comment */
+   char comm[ 80 ];              /* Buffer for comment */
    double dval;                  /* Double value */
    int i;                        /* Loop count */
-   int j;                        /* Loop count */
+   size_t j;                       /* Loop count */
    int set;                      /* Attribute value set? */
 
 /* Check the global error status. */
@@ -3840,9 +3847,11 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
    if( this->usedunits ) {
       for( i = 0; i < this->nuunits; i++ ) {
          if( this->usedunits[ i ] ) {
-            sprintf( buff, "U%s", astSystemString( this, (AstSystemType) i ));
+            snprintf( buff, sizeof( buff ),
+                      "U%s", astSystemString( this, (AstSystemType) i ));
             for( j = 2; j < strlen( buff ); j++ ) buff[ j ] = tolower( buff[ j ] );
-            sprintf( comm, "Preferred units for %s", SystemLabel( (AstSystemType) i, status ) );
+            snprintf( comm, sizeof( comm ), "Preferred units for %s",
+                      SystemLabel( (AstSystemType) i, status ) );
             astWriteString( channel, buff, 1, 0, this->usedunits[ i ], comm );
          }
       }
@@ -4163,7 +4172,7 @@ AstFluxFrame *astLoadFluxFrame_( void *mem, size_t size, AstFluxFrameVtab *vtab,
    char buff[ 20 ];              /* Buffer for item name */
    char *sval;                   /* Pointer to string value */
    int i;                        /* Loop count */
-   int j;                        /* Get a pointer to the thread specific global data structure. */
+   size_t j;                       /* Get a pointer to the thread specific global data structure. */
 
 /* Loop count */
    int sys;                      /* System value */
@@ -4199,6 +4208,9 @@ AstFluxFrame *astLoadFluxFrame_( void *mem, size_t size, AstFluxFrameVtab *vtab,
                        channel );
    if ( astOK ) {
 
+/* A FluxFrame always has one axis, which the rest of this class relies on. */
+      astCheckLoadedNaxes( new, name, 1 );
+
 /* Read input data. */
 /* ================ */
 /* Request the input Channel to read all the input data appropriate to
@@ -4220,6 +4232,7 @@ AstFluxFrame *astLoadFluxFrame_( void *mem, size_t size, AstFluxFrameVtab *vtab,
 /* SpecFrame  */
 /* ---------- */
       new->specframe = astReadObject( channel, "spcfr", NULL );
+      astCheckLoaded( new->specframe, SpecFrame, 0, name, "SpecFrame" );
 
 /* SpecVal */
 /* ------- */
@@ -4231,7 +4244,8 @@ AstFluxFrame *astLoadFluxFrame_( void *mem, size_t size, AstFluxFrameVtab *vtab,
       new->nuunits = 0;
       new->usedunits = NULL;
       for( sys = FIRST_SYSTEM; sys <= LAST_SYSTEM; sys++ ) {
-         sprintf( buff, "u%s", astSystemString( new, (AstSystemType) sys ));
+         snprintf( buff, sizeof( buff ),
+                   "u%s", astSystemString( new, (AstSystemType) sys ));
          for( j = 0; j < strlen( buff ); j++ ) buff[ j ] = tolower( buff[ j ] );
          sval = astReadString( channel, buff, NULL );
          if( sval ) {

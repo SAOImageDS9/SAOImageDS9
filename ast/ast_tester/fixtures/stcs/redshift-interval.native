@@ -1,0 +1,76 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "AREA" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin Box 	# Axis intervals
+#         Title = "Optical velocity (Barycentric), rest frequency = 100000 GHz" 	# Title of coordinate system
+#         Naxes = 1 	# Number of coordinate axes
+#         Domain = "REDSHIFT" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Optical velocity" 	# Label for axis 1
+#         System = "VOPT" 	# Coordinate system type
+#         Uni1 = "km/s" 	# Units for axis 1
+       IsA Frame 	# Coordinate system description
+          Closed = 1 	# Boundary is inside
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin SpecFrame 	# Description of spectral coordinate system
+#               Title = "Optical velocity (Barycentric), rest frequency = 100000 GHz" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+                Domain = "REDSHIFT" 	# Coordinate system domain
+#               Epoch = 2000 	# Julian epoch of observation
+#               Lbl1 = "Optical velocity" 	# Label for axis 1
+                System = "VOPT" 	# Coordinate system type
+#               Uni1 = "km/s" 	# Units for axis 1
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                      Unit = "km/s" 	# Axis units
+                   End Axis
+             IsA Frame 	# Coordinate system description
+                SoR = "Barycentric" 	# Standard of rest
+                UVopt = "km/s" 	# Preferred units for optical velocity
+             End SpecFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 2 	# Number of points
+                Ncoord = 1 	# Number of coordinates per point
+                X1 = 1250 	# Coordinate values...
+                X2 = 2300
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End Box
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "REDSHIFT_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 12 	# Total member count
+                Key1 = "DOPPLERDEF" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "OPTICAL" 	# Item value
+                Key2 = "HILIMIT" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "2300" 	# Item value
+                Key3 = "ID" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "RedshiftInterval" 	# Item value
+                Key4 = "LOLIMIT" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "200" 	# Item value
+                Key5 = "REFPOS" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "BARYCENTER" 	# Item value
+                Key6 = "TYPE" 	# Item name
+                Typ6 = 3 	# Item data type (string)
+                Val6 = "VELOCITY" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

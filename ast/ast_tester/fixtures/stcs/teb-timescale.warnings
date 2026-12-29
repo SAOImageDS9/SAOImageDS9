@@ -1,0 +1,4 @@
+AST does not support the 'TEB' time scale. The 'TDB' timescale is being used instead.
+AST only supports topocentric time frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+AST only supports topocentric sky frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+Spectral reference position defaulting to 'HELIOCENTER' in an STC-S description.

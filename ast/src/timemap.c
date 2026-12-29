@@ -116,6 +116,29 @@ f     - AST_TIMEADD: Add a time coordinate conversion to an TimeMap
 *        constant was 4.2131700 (copied from the 1968 era) instead of the
 *        4.3131700 used by the matching forward branch, leaking ~0.1 s on
 *        round trip at MJD 39500.
+*     7-OCT-2026 (TIMJ):
+*        The rate of change of an inverted TimeMap is the reciprocal of the
+*        product of the slopes, which is the slope of the inverse
+*        transformation, where it was the forward slope.
+*     11-NOV-2026 (TIMJ):
+*        astLoadTimeMap now checks that the dump describes a Mapping with
+*        one input and one output. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
+*     13-NOV-2026 (TIMJ):
+*        astLoadTimeMap now reads the conversion steps one at a time and
+*        stops at the first that is missing, growing its arrays as it goes.
+*        It sized them from the count in the dump, so a count of INT_MAX
+*        made it allocate and clear tens of gigabytes before it noticed
+*        that the first step was missing.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge: treat TDBTOTCB and TCBTOTDB as conversions with one
+*        user-supplied argument when looking for a conversion followed by
+*        its inverse. Three arguments were compared, the third of which
+*        is never set for these conversions.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -219,12 +242,10 @@ static double (* parent_rate)( AstMapping *, double *, int, int, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(TimeMap)
+astMAKE_INITGLOBALS(TimeMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(TimeMap,Class_Init)
@@ -1908,13 +1929,13 @@ void astInitTimeMapVtab_(  AstTimeMapVtab *vtab, const char *name, int *status )
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_rate = mapping->Rate;
+   astSaveParent( parent_rate, mapping->Rate );
    mapping->Rate = Rate;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -2288,7 +2309,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                if( ( PAIR_CVT2( AST__TAITOTT, AST__TTTOTAI ) ||
                      PAIR_CVT2( AST__UTTOGMST, AST__GMSTTOUT ) ||
                      PAIR_CVT2( AST__TTTOTCG, AST__TCGTOTT ) ||
-                     PAIR_CVT2( AST__TTTOTCG, AST__TCGTOTT ) ||
+                     PAIR_CVT2( AST__TDBTOTCB, AST__TCBTOTDB ) ||
                      PAIR_CVT2( AST__UTTOUTC, AST__UTCTOUT ) ||
                      PAIR_CVT2( AST__LTTOUTC, AST__UTCTOLT ) ) &&
                           astEQUAL( cvtargs[ istep ][ 0 ],
@@ -2320,8 +2341,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   keep = 0;
 
 /* Now check for conversions which have three user-supplied arguments. */
-               } else if( ( PAIR_CVT2( AST__TDBTOTCB, AST__TCBTOTDB ) ||
-                            PAIR_CVT2( AST__GMSTTOLMST, AST__LMSTTOGMST ) ||
+               } else if( ( PAIR_CVT2( AST__GMSTTOLMST, AST__LMSTTOGMST ) ||
                             PAIR_CVT2( AST__LASTTOLMST, AST__LMSTTOLAST ) ) &&
                           astEQUAL( cvtargs[ istep ][ 0 ],
                                  cvtargs[ istep + 1 ][ 0 ] ) &&
@@ -2568,6 +2588,10 @@ static double Rate( AstMapping *this, double *at, int ax1, int ax2, int *status 
          break;
       }
    }
+
+/* The product of the slopes is the slope of the forward transformation, so
+   the slope of an inverted TimeMap, that of its inverse, is its reciprocal. */
+   if( result != AST__BAD && astGetInvert( this ) ) result = 1.0/result;
 
 /* If this is non-linear TimeMap, use the astRate method inherited from the
    parent Mapping class. */
@@ -5168,6 +5192,7 @@ AstTimeMap *astLoadTimeMap_( void *mem, size_t size,
    const char *comment;          /* Pointer to comment string */
    int iarg;                     /* Internal index of argument */
    int icvt;                     /* Loop counter for conversion steps */
+   int ncvt;                     /* Number of conversion steps in the dump */
    int jarg;                     /* External index of argument */
    int *order;                   /* Order in which to store arguments */
    int nargs;                    /* Number of user-supplied arguments */
@@ -5224,24 +5249,26 @@ AstTimeMap *astLoadTimeMap_( void *mem, size_t size,
 /* --------------------------- */
 /* Read the number of conversion steps and allocate memory to hold
    data for each step. */
-      new->ncvt = astReadInt( channel, "ntime", 0 );
-      if ( new->ncvt < 0 ) new->ncvt = 0;
-      new->cvttype = astMalloc( sizeof( int ) * (size_t) new->ncvt );
-      new->cvtargs = astMalloc( sizeof( double * ) * (size_t) new->ncvt );
+      ncvt = astReadInt( channel, "ntime", 0 );
+      if ( ncvt < 0 ) ncvt = 0;
 
-/* If an error occurred, ensure that all allocated memory is freed. */
-      if ( !astOK ) {
-         new->cvttype = astFree( new->cvttype );
-         new->cvtargs = astFree( new->cvtargs );
-
-/* Otherwise, initialise the argument pointer array. */
-      } else {
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+/* A dump holds every conversion step, so read each in turn and stop at
+   the first that is missing. The arrays that describe the steps grow as
+   they are read, so that they are never larger than the dump justifies,
+   and the number of steps stored in the TimeMap is always the number
+   read so far, so that it can be deleted at any time. */
+      new->ncvt = 0;
+      new->cvttype = NULL;
+      new->cvtargs = NULL;
+      if ( astOK ) {
+         for ( icvt = 0; astOK && icvt < ncvt; icvt++ ) {
+            new->cvttype = astGrow( new->cvttype, icvt + 1, sizeof( int ) );
+            new->cvtargs = astGrow( new->cvtargs, icvt + 1,
+                                    sizeof( double * ) );
+            if ( !astOK ) break;
+            new->cvttype[ icvt ] = AST__TIME_NULL;
             new->cvtargs[ icvt ] = NULL;
-         }
-
-/* Read in data for each conversion step... */
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+            new->ncvt = icvt + 1;
 
 /* Conversion type. */
 /* ---------------- */
@@ -5308,6 +5335,11 @@ AstTimeMap *astLoadTimeMap_( void *mem, size_t size,
             if ( !astOK ) break;
          }
       }
+
+/* A TimeMap always has one input and one output, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, 1, 1 );
 
 /* If an error occurred, clean up by deleting the new TimeMap. */
       if ( !astOK ) new = astDelete( new );

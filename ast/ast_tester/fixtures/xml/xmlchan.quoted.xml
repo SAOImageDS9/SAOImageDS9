@@ -1,0 +1,6 @@
+<XmlChan xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--XML I/O channel-->
+   <_attribute name="XmlLen" value="60" desc="XML buffer length"/>
+   <_attribute name="XmlFmt" quoted="true" value="QUOTED" desc="Formatting system"/>
+   <_attribute name="XmlPrf" quoted="true" value="ast" desc="Namespace prefix"/>
+</XmlChan>

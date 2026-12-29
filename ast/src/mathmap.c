@@ -103,6 +103,36 @@ f     The MathMap class does not define any new routines beyond those
 *        MathMap has been cloned, as SUN/210 says AST does for the attributes
 *        of any Mapping. Use the guarded astMAKE_SET1 and astMAKE_CLEAR1
 *        macros.
+*     18-NOV-2026 (TIMJ):
+*        - astEqual now compares every operation of each function. It used
+*        to treat the count of operations as the first of them and to leave
+*        out the last, so that MathMaps which differed only in their final
+*        operation were equal, and a function that was a single constant
+*        had a list of constants read for it that it does not have.
+*        - astLoadMathMap now reports an error if the dump holds fewer
+*        forward functions than outputs or fewer inverse functions than
+*        inputs, or if any function is missing. The functions are stored
+*        as they are read, so that the memory used no longer depends on
+*        the number of functions the dump claims to hold.
+*     10-DEC-2026 (TIMJ):
+*        Transform(): evaluate any output that is also an input (as when
+*        an array is transformed in place) into workspace, and copy it to
+*        the output array once every function has been evaluated. The
+*        output was used as the first element of the evaluation stack, so
+*        a constant or intermediate value overwrote the input before it
+*        was read, and a later function read an input that an earlier
+*        output had overwritten.
+*        ExtractVariables: initialise the end index of the parsed name.
+*     23-DEC-2026 (TIMJ):
+*        EvaluateFunction(): treat a NaN as a bad value, whether it is a
+*        coordinate or the result of an operation that has no value, and
+*        never return one. The "gauss" function no longer loops for ever if
+*        the mean is infinite and the standard deviation is zero.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables. In DefaultSeed, only use the random number
+*        generator that all threads share while the mutex is locked.
 *class--
 */
 
@@ -527,13 +557,11 @@ static const int symbol_ldvar = 1; /* Load a variable */
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(MathMap)
+astMAKE_INITGLOBALS(MathMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(MathMap,Class_Init)
@@ -610,6 +638,7 @@ AstMathMap *astMathMapId_( int, int, int, const char *[], int, const char *[], c
 /* ======================================== */
 static AstPointSet *Transform( AstMapping *, AstPointSet *, int, AstPointSet *, int * );
 static size_t GetObjSize( AstObject *, int * );
+static char **LoadFunctions( AstChannel *, const char *, const char *, const char *, int, int *, int * );
 static const char *GetAttrib( AstObject *, const char *, int * );
 static double Gauss( Rcontext *, int * );
 static double LogGamma( double, int * );
@@ -1518,6 +1547,7 @@ static int DefaultSeed( const Rcontext *context, int *status ) {
    int iwarm;                    /* Loop counter for warm-up iterations */
    static long init = 0;         /* Local initialisation performed? */
    static long int rand;         /* Local random integer */
+   long int next;                /* Random integer used by this call */
    unsigned long int bits;       /* Bit pattern for producing result */
 
 /* On the first invocation, initialise a local random number generator
@@ -1543,6 +1573,11 @@ static int DefaultSeed( const Rcontext *context, int *status ) {
 /* Note that this initialisation has been performed. */
       init = 1;
    }
+
+/* Generate the next local random integer, for use below. The generator is
+   shared by all threads. */
+   rand = ( rand * a + c ) % m;
+   next = rand;
    UNLOCK_MUTEX5
 
 /* Generate a new bit pattern from the system time. Apart from the
@@ -1565,12 +1600,9 @@ static int DefaultSeed( const Rcontext *context, int *status ) {
 /* Finally, in order to produce different seeds when this function is
    invoked twice in rapid succession on the same object (with no
    intermediate processing), we also mask in a pseudo-random value
-   generated here. Generate the next local random integer. */
-   rand = ( rand * a + c ) % m;
-
-/* We then scale this value to give an integer in the range 0 to
+   generated above. We scale this value to give an integer in the range 0 to
    ULONG_MAX and mask the corresponding bit pattern into our seed. */
-   bits ^= (unsigned long int) ( ( (double) rand / (double) ( m - 1UL ) ) *
+   bits ^= (unsigned long int) ( ( (double) next / (double) ( m - 1UL ) ) *
                                  ( ( (double) ULONG_MAX + 1.0 ) *
                                    ( 1.0 - DBL_EPSILON ) ) );
 
@@ -1730,11 +1762,11 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
                ncode_that = that_code ? that_code[ ifun ][ 0 ] : 0;
                if( ncode != ncode_that ) result = 0;
 
-/* Compare the following opcodes. Some opcodes consume constants from the
-   list of constants associated with the MathMap. Compare the constants
-   for such opcodes. */
+/* Compare the opcodes, which are held in the "ncode" elements that follow
+   the count. Some opcodes consume constants from the list of constants
+   associated with the MathMap. Compare the constants for such opcodes. */
                icon = 0;
-               for( icode = 0; icode < ncode && result; icode++ ){
+               for( icode = 1; icode <= ncode && result; icode++ ){
                   code = this_code[ ifun ][ icode ];
                   if( that_code[ ifun ][ icode ] != code ) {
                      result = 0;
@@ -1940,6 +1972,15 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
          stack[ istk ] = work + ( istk - 1 ) * npoint;
       }
 
+/* Define a test for a bad value. */
+/* ============================== */
+/* A NaN is a bad value. It may be supplied as a coordinate, or be the
+   result of an operation that has no value, such as the difference of two
+   infinities, which the "safe" operations defined below do not trap. The
+   argument is evaluated twice. An infinity is not a bad value, so
+   astISBAD is not suitable. */
+#define ISBAD(x) ( ( (x) == AST__BAD ) || isnan( (x) ) )
+
 /* Define stack operations. */
 /* ======================== */
 /* We now define a set of macros for performing vector operations on
@@ -1988,7 +2029,8 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
 /* Loop to access each vector element, obtaining its value and \
    checking that it is not bad. */ \
       for ( point = 0; point < npoint; point++ ) { \
-         if ( ( x = xv[ point ] ) != AST__BAD ) { \
+         x = xv[ point ]; \
+         if ( !ISBAD( x ) ) { \
 \
 /* Also obtain a pointer to the element. */ \
             y = xv + point; \
@@ -2045,7 +2087,8 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
 /* Loop to access each vector element, obtaining the value of the \
    first argument and checking that it is not bad. */ \
       for ( point = 0; point < npoint; point++ ) { \
-         if ( ( x1 = xv1[ point ] ) != AST__BAD ) { \
+         x1 = xv1[ point ]; \
+         if ( !ISBAD( x1 ) ) { \
 \
 /* Also obtain a pointer to the element which is to receive the \
    result. */ \
@@ -2053,7 +2096,8 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
 \
 /* Obtain the value of the second argument, again checking that it is \
    not bad. */ \
-            if ( ( x2 = xv2[ point ] ) != AST__BAD ) { \
+            x2 = xv2[ point ]; \
+            if ( !ISBAD( x2 ) ) { \
 \
 /* Perform the processing, which uses the two argument values and then \
    assigns the result to the appropriate top of stack element. */ \
@@ -2201,14 +2245,14 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
 #define TRISTATE_OR(x1,x2) \
 \
 /* Test if the first argument is bad. */ \
-   ( (x1) == AST__BAD ) ? ( \
+   ISBAD( x1 ) ? ( \
 \
 /* If so, test the second argument. */ \
-      ( ( (x2) == 0.0 ) || ( (x2) == AST__BAD ) ) ? AST__BAD : 1.0 \
+      ( ( (x2) == 0.0 ) || ISBAD( x2 ) ) ? AST__BAD : 1.0 \
    ) : ( \
 \
 /* Test if the second argument is bad. */ \
-      ( (x2) == AST__BAD ) ? ( \
+      ISBAD( x2 ) ? ( \
 \
 /* If so, test the first argument. */ \
          ( (x1) == 0.0 ) ? AST__BAD : 1.0 \
@@ -2225,14 +2269,14 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
 #define TRISTATE_AND(x1,x2) \
 \
 /* Test if the first argument is bad. */ \
-   ( (x1) == AST__BAD ) ? ( \
+   ISBAD( x1 ) ? ( \
 \
 /* If so, test the second argument. */ \
       ( (x2) != 0.0 ) ? AST__BAD : 0.0 \
    ) : ( \
 \
 /* Test if the second argument is bad. */ \
-      ( (x2) == AST__BAD ) ? ( \
+      ISBAD( x2 ) ? ( \
 \
 /* If so, test the first argument. */ \
          ( (x1) != 0.0 ) ? AST__BAD : 0.0 \
@@ -2527,11 +2571,16 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
       result = ABS( (x2) ); \
       result = SAFE_MUL( ran, result ); \
 \
-/* If OK, add "x1", again trapping possible overflow. */ \
-      if ( result != AST__BAD ) result = SAFE_ADD( result, (x1) ); \
+/* If OK, add "x1", again trapping possible overflow. An infinite mean \
+   gives an infinite value, which is not an overflow, and no other value \
+   would be found by trying again. */ \
+      if ( result != AST__BAD ) { \
+         result = isinf( (x1) ) ? result + (x1) : SAFE_ADD( result, (x1) ); \
+      } \
 \
 /* Continue generating values until one is found which does not cause \
-   overflow. */ \
+   overflow. A NaN, which infinite arguments can give, ends the loop as \
+   they may give nothing else. */ \
    } while ( result == AST__BAD );
 
 /* Implement the stack-based arithmetic. */
@@ -2639,7 +2688,7 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
             ARG_1( OP_EXP,      *y = CATCH_MATHS_OVERFLOW( exp( x ) ) )
             ARG_1( OP_FLOOR,    *y = floor( x ) )
             ARG_1( OP_INT,      *y = INT( x ) )
-            ARG_1B( OP_ISBAD,   *y = ( x == AST__BAD ) )
+            ARG_1B( OP_ISBAD,   *y = ISBAD( x ) )
             ARG_1( OP_LOG,      *y = ( x > 0.0 ) ? log( x ) : AST__BAD )
             ARG_1( OP_LOG10,    *y = ( x > 0.0 ) ? log10( x ) : AST__BAD )
             ARG_1( OP_NINT,     *y = ( x >= 0 ) ?
@@ -2740,6 +2789,12 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
             ARG_2( OP_XOR,      *y = ( ( x1 != 0.0 ) != ( x2 != 0.0 ) ) )
          }
       }
+
+/* Each operation above treats a NaN as a bad value, but may leave one on
+   the stack. Return AST__BAD for any that is in the final result. */
+      for ( point = 0; point < npoint; point++ ) {
+         if ( isnan( out[ point ] ) ) out[ point ] = AST__BAD;
+      }
    }
 
 /* When all opcodes have been processed, the result of the function
@@ -2751,6 +2806,7 @@ static void EvaluateFunction( Rcontext *rcontext, int npoint,
    stack = astFree( stack );
 
 /* Undefine macros local to this function. */
+#undef ISBAD
 #undef ARG_0
 #undef ARG_1
 #undef ARG_1B
@@ -3229,7 +3285,7 @@ static void ExtractVariables( const char *method, const char *class,
    int i1;                       /* Loop counter for detecting duplicates */
    int i2;                       /* Loop counter for detecting duplicates */
    int i;                        /* Loop counter for characters */
-   int iend;                     /* Last character index in parsed name */
+   int iend = -1;                /* Last character index in parsed name */
    int ifun;                     /* Loop counter for functions */
    int iuser1;                   /* Function number as known to the user */
    int iuser2;                   /* Function number as known to the user */
@@ -3742,19 +3798,19 @@ void astInitMathMapVtab_(  AstMathMapVtab *vtab, const char *name, int *status )
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -3775,6 +3831,121 @@ void astInitMathMapVtab_(  AstMathMapVtab *vtab, const char *name, int *status )
       class_init = 1;
       astSetVtabClassIdentifier( vtab, &(vtab->id) );
    }
+}
+
+static char **LoadFunctions( AstChannel *channel, const char *name,
+                             const char *prefix, const char *dir, int nfun,
+                             int *nread, int *status ) {
+/*
+*  Name:
+*     LoadFunctions
+
+*  Purpose:
+*     Read the transformation functions of a MathMap from a Channel.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "mathmap.h"
+*     char **LoadFunctions( AstChannel *channel, const char *name,
+*                           const char *prefix, const char *dir, int nfun,
+*                           int *nread, int *status )
+
+*  Class Membership:
+*     MathMap member function.
+
+*  Description:
+*     This function reads the forward or the inverse transformation
+*     functions of a MathMap from the values list of a Channel. The
+*     returned array is extended as each function is read, so the memory
+*     and time used depend on the number of functions the Channel holds
+*     and not on the number it claims to hold.
+
+*  Parameters:
+*     channel
+*        Pointer to the Channel. The class data for the MathMap should
+*        already have been read into its values list.
+*     name
+*        Pointer to a string holding the name of the class being loaded,
+*        for use in error messages.
+*     prefix
+*        Pointer to a string holding the start of the keyword for each
+*        function ("fwd" or "inv"), to which the one-based index of the
+*        function is appended.
+*     dir
+*        Pointer to a string describing the functions ("forward" or
+*        "inverse"), for use in error messages.
+*     nfun
+*        The number of functions to read.
+*     nread
+*        Pointer to an int in which to return the number of elements in
+*        the returned array. This is "nfun" unless an error occurs.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Pointer to a dynamically allocated array holding "*nread" pointers
+*     to dynamically allocated strings, one for each function. Both the
+*     array and the strings should be freed by the caller (using astFree)
+*     when no longer required.
+
+*  Notes:
+*     - An error is reported if any of the functions is missing.
+*     - If an error occurs the array returned holds the functions read
+*     before the error, and "*nread" is the number of them. A NULL pointer
+*     and a count of zero are returned if this function is invoked with
+*     the global error status set.
+*/
+
+/* Local Constants: */
+#define KEY_LEN 50               /* Maximum length of a keyword */
+
+/* Local Variables: */
+   char **result;                /* Pointer to the array of functions */
+   char *fun;                    /* Pointer to a function string */
+   char key[ KEY_LEN + 1 ];      /* Buffer for keyword strings */
+   int ifun;                     /* Loop counter for functions */
+
+/* Initialise. */
+   result = NULL;
+   *nread = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return result;
+
+/* Create a keyword for each function and read the function's value as
+   a string. */
+   for ( ifun = 0; ifun < nfun && astOK; ifun++ ) {
+      (void) snprintf( key, sizeof( key ), "%s%d", prefix, ifun + 1 );
+      fun = astReadString( channel, key, NULL );
+
+/* Every function is written when a MathMap is dumped, so a missing one
+   means that the data are corrupt. */
+      if ( !fun ) {
+         if ( astOK ) {
+            astError( AST__LDERR, "astLoadMathMap(%s): The %s transformation "
+                      "function number %d of the %d expected was not found.",
+                      status, name, dir, ifun + 1, nfun );
+         }
+
+/* Otherwise extend the array and store the function in it. */
+      } else {
+         result = astGrow( result, ifun + 1, sizeof( *result ) );
+         if ( astOK ) {
+            result[ ifun ] = fun;
+            *nread = ifun + 1;
+         } else {
+            fun = astFree( fun );
+         }
+      }
+   }
+
+/* Return the array of functions. */
+   return result;
+
+/* Undefine macros local to this function. */
+#undef KEY_LEN
 }
 
 static double LogGamma( double x, int *status ) {
@@ -5206,11 +5377,15 @@ static AstPointSet *Transform( AstMapping *map, AstPointSet *in,
    AstMathMap *this;             /* Pointer to MathMap to be applied */
    AstPointSet *result;          /* Pointer to output PointSet */
    double **data_ptr;            /* Array of pointers to coordinate data */
+   double *alias;                /* Workspace for outputs that are inputs */
    double **ptr_in;              /* Pointer to input coordinate data */
    double **ptr_out;             /* Pointer to output coordinate data */
    double *work;                 /* Workspace for intermediate results */
+   int ialias;                   /* Counter for outputs that are inputs */
    int idata;                    /* Loop counter for data pointer elements */
    int ifun;                     /* Loop counter for functions */
+   int iin;                      /* Loop counter for input coordinates */
+   int nalias;                   /* Number of outputs that are inputs */
    int ncoord_in;                /* Number of coordinates per input point */
    int ncoord_out;               /* Number of coordinates per output point */
    int ndata;                    /* Number of data pointer elements filled */
@@ -5223,6 +5398,7 @@ static AstPointSet *Transform( AstMapping *map, AstPointSet *in,
 /* Initialise variables to avoid "used of uninitialised variable"
    messages from dumb compilers. */
    work = NULL;
+   alias = NULL;
 
 /* Obtain a pointer to the MathMap. */
    this = (AstMathMap *) map;
@@ -5267,6 +5443,28 @@ static AstPointSet *Transform( AstMapping *map, AstPointSet *in,
    data, intermediate results and output data. */
    data_ptr = astMalloc( sizeof( double * ) * (size_t) ( ncoord_in + nfun ) );
 
+/* Count the output coordinate arrays that are also input coordinate
+   arrays, as when the caller transforms an array in place. Each function
+   reads its inputs while it writes its output, and a later function may
+   read an input that an earlier one has written, so each of these
+   outputs is evaluated into workspace and copied to the output array
+   once every function has been evaluated. There is nothing to do if
+   there are no points. */
+   nalias = 0;
+   if ( astOK && npoint > 0 ) {
+      for ( idata = 0; idata < ncoord_out; idata++ ) {
+         for ( iin = 0; iin < ncoord_in; iin++ ) {
+            if ( ptr_out[ idata ] == ptr_in[ iin ] ) {
+               nalias++;
+               break;
+            }
+         }
+      }
+   }
+   if ( nalias ) {
+      alias = astMalloc( sizeof( double ) * (size_t) ( npoint * nalias ) );
+   }
+
 /* We now set up the "data_ptr" array to locate the data to be
    processed. */
    if ( astOK ) {
@@ -5287,9 +5485,18 @@ static AstPointSet *Transform( AstMapping *map, AstPointSet *in,
       }
 
 /* The final elements point at the output coordinate data arrays into
-   which the final results will be written. */
+   which the final results will be written, or at a vector of the
+   workspace for an output array that is also an input array. */
+      ialias = 0;
       for ( idata = 0; idata < ncoord_out; idata++ ) {
-         data_ptr[ ndata++ ] = ptr_out[ idata ];
+         data_ptr[ ndata ] = ptr_out[ idata ];
+         for ( iin = 0; iin < ncoord_in; iin++ ) {
+            if ( ptr_out[ idata ] == ptr_in[ iin ] ) {
+               data_ptr[ ndata ] = alias + ( ialias++ * npoint );
+               break;
+            }
+         }
+         ndata++;
       }
 
 /* Perform coordinate transformation. */
@@ -5312,12 +5519,24 @@ static AstPointSet *Transform( AstMapping *map, AstPointSet *in,
                            forward ? this->fwdstack : this->invstack,
                            data_ptr[ ifun + ncoord_in ], status );
       }
+
+/* Copy the results evaluated into workspace to the output arrays. */
+      if ( nalias && astOK ) {
+         for ( idata = 0; idata < ncoord_out; idata++ ) {
+            ndata = ncoord_in + nfun - ncoord_out + idata;
+            if ( data_ptr[ ndata ] != ptr_out[ idata ] ) {
+               (void) memcpy( ptr_out[ idata ], data_ptr[ ndata ],
+                              sizeof( double ) * (size_t) npoint );
+            }
+         }
+      }
    }
 
 /* Free the array of data pointers and any workspace allocated for
-   intermediate results. */
+   intermediate results or for outputs that are also inputs. */
    data_ptr = astFree( data_ptr );
    if ( nfun > ncoord_out ) work = astFree( work );
+   if ( nalias ) alias = astFree( alias );
 
 /* If an error occurred, then return a NULL pointer. If no output
    PointSet was supplied, also delete any new one that may have been
@@ -6518,6 +6737,11 @@ f     be used as a prefix.
 *     to any numerical error (such as division by zero or numerical
 *     overflow), or if an invalid argument value is provided to a function
 *     or operator.
+*
+*     A NaN ("not a number") is also treated as a <bad> value, whether it
+*     is supplied as a coordinate or is the result of an operation that has
+*     no value, such as the difference of two infinite values. It is never
+*     returned as a result. An infinite value is not <bad>.
 
 *  Arithmetic Operators:
 *     The following arithmetic operators are available:
@@ -6791,8 +7015,10 @@ f     - GAUSS(X1, X2): Random sample from a Gaussian distribution with mean
 f       X1 and standard deviation X2.
 c     - int(x): Integer part of "x" (round towards zero), same as aint(x).
 f     - INT(X): Integer part of X (round towards zero), same as AINT(X).
-c     - isbad(x): Returns 1 if "x" has the <bad> value (AST__BAD), otherwise 0.
-f     - ISBAD(X): Returns 1 if X has the <bad> value (AST__BAD), otherwise 0.
+c     - isbad(x): Returns 1 if "x" has the <bad> value (AST__BAD) or is a NaN,
+c     otherwise 0.
+f     - ISBAD(X): Returns 1 if X has the <bad> value (AST__BAD) or is a NaN,
+f     otherwise 0.
 c     - log(x): Natural logarithm of "x".
 f     - LOG(X): Natural logarithm of X.
 c     - log10(x): Logarithm of "x" to base 10.
@@ -7297,16 +7523,13 @@ AstMathMap *astLoadMathMap_( void *mem, size_t size,
 *-
 */
 
-/* Local Constants: */
-   astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
-#define KEY_LEN 50               /* Maximum length of a keyword */
-
 /* Local Variables: */
+   astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstMathMap *new;              /* Pointer to the new MathMap */
-   char key[ KEY_LEN + 1 ];      /* Buffer for keyword strings */
-   int ifun;                     /* Loop counter for functions */
    int invert;                   /* Invert attribute value */
+   int nfwd;                     /* Number of forward functions to read */
    int nin;                      /* True number of input coordinates */
+   int ninv;                     /* Number of inverse functions to read */
    int nout;                     /* True number of output coordinates */
 
 /* Get a pointer to the thread specific global data structure. */
@@ -7367,31 +7590,37 @@ AstMathMap *astLoadMathMap_( void *mem, size_t size,
 /* ------------------------------------ */
 /* Read the numbers of forward and inverse transformation functions,
    supplying appropriate defaults. */
-      new->nfwd = astReadInt( channel, "nfwd", nout );
-      new->ninv = astReadInt( channel, "ninv", nin );
-      if ( astOK ) {
+      nfwd = astReadInt( channel, "nfwd", nout );
+      ninv = astReadInt( channel, "ninv", nin );
 
-/* Allocate memory for the MathMap's transformation function arrays. */
-         MALLOC_POINTER_ARRAY( new->fwdfun, char *, new->nfwd )
-         MALLOC_POINTER_ARRAY( new->invfun, char *, new->ninv )
-         if ( astOK ) {
+/* There must be a forward function for each output and an inverse
+   function for each input, as astInitMathMap requires. */
+      if ( astOK && nfwd < nout ) {
+         astError( AST__LDERR, "astLoadMathMap(%s): Too few forward "
+                   "transformation functions (%d) read for a %s - at least "
+                   "%d are needed.", status, name, nfwd, name, nout );
+
+      } else if ( astOK && ninv < nin ) {
+         astError( AST__LDERR, "astLoadMathMap(%s): Too few inverse "
+                   "transformation functions (%d) read for a %s - at least "
+                   "%d are needed.", status, name, ninv, name, nin );
+      }
+
+      if ( astOK ) {
 
 /* Forward transformation functions. */
 /* --------------------------------- */
-/* Create a keyword for each forward transformation function and read
-   the function's value as a string. */
-            for ( ifun = 0; ifun < new->nfwd; ifun++ ) {
-               (void) sprintf( key, "fwd%d", ifun + 1 );
-               new->fwdfun[ ifun ] = astReadString( channel, key, "" );
-            }
+/* Read the forward transformation functions, noting how many are now
+   held by the MathMap. */
+         new->fwdfun = LoadFunctions( channel, name, "fwd", "forward", nfwd,
+                                      &new->nfwd, status );
 
 /* Inverse transformation functions. */
 /* --------------------------------- */
 /* Repeat this process for the inverse transformation functions. */
-            for ( ifun = 0; ifun < new->ninv; ifun++ ) {
-               (void) sprintf( key, "inv%d", ifun + 1 );
-               new->invfun[ ifun ] = astReadString( channel, key, "" );
-            }
+         new->invfun = LoadFunctions( channel, name, "inv", "inverse", ninv,
+                                      &new->ninv, status );
+         if ( astOK ) {
 
 /* Forward-inverse simplification flag. */
 /* ------------------------------------ */
@@ -7429,17 +7658,14 @@ AstMathMap *astLoadMathMap_( void *mem, size_t size,
                             &new->fwdcon, &new->invcon,
                             &new->fwdstack, &new->invstack, status );
          }
+      }
 
 /* If an error occurred, clean up by deleting the new MathMap. */
-         if ( !astOK ) new = astDelete( new );
-      }
+      if ( !astOK ) new = astDelete( new );
    }
 
 /* Return the new MathMap pointer. */
    return new;
-
-/* Undefine macros local to this function. */
-#undef KEY_LEN
 }
 
 

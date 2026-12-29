@@ -89,12 +89,12 @@
       DOUBLE PRECISION NUM__MAXD
       PARAMETER ( NUM__MAXD = 1.7976931348623157D+308 )
 
-*  Number of bits (excluding sign).
+*  Number of bytes per value.
       INTEGER VAL__NBD
-      PARAMETER ( VAL__NBD = 52 )
+      PARAMETER ( VAL__NBD = 8 )
 
       INTEGER VAL__NBR
-      PARAMETER ( VAL__NBR = 23 )
+      PARAMETER ( VAL__NBR = 4 )
 
       INTEGER VAL__NBI
-      PARAMETER ( VAL__NBI = 31 )
+      PARAMETER ( VAL__NBI = 4 )

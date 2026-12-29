@@ -1,0 +1,381 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 6 	# Total member count
+    Key1 = "AREA" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin Prism 	# Region extrusion into higher dimensions
+#         Title = "2-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 2 	# Number of coordinate axes
+#         Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+#         Epoch = 1995.9986310746458 	# Julian epoch of observation
+#         Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#         Lbl2 = "Frequency" 	# Label for axis 2
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "d" 	# Units for axis 1 (day)
+#         Uni2 = "MHz" 	# Units for axis 2
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin CmpFrame 	# Compound coordinate system description
+#               Title = "2-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 2 	# Number of coordinate axes
+#               Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+#               Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#               Lbl2 = "Frequency" 	# Label for axis 2
+#               Uni1 = "d" 	# Units for axis 1 (day)
+#               Uni2 = "MHz" 	# Units for axis 2
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin TimeFrame 	# Description of time coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                      TmOrg = 50083 	# Time offset
+                   End TimeFrame
+                FrameB = 	# Second component Frame
+                   Begin SpecFrame 	# Description of spectral coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      System = "FREQ" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "MHz" 	# Axis units
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      SoR = "Barycentric" 	# Standard of rest
+                      UFreq = "MHz" 	# Preferred units for frequency
+                   End SpecFrame
+             End CmpFrame
+          RegAxes = 2 	# Number of axes spanned by the Region
+       IsA Region 	# An area within a coordinate system
+          RegionA = 	# First component Region
+             Begin Box 	# Axis intervals
+#               Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "TIME" 	# Coordinate system domain
+#               Epoch = 1995.9986310746458 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#               System = "MJD" 	# Coordinate system type
+#               Uni1 = "d" 	# Units for axis 1 (day)
+             IsA Frame 	# Coordinate system description
+                Closed = 1 	# Boundary is inside
+                Adapt = 1 	# Region adapts to coord sys changes
+                Frm = 	# Coordinate system
+                   Begin TimeFrame 	# Description of time coordinate system
+#                     Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+#                     Domain = "TIME" 	# Coordinate system domain
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                     Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#                     System = "MJD" 	# Coordinate system type
+#                     Uni1 = "d" 	# Units for axis 1 (day)
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                      TmOrg = 50083 	# Time offset
+                   End TimeFrame
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 0.010416666667879326 	# Coordinate values...
+                      X2 = 0.020833333335758653
+                   End PointSet
+                Unc = 	# Region defining positional uncertainties.
+                   Begin Box 	# Axis intervals
+#                     Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+#                     Naxes = 1 	# Number of coordinate axes
+#                     Domain = "TIME" 	# Coordinate system domain
+#                     Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                     Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#                     System = "MJD" 	# Coordinate system type
+#                     Uni1 = "d" 	# Units for axis 1 (day)
+                   IsA Frame 	# Coordinate system description
+                      Adapt = 1 	# Region adapts to coord sys changes
+                      Frm = 	# Coordinate system
+                         Begin TimeFrame 	# Description of time coordinate system
+#                           Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+                            Naxes = 1 	# Number of coordinate axes
+#                           Domain = "TIME" 	# Coordinate system domain
+                            Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                           Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#                           System = "MJD" 	# Coordinate system type
+#                           Uni1 = "d" 	# Units for axis 1 (day)
+                            Ax1 = 	# Axis number 1
+                               Begin Axis 	# Coordinate axis
+                               End Axis
+                         IsA Frame 	# Coordinate system description
+                            TmScl = "TT" 	# Time scale
+                            TmOrg = 50083 	# Time offset
+                         End TimeFrame
+                      Points = 	# Points defining the shape
+                         Begin PointSet 	# Container for a set of points
+                            Npoint = 2 	# Number of points
+                            Ncoord = 1 	# Number of coordinates per point
+                            X1 = 0.010416666667879326 	# Coordinate values...
+                            X2 = 0.010430555556768216
+                         End PointSet
+                   IsA Region 	# An area within a coordinate system
+                   End Box
+             IsA Region 	# An area within a coordinate system
+             End Box
+          RegionB = 	# Second component Region
+             Begin PointList 	# Collection of points
+#               Title = "Frequency (Barycentric)" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "SPECTRUM" 	# Coordinate system domain
+#               Epoch = 1995.9986310746458 	# Julian epoch of observation
+#               Lbl1 = "Frequency" 	# Label for axis 1
+#               System = "FREQ" 	# Coordinate system type
+#               Uni1 = "MHz" 	# Units for axis 1
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Frm = 	# Coordinate system
+                   Begin SpecFrame 	# Description of spectral coordinate system
+#                     Title = "Frequency (Barycentric)" 	# Title of coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+#                     Domain = "SPECTRUM" 	# Coordinate system domain
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                     Lbl1 = "Frequency" 	# Label for axis 1
+                      System = "FREQ" 	# Coordinate system type
+#                     Uni1 = "MHz" 	# Units for axis 1
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "MHz" 	# Axis units
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      SoR = "Barycentric" 	# Standard of rest
+                      UFreq = "MHz" 	# Preferred units for frequency
+                   End SpecFrame
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 1 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 1420.4000000000001 	# Coordinate values...
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End PointList
+       End Prism
+    Key2 = "COORDS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin Prism 	# Region extrusion into higher dimensions
+#         Title = "2-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 2 	# Number of coordinate axes
+#         Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+#         Epoch = 1995.9986310746458 	# Julian epoch of observation
+#         Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#         Lbl2 = "Frequency" 	# Label for axis 2
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "d" 	# Units for axis 1 (day)
+#         Uni2 = "MHz" 	# Units for axis 2
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin CmpFrame 	# Compound coordinate system description
+#               Title = "2-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 2 	# Number of coordinate axes
+#               Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+#               Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#               Lbl2 = "Frequency" 	# Label for axis 2
+#               Uni1 = "d" 	# Units for axis 1 (day)
+#               Uni2 = "MHz" 	# Units for axis 2
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin TimeFrame 	# Description of time coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                      TmOrg = 50083 	# Time offset
+                   End TimeFrame
+                FrameB = 	# Second component Frame
+                   Begin SpecFrame 	# Description of spectral coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      System = "FREQ" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "MHz" 	# Axis units
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      SoR = "Barycentric" 	# Standard of rest
+                      UFreq = "MHz" 	# Preferred units for frequency
+                   End SpecFrame
+             End CmpFrame
+          RegAxes = 2 	# Number of axes spanned by the Region
+       IsA Region 	# An area within a coordinate system
+          RegionA = 	# First component Region
+             Begin PointList 	# Collection of points
+#               Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "TIME" 	# Coordinate system domain
+#               Epoch = 1995.9986310746458 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#               System = "MJD" 	# Coordinate system type
+#               Uni1 = "d" 	# Units for axis 1 (day)
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 1 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 731 	# Coordinate values...
+                   End PointSet
+                Unc = 	# Region defining positional uncertainties.
+                   Begin Box 	# Axis intervals
+#                     Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+#                     Naxes = 1 	# Number of coordinate axes
+#                     Domain = "TIME" 	# Coordinate system domain
+#                     Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                     Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#                     System = "MJD" 	# Coordinate system type
+#                     Uni1 = "d" 	# Units for axis 1 (day)
+                   IsA Frame 	# Coordinate system description
+                      Adapt = 1 	# Region adapts to coord sys changes
+                      Frm = 	# Coordinate system
+                         Begin TimeFrame 	# Description of time coordinate system
+#                           Title = "Modified Julian Date [TT] offset from 1996-01-01 00:00:00" 	# Title of coordinate system
+                            Naxes = 1 	# Number of coordinate axes
+#                           Domain = "TIME" 	# Coordinate system domain
+                            Epoch = 1995.9986310746458 	# Julian epoch of observation
+#                           Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#                           System = "MJD" 	# Coordinate system type
+#                           Uni1 = "d" 	# Units for axis 1 (day)
+                            Ax1 = 	# Axis number 1
+                               Begin Axis 	# Coordinate axis
+                               End Axis
+                         IsA Frame 	# Coordinate system description
+                            TmScl = "TT" 	# Time scale
+                            TmOrg = 50083 	# Time offset
+                         End TimeFrame
+                      Points = 	# Points defining the shape
+                         Begin PointSet 	# Container for a set of points
+                            Npoint = 2 	# Number of points
+                            Ncoord = 1 	# Number of coordinates per point
+                            X1 = 731 	# Coordinate values...
+                            X2 = 731.00001388888893
+                         End PointSet
+                   IsA Region 	# An area within a coordinate system
+                   End Box
+             IsA Region 	# An area within a coordinate system
+             End PointList
+          RegionB = 	# Second component Region
+             Begin PointList 	# Collection of points
+#               Title = "Frequency (Barycentric)" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "SPECTRUM" 	# Coordinate system domain
+#               Epoch = 1995.9986310746458 	# Julian epoch of observation
+#               Lbl1 = "Frequency" 	# Label for axis 1
+#               System = "FREQ" 	# Coordinate system type
+#               Uni1 = "MHz" 	# Units for axis 1
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 1 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 1420.4000000000001 	# Coordinate values...
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End PointList
+       End Prism
+    Key3 = "PROPS" 	# Item name
+    Typ3 = 4 	# Item data type (AST Object)
+    Val3 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 4 	# Total member count
+          Key1 = "SPECTRAL_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 12 	# Total member count
+                Key1 = "DRESOLUTION" 	# Item name
+                Typ1 = 2 	# Item data type (double)
+                Nel1 = 1 	# Vector length
+                V1_1 = 10 	# Item values
+                Key2 = "ID" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "Spectral" 	# Item value
+                Key3 = "REFPOS" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "barycenter" 	# Item value
+                Key4 = "RESOLUTION" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "10.0" 	# Item value
+                Key5 = "SPECTRAL" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "1420.4" 	# Item value
+                Key6 = "UNIT" 	# Item name
+                Typ6 = 3 	# Item data type (string)
+                Val6 = "MHz" 	# Item value
+             End KeyMap
+          Key2 = "TIME_PROPS" 	# Item name
+          Typ2 = 4 	# Item data type (AST Object)
+          Val2 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 30 	# Total member count
+                Key1 = "DERROR" 	# Item name
+                Typ1 = 2 	# Item data type (double)
+                Nel1 = 1 	# Vector length
+                V1_1 = 1.2 	# Item values
+                Key2 = "DPIXSIZE" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Nel2 = 1 	# Vector length
+                V2_1 = 1024 	# Item values
+                Key3 = "DRESOLUTION" 	# Item name
+                Typ3 = 2 	# Item data type (double)
+                Nel3 = 1 	# Vector length
+                V3_1 = 0.80000000000000004 	# Item values
+                Key4 = "ERROR" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "1.2" 	# Item value
+                Key5 = "ID" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "TimeInterval" 	# Item value
+                Key6 = "MJDSTART" 	# Item name
+                Typ6 = 2 	# Item data type (double)
+                Val6 = 50083 	# Item value
+                Key7 = "MJDSTOP" 	# Item name
+                Typ7 = 2 	# Item data type (double)
+                Val7 = 50083.020833333336 	# Item value
+                Key8 = "MJDTIME" 	# Item name
+                Typ8 = 2 	# Item data type (double)
+                Val8 = 50814 	# Item value
+                Key9 = "PIXSIZE" 	# Item name
+                Typ9 = 3 	# Item data type (string)
+                Val9 = "1024.0" 	# Item value
+                Key10 = "REFPOS" 	# Item name
+                Typ10 = 3 	# Item data type (string)
+                Val10 = "GEOCENTER" 	# Item value
+                Key11 = "RESOLUTION" 	# Item name
+                Typ11 = 3 	# Item data type (string)
+                Val11 = "0.8" 	# Item value
+                Key12 = "START" 	# Item name
+                Typ12 = 3 	# Item data type (string)
+                Val12 = "1996-01-01T00:00:00" 	# Item value
+                Key13 = "STOP" 	# Item name
+                Typ13 = 3 	# Item data type (string)
+                Val13 = "1996-01-01T00:30:00" 	# Item value
+                Key14 = "TIME" 	# Item name
+                Typ14 = 3 	# Item data type (string)
+                Val14 = "mjd 50814.0" 	# Item value
+                Key15 = "TIMESCALE" 	# Item name
+                Typ15 = 3 	# Item data type (string)
+                Val15 = "TT" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

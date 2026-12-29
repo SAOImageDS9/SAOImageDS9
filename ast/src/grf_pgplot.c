@@ -70,6 +70,9 @@
 *        negative values. Also drop the now-redundant negative-value
 *        compensation at the Style and Font sites, which double-corrected
 *        once round() was doing the work.
+*     10-DEC-2026 (TIMJ):
+*        Give the PGPLOT pgupdt, pgbbuf and pgebuf declarations a (void)
+*        parameter list. ccpgsci: remove the unused copy of the colour index.
 */
 
 /* Macros */
@@ -153,9 +156,9 @@ F77_SUBROUTINE(pgsci)( INTEGER(ival) );
 F77_SUBROUTINE(pgsls)( INTEGER(ival) );
 F77_SUBROUTINE(pgslw)( INTEGER(ival) );
 F77_SUBROUTINE(pgstbg)( INTEGER(tbg) );
-F77_SUBROUTINE(pgupdt)( );
-F77_SUBROUTINE(pgbbuf)( );
-F77_SUBROUTINE(pgebuf)( );
+F77_SUBROUTINE(pgupdt)( void );
+F77_SUBROUTINE(pgbbuf)( void );
+F77_SUBROUTINE(pgebuf)( void );
 
 /* Externally visible functions. */
 /* ============================= */
@@ -1468,8 +1471,6 @@ static void ccpgqci(int *ci){
 }
 
 static void ccpgsci(int ci){
-   F77_INTEGER_TYPE CI;
-   CI = (F77_INTEGER_TYPE) ci;
    F77_CALL(pgsci)( INTEGER_ARG(&ci) );
 }
 

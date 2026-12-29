@@ -138,6 +138,19 @@
 *        than at link-time.
 *     17-OCT-2017 (DSB):
 *        Added astGetAt.
+*     13-NOV-2026 (TIMJ):
+*        astError and astErrorPublic: do not write beyond the end of the
+*        message buffer. The message was formatted with vsprintf into
+*        1024 characters on the stack, and it often quotes text from the
+*        data being read, so a long value in a corrupt file overflowed
+*        the stack while the error about it was being reported.
+*     16-NOV-2026 (TIMJ):
+*        astBacktrace: use snprintf to format each line.
+*     10-DEC-2026 (TIMJ):
+*        astGetStatusPtr_: declare an empty parameter list as (void).
+*     22-DEC-2026 (EMB):
+*        Added astFreeErrorGlobals to free the deferred error message stack
+*        when a thread exits.
 */
 
 /* Define the astCLASS macro (even although this is not a class
@@ -211,19 +224,35 @@ static pthread_mutex_t mutex1 = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_MUTEX1 pthread_mutex_lock( &mutex1 )
 #define UNLOCK_MUTEX1 pthread_mutex_unlock( &mutex1 )
 
-/* Define the initial values for the global data for this module. */
-#define GLOBAL_inits \
-   globals->Reporting = 1; \
-   globals->PutErr = NULL;  \
-   globals->PutErr_Wrapper = NULL;  \
-   globals->Current_File = NULL;  \
-   globals->Current_Routine = NULL;  \
-   globals->Current_Line = 0; \
-   globals->Foreign_Set = 0; \
-   globals->Mstack_Size = 0; \
-
 /* Create the global initialisation function. */
-astMAKE_INITGLOBALS(Error)
+astMAKE_INITGLOBALS(Error) {
+   globals->Reporting = 1;
+   globals->PutErr = NULL;
+   globals->PutErr_Wrapper = NULL;
+   globals->Current_File = NULL;
+   globals->Current_Routine = NULL;
+   globals->Current_Line = 0;
+   globals->Foreign_Set = 0;
+   globals->Mstack_Size = 0;
+}
+
+/* Create the function that frees the per-thread resources held in the
+   global data for this module when the owning thread exits: free any
+   deferred error messages left on the message stack. */
+astMAKE_FREEGLOBALS(Error) {
+/* Local Variables: */
+   int i;
+
+/* Messages are allocated with MALLOC rather than astMalloc, so the
+   status is not needed. */
+   (void) status;
+
+   for( i = 0; i < globals->Mstack_Size; i++ ) {
+      FREE( globals->Message_Stack[ i ] );
+      globals->Message_Stack[ i ] = NULL;
+   }
+   globals->Mstack_Size = 0;
+}
 
 
 /* If thread safety is not needed, declare globals at static variables. */
@@ -390,7 +419,7 @@ c-
    if( strings ) {
       PutErr( astStatus, " " );
       for( j = 1; j < np; j++ ) {
-         sprintf( buf, "%d: %s", j, strings[j] );
+         snprintf( buf, sizeof( buf ), "%d: %s", j, strings[j] );
          PutErr( astStatus, buf );
       }
       free( strings );
@@ -578,17 +607,22 @@ void astErrorPublic_( int status_value, const char *fmt, ... ) {
    then construct an error context message. */
    if ( astOK &&
         ( current_routine || current_file || current_line ) ) {
-      nc = sprintf( buff, "AST: Error" );
-      if ( current_routine ) {
-         nc += sprintf( buff + nc, " in routine %s", current_routine );
+      nc = snprintf( buff, sizeof( buff ), "AST: Error" );
+      if ( current_routine && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " in routine %s",
+                         current_routine );
       }
-      if ( current_line ) {
-         nc += sprintf( buff + nc, " at line %d", current_line );
+      if ( current_line && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " at line %d",
+                         current_line );
       }
-      if ( current_file ) {
-         nc += sprintf( buff + nc, " in file %s", current_file );
+      if ( current_file && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " in file %s",
+                         current_file );
       }
-      nc += sprintf( buff + nc, "." );
+      if ( nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, "." );
+      }
 
 /* Deliver the error message unless reporting has been switched off using
    astReporting. In which case store them in a static array. */
@@ -606,8 +640,10 @@ void astErrorPublic_( int status_value, const char *fmt, ... ) {
       astSetStatus( status_value );
    }
 
-/* Write the error message supplied to the formatting buffer. */
-   nc = vsprintf( buff, fmt, args );
+/* Write the error message supplied to the formatting buffer. The message
+   often quotes text taken from the data being read, which can be any
+   length, so it is truncated if it does not fit. */
+   nc = vsnprintf( buff, sizeof( buff ), fmt, args );
 
 /* Tidy up the argument pointer. */
    va_end( args );
@@ -705,17 +741,22 @@ void astError_( int status_value, const char *fmt, int *status, ... ) {
    then construct an error context message. */
    if ( astOK &&
         ( current_routine || current_file || current_line ) ) {
-      nc = sprintf( buff, "AST: Error" );
-      if ( current_routine ) {
-         nc += sprintf( buff + nc, " in routine %s", current_routine );
+      nc = snprintf( buff, sizeof( buff ), "AST: Error" );
+      if ( current_routine && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " in routine %s",
+                         current_routine );
       }
-      if ( current_line ) {
-         nc += sprintf( buff + nc, " at line %d", current_line );
+      if ( current_line && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " at line %d",
+                         current_line );
       }
-      if ( current_file ) {
-         nc += sprintf( buff + nc, " in file %s", current_file );
+      if ( current_file && nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, " in file %s",
+                         current_file );
       }
-      nc += sprintf( buff + nc, "." );
+      if ( nc < BUFF_LEN ) {
+         nc += snprintf( buff + nc, sizeof( buff ) - nc, "." );
+      }
 
 /* Deliver the error message unless reporting has been switched off using
    astReporting. In which case store them in a static array. */
@@ -733,8 +774,10 @@ void astError_( int status_value, const char *fmt, int *status, ... ) {
       astSetStatus( status_value );
    }
 
-/* Write the error message supplied to the formatting buffer. */
-   nc = vsprintf( buff, fmt, args );
+/* Write the error message supplied to the formatting buffer. The message
+   often quotes text taken from the data being read, which can be any
+   length, so it is truncated if it does not fit. */
+   nc = vsnprintf( buff, sizeof( buff ), fmt, args );
 
 /* Tidy up the argument pointer. */
    va_end( args );
@@ -815,7 +858,7 @@ void astGetAt_( const char **routine, const char **file, int *line ){
    *line = current_line;
 }
 
-int *astGetStatusPtr_(){
+int *astGetStatusPtr_( void ){
 /*
 *+
 *  Name:

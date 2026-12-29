@@ -469,6 +469,51 @@ f     - AST_TRANN: Transform N-dimensional coordinates
 *        card in a dump therefore depended on which of them had been
 *        inspected, and two Mappings reported as equal by astEqual could
 *        dump differently as a result.
+*     11-NOV-2026 (TIMJ):
+*        Added protected functions astCheckLoadedCoords and astCheckLoadedMap
+*        for use by the loaders of classes that restrict their numbers of
+*        inputs and outputs, or encapsulate other Mappings.
+*     13-NOV-2026 (TIMJ):
+*        Limit a Mapping to AST__MXAXES inputs and AST__MXAXES outputs, in
+*        the constructor and in astLoadMapping, so that a file cannot make
+*        AST allocate memory and loop in proportion to an absurd count.
+*     13-NOV-2026 (TIMJ):
+*        astRate: never returned if the position was so close to zero
+*        that the initial interval, a fraction of the position, was zero.
+*     14-NOV-2026 (TIMJ):
+*        astMapMerge: report an error if the Mappings returned by a class
+*        do not have the numbers of inputs and outputs that the supplied
+*        Mappings had. Such a list was previously used as it stood, and
+*        the Mappings were then applied to the wrong numbers of axes.
+*        Also report an error if the Mappings supplied for merging in
+*        series do not fit together, rather than giving them to a class.
+*     10-DEC-2026 (TIMJ):
+*        FindGradient, RebinSeq<X> and astMapMerge_: initialise variables
+*        that are not set after an error or are set on a correlated branch.
+*        Correct the local prototypes of astDecomposeId_ and astMapBoxId_ so
+*        that they declare those functions (-Wmissing-prototypes), and
+*        compare loop counters with the linear fit size as unsigned values.
+*     22-DEC-2026 (TIMJ):
+*        MatrixDet: use astMtrSolve in place of palDmat, which returned zero
+*        for a determinant below 1.0E-20, so that flux was lost by
+*        astResample, and could not be conserved by astRebinSeq, for grids
+*        of three or more axes with very different pixel sizes.
+*        QuadApprox: likewise, and form the sums from the offsets from the
+*        centre of the box, in units of its half-width. There was no fit if
+*        the box was small, and the fit lost its quadratic terms if the box
+*        was far from the origin.
+*        RebinSeq<X>: when finding the mean weight per input pixel, use the
+*        number of output pixels that have a non-zero weight, rather than
+*        twice the integer half of it. That was zero if there was only one,
+*        so unused output pixels were set to NaN and "wlim" was ignored. It
+*        was too small for any odd number, so "wlim" was applied too
+*        leniently.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables. Use constants for pi and pi/2 in the interpolation
+*        kernels. They were calculated on first use without a lock, so another
+*        thread could use them before they were set.
 *class--
 */
 
@@ -504,10 +549,11 @@ f     - AST_TRANN: Transform N-dimensional coordinates
 #include "channel.h"             /* I/O channels */
 #include "mapping.h"             /* Interface definition for this class */
 #include "cmpmap.h"              /* Compund Mappings */
+#include "matrixmap.h"           /* Matrix multiplication mappings */
 #include "unitmap.h"             /* Unit Mappings */
 #include "permmap.h"             /* Axis permutations */
 #include "winmap.h"              /* Window scalings */
-#include "pal.h"                 /* SLALIB interface */
+#include "wcsmap.h"              /* AST__DPI and AST__DPIBY2 constants */
 #include "globals.h"             /* Thread-safe global data access */
 
 /* Error code definitions. */
@@ -583,16 +629,14 @@ static int (* parent_equal)( AstObject *, AstObject *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->Unsimplified_Mapping = NULL; \
-   globals->Rate_Disabled = 0;
-
 
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Mapping)
+astMAKE_INITGLOBALS(Mapping) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Unsimplified_Mapping = NULL;
+   globals->Rate_Disabled = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Mapping,Class_Init)
@@ -766,6 +810,7 @@ static int GetReport( AstMapping *, int * );
 static int GetTranForward( AstMapping *, int * );
 static int GetTranInverse( AstMapping *, int * );
 static int LinearApprox( AstMapping *, const double *, const double *, double, double *, int * );
+static int ListAxes( int, int, AstMapping **, int *, int *, int *, int * );
 static int MapList( AstMapping *, int, int, int *, AstMapping ***, int **, int * );
 static int MapMerge( AstMapping *, int, int, int *, AstMapping ***, int **, int * );
 static AstDim MaxI( AstDim, AstDim, int * );
@@ -1347,7 +1392,7 @@ static double FindGradient( AstMapping *map, double *at, int ax1, int ax2,
    double gmax;
    double gmin;
    double ret;
-   double x1;
+   double x1 = AST__BAD;
    double x2;
    double x[ RATE_ORDER + 2 ];
    double y1;
@@ -2638,15 +2683,15 @@ VTAB_GENERIC(LD)
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
 /* Declare the destructor, copy constructor and dump function. */
@@ -7538,6 +7583,108 @@ static double MapFunction( const MapData *mapdata, const double in[],
    return result;
 }
 
+static int ListAxes( int series, int nmap, AstMapping **map_list,
+                     int *invert_list, int *nin, int *nout, int *status ) {
+/*
+*  Name:
+*     ListAxes
+
+*  Purpose:
+*     Find the numbers of inputs and outputs of a list of Mappings.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "mapping.h"
+*     int ListAxes( int series, int nmap, AstMapping **map_list,
+*                   int *invert_list, int *nin, int *nout, int *status )
+
+*  Class Membership:
+*     Mapping member function.
+
+*  Description:
+*     This function finds the number of inputs and the number of outputs
+*     of the compound Mapping that is equivalent to a list of Mappings
+*     applied in series or in parallel, as used by astMapList and
+*     astMapMerge.
+
+*  Parameters:
+*     series
+*        Non-zero if the Mappings are applied in series, zero if they
+*        are applied in parallel.
+*     nmap
+*        The number of Mappings in the list.
+*     map_list
+*        Pointer to an array of "nmap" Mapping pointers.
+*     invert_list
+*        Pointer to an array of "nmap" flags, one for each Mapping. The
+*        Mapping is used as if its Invert attribute had this value.
+*     nin
+*        Address of an int in which to return the number of inputs.
+*     nout
+*        Address of an int in which to return the number of outputs.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the list is self-consistent. A list of Mappings in
+*     series is self-consistent if each Mapping has as many inputs as
+*     the previous Mapping has outputs. A list of Mappings in parallel
+*     is always self-consistent. Zero is returned if an error occurs.
+*/
+
+/* Local Variables: */
+   int i;                     /* Index of Mapping within the list */
+   int ni;                    /* Number of inputs for the current Mapping */
+   int no;                    /* Number of outputs for the current Mapping */
+   int result;                /* Returned value */
+   int swap;                  /* Is the Mapping used the other way round? */
+
+/* Initialise. */
+   *nin = 0;
+   *nout = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+/* Look at each Mapping in turn. */
+   result = 1;
+   for( i = 0; i < nmap; i++ ) {
+
+/* The Mapping reports its numbers of inputs and outputs for the current
+   value of its Invert attribute, which may not be the one in the list. */
+      swap = ( astGetInvert( map_list[ i ] ) != 0 ) !=
+             ( invert_list[ i ] != 0 );
+      if( swap ) {
+         ni = astGetNout( map_list[ i ] );
+         no = astGetNin( map_list[ i ] );
+      } else {
+         ni = astGetNin( map_list[ i ] );
+         no = astGetNout( map_list[ i ] );
+      }
+
+/* In series, the inputs are those of the first Mapping, the outputs are
+   those of the last, and each Mapping feeds the next. */
+      if( series ) {
+         if( i == 0 ) {
+            *nin = ni;
+         } else if( ni != *nout ) {
+            result = 0;
+         }
+         *nout = no;
+
+/* In parallel, the numbers of inputs and outputs are totals. */
+      } else {
+         *nin += ni;
+         *nout += no;
+      }
+   }
+
+/* Return the result. */
+   return astOK ? result : 0;
+}
+
 static int MapList( AstMapping *this, int series, int invert, int *nmap,
                      AstMapping ***map_list, int **invert_list, int *status ) {
 /*
@@ -8056,15 +8203,11 @@ static double MatrixDet( int nrow, int ncol, const double *matrix, int *status )
    const double *sqmat;
    const double *m;
    double *a;
-   double *y;
    double result;
-   int *iw;
    int *usecol;
    int *userow;
-   int i;
    int icol;
    int irow;
-   int jf;
    int ncoluse;
    int ndim;
    int nrowuse;
@@ -8142,14 +8285,7 @@ static double MatrixDet( int nrow, int ncol, const double *matrix, int *status )
 
       } else {
          a = astStore( NULL, sqmat, sizeof( double )*(size_t) (ndim*ndim) );
-         iw = astMalloc( sizeof( int )*(size_t) ndim );
-         y = astMalloc( sizeof( double )*(size_t) ndim );
-         if( y ) {
-            for( i = 0; i < ndim; i++ ) y[ i ] = 1.0;
-            palDmat( ndim, a, y, &result, &jf, iw );
-         }
-         y = astFree( y );
-         iw = astFree( iw );
+         if( astOK ) (void) astMtrSolve( ndim, a, NULL, &result );
          a = astFree( a );
       }
 
@@ -8549,7 +8685,6 @@ f     - A value of .FALSE.
    double *px;
    double *py;
    double *pz;
-   double det;
    double dx;
    double dy;
    double mat[ 6*6 ];
@@ -8575,14 +8710,17 @@ f     - A value of .FALSE.
    double szy2;
    double szy;
    double x;
+   double xcen;
+   double xhalf;
    double xx;
    double xy;
    double y;
+   double ycen;
+   double yhalf;
    double yy;
    double z;
    int i;
    int iout;
-   int iw[ 6 ];
    int ix;
    int iy;
    int n;
@@ -8591,7 +8729,6 @@ f     - A value of .FALSE.
    int np;
    int ntot;
    int result;
-   int sing;
 
 /* Initialise the returned values. */
    result = 0;
@@ -8633,6 +8770,19 @@ f     - A value of .FALSE.
 /* Find the cell dimensions on X and Y input axes. */
       dx = ( ubnd[ 0 ] - lbnd[ 0 ] )/( nx - 1 );
       dy = ( ubnd[ 1 ] - lbnd[ 1 ] )/( ny - 1 );
+
+/* Find the centre and half-width of the box on each input axis. The fit is
+   done in terms of the offset from the centre in units of the half-width.
+   The sums below then have similar sizes. If they were formed from the input
+   values, they would involve powers of up to four of the units and of the
+   distance from the origin, and the coefficients could not be separated if
+   the box was far from the origin compared with its size. */
+      xcen = 0.5*( lbnd[ 0 ] + ubnd[ 0 ] );
+      ycen = 0.5*( lbnd[ 1 ] + ubnd[ 1 ] );
+      xhalf = 0.5*( ubnd[ 0 ] - lbnd[ 0 ] );
+      yhalf = 0.5*( ubnd[ 1 ] - lbnd[ 1 ] );
+      if( xhalf == 0.0 ) xhalf = 1.0;
+      if( yhalf == 0.0 ) yhalf = 1.0;
 
 /* Create a regular grid of input positions. */
       px = pdat1[ 0 ];
@@ -8689,8 +8839,8 @@ f     - A value of .FALSE.
          pz = pdat2[ iout ];
 
          for( i = 0; i < np; i++ ) {
-            x = *(px++);
-            y = *(py++);
+            x = ( *(px++) - xcen )/xhalf;
+            y = ( *(py++) - ycen )/yhalf;
             z = *(pz++);
 
             if( z != AST__BAD ) {
@@ -8777,10 +8927,9 @@ f     - A value of .FALSE.
 
 /* Now find the solution vector (the solution over-writes teh current
    contents of "ofit"). */
-         palDmat( 6, mat, ofit, &det, &sing, iw );
+         if( !astMtrSolve( 6, mat, ofit, NULL ) ) {
 
 /* If the fit failed, fill the coefficient array with bad values. */
-         if( sing != 0 ) {
             for( i = 0; i < 6; i++ ) ofit[ i ] = AST__BAD;
             result = 0;
             break;
@@ -8811,6 +8960,21 @@ f     - A value of .FALSE.
                        ofit[ 4 ]*szx2 +
                        ofit[ 5 ]*szy2
                     );
+
+/* Convert the coefficients so that they multiply powers of the input
+   values. First remove the scaling by the half-widths, and then expand the
+   powers of the offsets from the centre. */
+            ofit[ 1 ] /= xhalf;
+            ofit[ 2 ] /= yhalf;
+            ofit[ 3 ] /= xhalf*yhalf;
+            ofit[ 4 ] /= xhalf*xhalf;
+            ofit[ 5 ] /= yhalf*yhalf;
+
+            ofit[ 0 ] += -ofit[ 1 ]*xcen - ofit[ 2 ]*ycen +
+                          ofit[ 3 ]*xcen*ycen +
+                          ofit[ 4 ]*xcen*xcen + ofit[ 5 ]*ycen*ycen;
+            ofit[ 1 ] -= ofit[ 3 ]*ycen + 2*ofit[ 4 ]*xcen;
+            ofit[ 2 ] -= ofit[ 3 ]*xcen + 2*ofit[ 5 ]*ycen;
          }
       }
    }
@@ -9047,6 +9211,11 @@ static double Rate( AstMapping *this, double *at, int ax1, int ax2,
    letting the loop below grow the interval as needed works for both
    restricted and unrestricted Mappings. */
       h0 = ( x0 != 0.0 ) ? DBL_EPSILON*1.0E9*fabs( x0 ) : DBL_EPSILON*1.0E9;
+
+/* For a very small "x0" this fraction is too small to be represented and
+   so is zero, which the loop below would multiply by ten for ever. Use the
+   smallest normal number instead, which the loop can increase. */
+      if( h0 < DBL_MIN ) h0 = DBL_MIN;
 
 /* Attempt to find the mean gradient, and the range of gradients, within
    an interval of size "h0" centred on "x0". If this cannot be done,
@@ -10607,7 +10776,7 @@ static int RebinAdaptively( AstMapping *this, int ndim_in,
 
 /* If a fit was returned, check there are no bad values in it. */
          if( isLinear ){
-            for( i = 0; i < nfitpar; i++ ){
+            for( i = 0; (size_t) i < nfitpar; i++ ){
                if( linear_fit[ i ] == AST__BAD ) {
                   isLinear = 0;
                   break;
@@ -12280,7 +12449,7 @@ static void RebinSeq##X( AstMapping *this, double wlim, int ndim_in, \
    astDECLARE_GLOBALS            /* Thread-specific data */ \
    double *w;                    /* Pointer to next weight value */ \
    double mwpip;                 /* Mean weight per input pixel */ \
-   double neff;                  /* Effective number of contributing input pixels */ \
+   double neff = 0.0;            /* Effective number of contributing input pixels */ \
    double newval;                /* New value for mwpip */ \
    double std;                   /* Standard deviation of weights */ \
    double sw2;                   /* Sum of squared weights at output pixel */ \
@@ -12294,6 +12463,7 @@ static void RebinSeq##X( AstMapping *this, double wlim, int ndim_in, \
    int nout;                     /* Number of Mapping output coordinates */ \
    int64_t nw;                   /* Number of values summed */ \
    int64_t nwlim;                /* Minimum allowed number of values summed */ \
+   int64_t nwuse = 0;            /* Number of usable output pixels */ \
 \
 /* Check the global error status. */ \
    if ( !astOK ) return; \
@@ -12637,7 +12807,10 @@ static void RebinSeq##X( AstMapping *this, double wlim, int ndim_in, \
                   nw++; \
                } \
             } \
-            if( nwlim == -1 ) nwlim = nw/2; \
+            if( nwlim == -1 ) { \
+               nwuse = nw; \
+               nwlim = nw/2; \
+            } \
             if( nw > nwlim ) { \
                newval = sw/nw; \
                if( mwpip != AST__BAD ){ \
@@ -12654,8 +12827,9 @@ static void RebinSeq##X( AstMapping *this, double wlim, int ndim_in, \
             } \
          } \
 \
-/* Convert mean weight per output point to mean weight per input point */ \
-         mwpip *= ((double) 2*nwlim)/( *nused ); \
+/* Convert mean weight per output point to mean weight per input point. It \
+   is still bad if there are no usable points. */ \
+         if( mwpip != AST__BAD ) mwpip *= ((double) nwuse)/( *nused ); \
       } \
 \
 /* Normalise each output pixel. */ \
@@ -14817,7 +14991,7 @@ static AstDim ResampleAdaptively( AstMapping *this, int ndim_in,
 
 /* If a fit was returned, check there are no bad values in it. */
          if( isLinear ){
-            for( i = 0; i < nfitpar; i++ ){
+            for( i = 0; (size_t) i < nfitpar; i++ ){
                if( linear_fit[ i ] == AST__BAD ) {
                   isLinear = 0;
                   break;
@@ -16513,19 +16687,8 @@ static void Sinc( double offset, const double params[], int flags,
 *     generate errors.
 */
 
-/* Local Variables: */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise a local value for pi. Do this
-   only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      init = 1;
-   }
-
 /* Scale the offset. */
-   offset *= pi;
+   offset *= AST__DPI;
 
 /* Evaluate the function. */
    *value = ( offset != 0.0 ) ? ( sin( offset ) / offset ) : 1.0;
@@ -16578,27 +16741,16 @@ static void SincCos( double offset, const double params[], int flags,
 
 /* Local Variables: */
    double offset_k;              /* Scaled offset */
-   static double halfpi;         /* Value of pi/2 */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise local values for pi and
-   pi/2. Do this only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      halfpi = 0.5 * pi;
-      init = 1;
-   }
 
 /* Multiply the offset by pi and remove its sign. */
-   offset = pi * fabs( offset );
+   offset = AST__DPI * fabs( offset );
 
 /* Find the offset scaled by the "k" factor. */
    offset_k = offset * params[ 0 ];
 
 /* If the cos(k*pi*x) term has not reached zero, calculate the
    result. */
-   if ( offset_k < halfpi ) {
+   if ( offset_k < AST__DPIBY2 ) {
       *value = ( ( offset != 0.0 ) ? ( sin( offset ) / offset ) : 1.0 ) *
                cos( offset_k );
 
@@ -16654,18 +16806,9 @@ static void SincGauss( double offset, const double params[], int flags,
 
 /* Local Variables: */
    double offset_pi;             /* Offset multiplied by pi */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise a local value for pi. Do this
-   only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      init = 1;
-   }
 
 /* Find the offset scaled by pi. */
-   offset_pi = pi * offset;
+   offset_pi = AST__DPI * offset;
 
 /* Calculate the result. */
    *value = ( ( offset_pi != 0.0 ) ? ( sin( offset_pi ) / offset_pi ) : 1.0 ) *
@@ -16719,27 +16862,16 @@ static void SincSinc( double offset, const double params[], int flags,
 
 /* Local Variables: */
    double offset_k;              /* Scaled offset */
-   static double halfpi;         /* Value of pi/2 */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise local values for pi and
-   pi/2. Do this only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      halfpi = 0.5 * pi;
-      init = 1;
-   }
 
 /* Multiply the offset by pi and remove its sign. */
-   offset = pi * fabs( offset );
+   offset = AST__DPI * fabs( offset );
 
 /* Find the offset scaled by the "k" factor. */
    offset_k = offset * params[ 0 ];
 
 /* If the sinc(k*pi*x) term has not reached zero, calculate the
    result. */
-   if ( offset_k < halfpi ) {
+   if ( offset_k < AST__DPIBY2 ) {
       *value = ( ( offset != 0.0 ) ? ( sin( offset ) / offset ) : 1.0 ) *
                ( ( offset_k != 0.0 ) ? ( sin( offset_k ) / offset_k ) : 1.0 );
 
@@ -16972,19 +17104,8 @@ static void Somb( double offset, const double params[], int flags,
 *     generate errors.
 */
 
-/* Local Variables: */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise a local value for pi. Do this
-   only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      init = 1;
-   }
-
 /* Scale the offset. */
-   offset *= pi;
+   offset *= AST__DPI;
 
 /* Evaluate the function. */
    *value = ( offset != 0.0 ) ? ( 2.0*J1Bessel( offset, status ) / offset ) : 1.0;
@@ -17038,27 +17159,16 @@ static void SombCos( double offset, const double params[], int flags,
 
 /* Local Variables: */
    double offset_k;              /* Scaled offset */
-   static double halfpi;         /* Value of pi/2 */
-   static double pi;             /* Value of pi */
-   static int init = 0;          /* Initialisation flag */
-
-/* On the first invocation, initialise local values for pi and
-   pi/2. Do this only once. */
-   if ( !init ) {
-      pi = acos( -1.0 );
-      halfpi = 0.5 * pi;
-      init = 1;
-   }
 
 /* Multiply the offset by pi and remove its sign. */
-   offset = pi * fabs( offset );
+   offset = AST__DPI * fabs( offset );
 
 /* Find the offset scaled by the "k" factor. */
    offset_k = offset * params[ 0 ];
 
 /* If the cos(k*pi*x) term has not reached zero, calculate the
    result. */
-   if ( offset_k < halfpi ) {
+   if ( offset_k < AST__DPIBY2 ) {
       *value = ( ( offset != 0.0 ) ? ( J1Bessel( offset, status ) / offset ) : 1.0 ) *
                cos( offset_k );
 
@@ -20313,6 +20423,8 @@ f        The global status.
 *  Notes:
 *     - The Mapping supplied must have the value 1 for both its Nin
 *     and Nout attributes.
+*     - The output array may be the same array as the input array, in
+*     which case the coordinates are transformed in place.
 
 *  Handling of Huge Pixel Arrays:
 *     If the number of points to be transformed exceeds the largest value that
@@ -20445,6 +20557,8 @@ f        The global status.
 *  Notes:
 *     - The Mapping supplied must have the value 2 for both its Nin
 *     and Nout attributes.
+*     - The output arrays must not overlap the input arrays. The result
+*     of transforming the coordinates in place is undefined.
 
 *  Handling of Huge Pixel Arrays:
 *     If the number of points to be transformed exceeds the largest value that
@@ -21077,7 +21191,7 @@ static void TranGridAdaptively( AstMapping *this, int ncoord_in,
 
 /* If a fit was returned, check there are no bad values in it. */
          if( isLinear ){
-            for( i = 0; i < nfitpar; i++ ){
+            for( i = 0; (size_t) i < nfitpar; i++ ){
                if( linear_fit[ i ] == AST__BAD ) {
                   isLinear = 0;
                   break;
@@ -22010,6 +22124,11 @@ f     Mapping supplied must have the value of NCOORD_IN for its Nin
 f     attribute and the value of NCOORD_OUT for its Nout attribute. If
 f     the inverse transformation is being applied, these values should
 f     be reversed.
+*     - The output array may be the same array as the input array, so
+*     that the coordinates are transformed in place, only if the Mapping
+*     has a single input and a single output. For any other Mapping the
+*     result of supplying overlapping input and output arrays is
+*     undefined.
 
 *  Handling of Huge Pixel Arrays:
 *     If the number of points to be transformed exceeds the largest value that
@@ -22194,6 +22313,11 @@ c++
 *     attribute and the value of "ncoord_out" for its Nout
 *     attribute. If the inverse transformation is being applied, these
 *     values should be reversed.
+*     - The output coordinate arrays may be the same arrays as the input
+*     coordinate arrays, so that the coordinates are transformed in
+*     place, only if the Mapping has a single input and a single output.
+*     For any other Mapping the result of supplying overlapping input and
+*     output arrays is undefined.
 *     - This routine is not available in the Fortran 77 interface to
 *     the AST library.
 
@@ -23952,6 +24076,16 @@ AstMapping *astInitMapping_( void *mem, size_t size, int init,
       astError( AST__BADNO, "astInitMapping(%s): Bad number of output "
                 "coordinates (%d).", status, name, nout );
       astError( AST__BADNI, "This number should be zero or more." , status);
+   } else if ( nin > AST__MXAXES ) {
+      astError( AST__BADNI, "astInitMapping(%s): Bad number of input "
+                "coordinates (%d).", status, name, nin );
+      astError( AST__BADNI, "This number should not exceed %d." , status,
+                AST__MXAXES );
+   } else if ( nout > AST__MXAXES ) {
+      astError( AST__BADNO, "astInitMapping(%s): Bad number of output "
+                "coordinates (%d).", status, name, nout );
+      astError( AST__BADNO, "This number should not exceed %d." , status,
+                AST__MXAXES );
    }
 
 /* Initialise an Object structure (the parent class) as the first component
@@ -24125,6 +24259,19 @@ AstMapping *astLoadMapping_( void *mem, size_t size,
       new->nout = astReadInt( channel, "nout", new->nin );
       if ( new->nout < 0 ) new->nout = 0;
 
+/* No Mapping can have more than AST__MXAXES inputs or outputs. */
+      if ( astOK && new->nin > AST__MXAXES ) {
+         astError( AST__BADNI, "astLoadMapping(%s): Bad number of input "
+                   "coordinates (%d) read from the dump - this number "
+                   "should not exceed %d.", status, name, new->nin,
+                   AST__MXAXES );
+      } else if ( astOK && new->nout > AST__MXAXES ) {
+         astError( AST__BADNO, "astLoadMapping(%s): Bad number of output "
+                   "coordinates (%d) read from the dump - this number "
+                   "should not exceed %d.", status, name, new->nout,
+                   AST__MXAXES );
+      }
+
 /* Invert. */
 /* ------- */
       new->invert = astReadInt( channel, "invert", CHAR_MAX );
@@ -24164,6 +24311,163 @@ AstMapping *astLoadMapping_( void *mem, size_t size,
 
 /* Return the new Mapping pointer. */
    return new;
+}
+
+void astCheckLoadedCoords_( AstMapping *this, const char *name, int nin,
+                            int nout, int *status ) {
+/*
+*+
+*  Name:
+*     astCheckLoadedCoords
+
+*  Purpose:
+*     Check the numbers of inputs and outputs of a newly loaded Mapping.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "mapping.h"
+*     void astCheckLoadedCoords( AstMapping *this, const char *name, int nin,
+*                                int nout )
+
+*  Class Membership:
+*     Mapping member function.
+
+*  Description:
+*     astLoadMapping takes the numbers of input and output coordinates of
+*     a Mapping from a dump without restriction. Many classes of Mapping
+*     can only have particular numbers, which their constructors ensure
+*     and their other functions rely on. The loader for such a class
+*     should call this function, once it has loaded the rest of the
+*     object, to report an error if the numbers read from the dump are
+*     not the ones that the class requires.
+
+*  Parameters:
+*     this
+*        Pointer to the Mapping.
+*     name
+*        The name of the class being loaded, for use in error messages.
+*     nin
+*        The number of input coordinates that the Mapping must have,
+*        ignoring any inversion of the Mapping.
+*     nout
+*        The number of output coordinates that the Mapping must have,
+*        ignoring any inversion of the Mapping.
+
+*  Notes:
+*     - An error with status AST__LDERR is reported if either number
+*     differs from the one supplied.
+*-
+*/
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Compare the stored numbers, which describe the Mapping before any
+   inversion, with the required numbers. */
+   if ( this->nin != nin || this->nout != nout ) {
+      astError( AST__LDERR, "astLoad(%s): Invalid numbers of inputs (%d) and "
+                "outputs (%d) read for a %s - there should be %d and %d.",
+                status, name, this->nin, this->nout, name, nin, nout );
+   }
+}
+
+void astCheckLoadedMap_( void *map_void, int invert, const char *name,
+                         const char *item, int *nin, int *nout,
+                         int *status ) {
+/*
+*+
+*  Name:
+*     astCheckLoadedMap
+
+*  Purpose:
+*     Check a component Mapping of a newly loaded object.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "mapping.h"
+*     void astCheckLoadedMap( void *map, int invert, const char *name,
+*                             const char *item, int *nin, int *nout )
+
+*  Class Membership:
+*     Mapping member function.
+
+*  Description:
+*     This function is for use by the loader of a class that encapsulates
+*     other Mappings, each stored with the value that its Invert attribute
+*     should have whenever it is used. It reports an error if the supplied
+*     pointer, which will usually have been returned by astReadObject, is
+*     NULL or does not identify a Mapping. Otherwise, it returns the
+*     numbers of input and output coordinates that the component has when
+*     its Invert attribute has the supplied value. The component itself is
+*     not changed.
+
+*  Parameters:
+*     map
+*        Pointer to the component. This may be NULL.
+*     invert
+*        The value that the Invert attribute of the component has when
+*        the component is used.
+*     name
+*        The name of the class being loaded, for use in error messages.
+*     item
+*        A description of the component, such as "first component
+*        Mapping", for use in error messages.
+*     nin
+*        Pointer to an int in which to return the number of input
+*        coordinates.
+*     nout
+*        Pointer to an int in which to return the number of output
+*        coordinates.
+
+*  Notes:
+*     - An error with status AST__LDERR is reported if the component is
+*     missing or is not a Mapping.
+*     - Zero is returned for both numbers if an error has already
+*     occurred, or if this function should fail for any reason.
+*-
+*/
+
+/* Local Variables: */
+   AstMapping *map;              /* Pointer to the component Mapping */
+
+/* Initialise. */
+   *nin = 0;
+   *nout = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Report an error if the component is missing, or is not a Mapping. */
+   if ( !map_void ) {
+      astError( AST__LDERR, "astLoad(%s): The %s is missing from the %s "
+                "read.", status, name, item, name );
+
+   } else if ( !astIsAMapping( map_void ) ) {
+      astError( AST__LDERR, "astLoad(%s): The %s read for a %s is a %s, "
+                "which is not a Mapping.", status, name, item, name,
+                astGetClass( map_void ) );
+
+/* Otherwise, get the numbers of inputs and outputs. Inverting a Mapping
+   swaps them, so swap them if the Mapping is not currently inverted in the
+   way required. */
+   } else {
+      map = (AstMapping *) map_void;
+      if ( ( astGetInvert( map ) != 0 ) == ( invert != 0 ) ) {
+         *nin = astGetNin( map );
+         *nout = astGetNout( map );
+      } else {
+         *nin = astGetNout( map );
+         *nout = astGetNin( map );
+      }
+      if ( !astOK ) {
+         *nin = 0;
+         *nout = 0;
+      }
+   }
 }
 
 /* Virtual function interfaces. */
@@ -24247,7 +24551,13 @@ int astMapMerge_( AstMapping *this, int where, int series, int *nmap,
    int allset;
    int iin;
    int iout;
-   int nmap_old;
+   int nin_new;
+   int nin_old;
+   int nmap_old = 0;
+   int nout_new;
+   int nout_old;
+   int ok_new;
+   int ok_old;
    int present;
    int result = -1;
 
@@ -24277,10 +24587,47 @@ int astMapMerge_( AstMapping *this, int where, int series, int *nmap,
       clones = NULL;
    }
 
+/* Note the numbers of inputs and outputs of the supplied list. */
+   ok_old = ListAxes( series, *nmap, *map_list, *invert_list, &nin_old,
+                      &nout_old, status );
+
+/* The classes assume that Mappings to be merged in series fit together,
+   each having as many inputs as the one before it has outputs, and read
+   and write arrays on that basis. Mappings that do not fit together
+   cannot be used in series at all, so report an error rather than give
+   them to a class. */
+   if( !ok_old && astOK ) {
+      astError( AST__INNCO, "astMapMerge(%s): The Mappings to be merged in "
+                "series do not fit together; the number of inputs of one "
+                "is not the number of outputs of the one before it.",
+                status, astGetClass( this ) );
+      return result;
+   }
+
 /* Attempt to the merge the nominated Mapping into its neighbours. */
    result = (**astMEMBER(this,Mapping,MapMerge))( this, where, series, nmap,
                                                   map_list, invert_list,
                                                   status );
+
+/* A merger must leave the list equivalent to the one supplied, so the
+   returned list must have the same numbers of inputs and outputs and, in
+   series, each of its Mappings must feed the next. Anything else is a
+   fault in the class that did the merger. It is reported here because
+   the Mappings would otherwise be applied to the wrong numbers of axes. */
+   if( result >= 0 && astOK ) {
+      ok_new = ListAxes( series, *nmap, *map_list, *invert_list, &nin_new,
+                         &nout_new, status );
+      if( astOK && ( !ok_new || nin_new != nin_old || nout_new != nout_old ) ) {
+         astError( AST__INTER, "astMapMerge(%s): The Mappings returned by "
+                   "the %s merger of a %s have %d inputs and %d outputs%s, "
+                   "but those supplied have %d inputs and %d outputs "
+                   "(internal AST programming error).", status,
+                   astGetClass( this ), series ? "series" : "parallel",
+                   astGetClass( this ), nin_new, nout_new,
+                   ok_new ? "" : " and do not feed one another",
+                   nin_old, nout_old );
+      }
+   }
 
 /* If we may be doing a restricted simplify, we now ensure that the
    AllowSimplify flag is propagated appropriately from the input Mapping
@@ -24896,8 +25243,8 @@ int astQuadApprox_( AstMapping *this,  const double lbnd[2],
 /* The following functions have public prototypes only (i.e. no
    protected prototypes), so we must provide local prototypes for use
    within this module. */
-void DecomposeId_( AstMapping *, AstMapping **, AstMapping **, int *, int *, int *, int * );
-void MapBoxId_( AstMapping *, const double [], const double [], int, int, double *, double *, double [], double [], int * );
+void astDecomposeId_( AstMapping *, AstMapping **, AstMapping **, int *, int *, int *, int * );
+void astMapBoxId_( AstMapping *, const double [], const double [], int, int, double *, double *, double [], double [], int * );
 double astRateId_( AstMapping *, double *, int, int, int * );
 void astMapSplitId_( AstMapping *, int, const int *, int *, AstMapping **,
                      int * );

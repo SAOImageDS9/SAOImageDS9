@@ -1,0 +1,20 @@
+<ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Zoom about the origin-->
+   <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+   <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+   <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+   <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+   <_attribute name="Nobj" value="1" desc="Count of active Objects in same class" default="true"/>
+   <_isa class="Object" desc="AST Object"/>
+   <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+   <_attribute name="Nout" value="2" desc="Number of output coordinates" default="true"/>
+   <_attribute name="IsSimp" value="0" desc="Mapping has not been simplified" default="true"/>
+   <_attribute name="ReSimp" value="0" desc="Simplify uses all Mappings" default="true"/>
+   <_attribute name="AlSimp" value="0" desc="Will not be used by restricted Simplify" default="true"/>
+   <_attribute name="Invert" value="0" desc="Mapping not inverted" default="true"/>
+   <_attribute name="Fwd" value="1" desc="Forward transformation defined" default="true"/>
+   <_attribute name="Inv" value="1" desc="Inverse transformation defined" default="true"/>
+   <_attribute name="Report" value="0" desc="Don&apos;t report coordinate transformations" default="true"/>
+   <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   <_attribute name="Zoom" value="1.5" desc="Zoom factor"/>
+</ZoomMap>

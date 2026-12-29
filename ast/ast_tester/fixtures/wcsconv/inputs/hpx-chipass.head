@@ -1,0 +1,20 @@
+COMMENT CHIPASS 1.4 GHz survey of the southern sky in HEALPix, from Starlink/ast
+COMMENT issue 114.  The PC matrix turns the facets through 45 degrees, and an
+COMMENT FK5 grid over it had lines across the gaps between them.
+NAXIS   =                    2 / Number of pixel axes
+NAXIS1  =                 5120 / Length of x axis
+NAXIS2  =                 5120 / Length of y axis
+CRPIX1  =               2560.5 / Reference pixel on axis 1
+CRPIX2  =               2560.5 / Reference pixel on axis 2
+PC1_1   =           0.70710677 / Rotation matrix
+PC1_2   =           0.70710677
+PC2_1   =          -0.70710677
+PC2_2   =           0.70710677
+CDELT1  =         -0.062148057 / [deg] Pixel size on axis 1
+CDELT2  =          0.062148057 / [deg] Pixel size on axis 2
+CTYPE1  = 'GLON-HPX'           / Galactic longitude, HEALPix projection
+CTYPE2  = 'GLAT-HPX'           / Galactic latitude, HEALPix projection
+CRVAL1  =                   0. / [deg] Longitude at the reference pixel
+CRVAL2  =                   0. / [deg] Latitude at the reference pixel
+PV2_1   =                    4 / HEALPix H parameter
+PV2_2   =                    3 / HEALPix K parameter

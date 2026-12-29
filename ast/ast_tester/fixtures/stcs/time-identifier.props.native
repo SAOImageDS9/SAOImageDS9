@@ -1,0 +1,23 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "TIME_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 8 	# Total member count
+          Key1 = "ID" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "Time" 	# Item value
+          Key2 = "MJDTIME" 	# Item name
+          Typ2 = 2 	# Item data type (double)
+          Val2 = 50000 	# Item value
+          Key3 = "TIME" 	# Item name
+          Typ3 = 3 	# Item data type (string)
+          Val3 = "MJD 50000.0" 	# Item value
+          Key4 = "TIMESCALE" 	# Item name
+          Typ4 = 3 	# Item data type (string)
+          Val4 = "TT" 	# Item value
+       End KeyMap
+ End KeyMap

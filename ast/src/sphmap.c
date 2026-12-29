@@ -92,6 +92,24 @@ f     The SphMap class does not define any new routines beyond those
 *        Discard the record that the SphMap has been simplified when
 *        UnitRadius or PolarLong is set or cleared, since MapMerge consults
 *        both when deciding whether two SphMaps cancel.
+*     11-NOV-2026 (TIMJ):
+*        astLoadSphMap now checks that the dump describes a Mapping with
+*        three inputs and two outputs. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
+*     25-DEC-2026 (TIMJ):
+*        Transform points in blocks, using the vectorisable functions in
+*        vmath.c in place of the PAL functions palDcc2s and palDcs2c. Each
+*        arctangent, sine and cosine may differ from its previous value by
+*        an ULP or so, but no longer depends on the platform, other than on
+*        whether the processor has a fused multiply-add instruction.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
+*     28-DEC-2026 (TIMJ):
+*        In MapMerge, compare the PolarLong values of two SphMaps as angles
+*        when there is a ZoomMap or MatrixMap between them, so that the
+*        three are simplified if the values differ by a whole number of turns.
 *class--
 */
 
@@ -117,11 +135,11 @@ f     The SphMap class does not define any new routines beyond those
 #include "channel.h"             /* I/O channels */
 #include "unitmap.h"             /* Unit (identity) Mappings */
 #include "sphmap.h"              /* Interface definition for this class */
-#include "pal.h"                 /* SLA transformations */
 #include "wcsmap.h"              /* For the AST__DPIBY2 (etc) constants */
 #include "matrixmap.h"           /* Matrix mappings */
 #include "winmap.h"              /* Shift and scale mappings */
 #include "zoommap.h"             /* Scale mappings */
+#include "vmath.h"               /* Vectorisable trigonometric functions */
 
 /* Error code definitions. */
 /* ----------------------- */
@@ -152,13 +170,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(SphMap)
+astMAKE_INITGLOBALS(SphMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(SphMap,Class_Init)
@@ -547,16 +563,16 @@ void astInitSphMapVtab_(  AstSphMapVtab *vtab, const char *name, int *status ) {
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -721,7 +737,9 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    const char *class;            /* Pointer to Mapping class string */
    double absval;                /* Absolute value fo each diagonal element */
    double diag[ 3 ];             /* The diagonal matrix elements */
-   double polarlong;             /* Value of PolarLong attribute */
+   double polarlong;             /* PolarLong attribute of first SphMap */
+   double polarlong2;            /* PolarLong attribute of second SphMap */
+   double turns;                 /* A whole number of turns, in radians */
    int imap1;                    /* Index of first SphMap */
    int imap2;                    /* Index of second SphMap */
    int imap;                     /* Loop counter for Mappings */
@@ -923,13 +941,22 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    making any changes since the two SphMaps cannot be merged into a
    UnitMap. So get the PolarLong value from the supplied first SphMap. */
          polarlong = astGetPolarLong( ( *map_list )[ where ] );
+         polarlong2 = astGetPolarLong( ( *map_list )[ where + 2 ] );
 
 /* Modified the PolarLong value to take account of the change from
-   (SphMap,MatrixMap) to (WinMap,SphMap). */
+   (SphMap,MatrixMap) to (WinMap,SphMap). The longitude shift can include any
+   whole number of turns, so choose the number that brings the modified value
+   closest to the PolarLong value of the second SphMap. The equivalent shift
+   for the inverse of the three Mappings is then the exact opposite of this
+   one, so the two cancel if they are combined. */
          polarlong =  wm->a[ 0 ] + wm->b[ 0 ]*polarlong;
+         turns = 2*AST__DPI*floor( ( polarlong2 - polarlong )/( 2*AST__DPI )
+                                   + 0.5 );
+         wm->a[ 0 ] += turns;
+         polarlong += turns;
 
 /* Check this is the same as the PolarLong value in the second SphMap. */
-         if( astEQUAL( polarlong, astGetPolarLong( ( *map_list )[ where + 2 ] ) ) ) {
+         if( astEQUAL( polarlong, polarlong2 ) ) {
 
 /* All is good, so we can now change the supplied Mappings list. First
    get a copy of the first SphMap and change its PolarLong value. We use
@@ -1183,16 +1210,10 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    AstSphMap *map;               /* Pointer to SphMap to be applied */
    double **ptr_in;              /* Pointer to input coordinate data */
    double **ptr_out;             /* Pointer to output coordinate data */
-   int npoint;                   /* Number of points */
-   int point;                    /* Loop counter for points */
-   double *p0;                   /* Pointer to x axis value */
-   double *p1;                   /* Pointer to y axis value */
-   double *p2;                   /* Pointer to z axis value */
-   double *q0;                   /* Pointer to longitude value */
-   double *q1;                   /* Pointer to latitude value */
-   double mxerr;                 /* Largest value which is effectively zero */
    double polarlong;             /* Longitude at either pole */
-   double v[3];                  /* Vector for a single point */
+   int blen;                     /* Number of points in the current block */
+   int npoint;                   /* Number of points */
+   int start;                    /* Index of first point in the block */
 
 /* Check the global error status. */
    if ( !astOK ) return NULL;
@@ -1224,88 +1245,28 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* ------------------------------ */
    if( astOK ){
 
-/* First deal with forward mappings from Cartesian to Spherical. */
+/* First deal with forward mappings from Cartesian to Spherical. Bad input
+   values give bad output values, points at either pole are given the
+   longitude in the PolarLong attribute, and a vector of zero length is given
+   a longitude and latitude of zero. */
       if( forward ){
-
-/* Get the longitude to return at either pole. */
          polarlong = astGetPolarLong( this );
-
-/* Store pointers to the input Cartesian axes. */
-         p0 = ptr_in[ 0 ];
-         p1 = ptr_in[ 1 ];
-         p2 = ptr_in[ 2 ];
-
-/* Store pointers to the output Spherical axes. */
-         q0 = ptr_out[ 0 ];
-         q1 = ptr_out[ 1 ];
-
-/* Apply the mapping to every point. */
-         for( point = 0; point < npoint; point++ ){
-            if( *p0 != AST__BAD && *p1 != AST__BAD && *p2 != AST__BAD ){
-               v[0] = *p0;
-               v[1] = *p1;
-               v[2] = *p2;
-
-/* At either pole, return the longitude equal to PolarLong attribute. */
-               mxerr = fabs( 1000.0*v[ 2 ] )*DBL_EPSILON;
-               if( fabs( v[ 0 ] ) < mxerr && fabs( v[ 1 ] ) < mxerr ) {
-                  if( v[ 2 ] < 0.0 ) {
-                     *(q0++) = polarlong;
-                     *(q1++) = -AST__DPIBY2;
-                  } else if( v[ 2 ] > 0.0 ) {
-                     *(q0++) = polarlong;
-                     *(q1++) = AST__DPIBY2;
-                  } else {
-                     *(q0++) = AST__BAD;
-                     *(q1++) = AST__BAD;
-                  }
-
-/* Otherwise use a SLALIB function to do the conversion (SLALIB always
-   returns zero at either pole which is why we make the above check). */
-               } else {
-                  palDcc2s( v, q0++, q1++ );
-               }
-
-            } else {
-               *(q0++) = AST__BAD;
-               *(q1++) = AST__BAD;
-            }
-            p0++;
-            p1++;
-            p2++;
+         for( start = 0; start < npoint; start += AST__VMATH_BLOCK ) {
+            blen = astMIN( AST__VMATH_BLOCK, npoint - start );
+            astVmathCartToSph( blen, AST__BAD, polarlong, ptr_in[ 0 ] + start,
+                               ptr_in[ 1 ] + start, ptr_in[ 2 ] + start,
+                               ptr_out[ 0 ] + start, ptr_out[ 1 ] + start );
          }
 
 /* Now deal with inverse mappings from Spherical to Cartesian. */
       } else {
-
-/* Store pointers to the input Spherical axes. */
-         q0 = ptr_in[ 0 ];
-         q1 = ptr_in[ 1 ];
-
-/* Store pointers to the output Cartesian axes. */
-         p0 = ptr_out[ 0 ];
-         p1 = ptr_out[ 1 ];
-         p2 = ptr_out[ 2 ];
-
-/* Apply the mapping to every point. */
-         for( point = 0; point < npoint; point++ ){
-            if( *q0 != AST__BAD && *q1 != AST__BAD ){
-               palDcs2c( *q0, *q1, v );
-               *(p0++) = v[ 0 ];
-               *(p1++) = v[ 1 ];
-               *(p2++) = v[ 2 ];
-            } else {
-               *(p0++) = AST__BAD;
-               *(p1++) = AST__BAD;
-               *(p2++) = AST__BAD;
-
-            }
-            q0++;
-            q1++;
+         for( start = 0; start < npoint; start += AST__VMATH_BLOCK ) {
+            blen = astMIN( AST__VMATH_BLOCK, npoint - start );
+            astVmathSphToCart( blen, AST__BAD, ptr_in[ 0 ] + start,
+                               ptr_in[ 1 ] + start, ptr_out[ 0 ] + start,
+                               ptr_out[ 1 ] + start, ptr_out[ 2 ] + start );
          }
-
       }
-
    }
 
 /* Return a pointer to the output PointSet. */
@@ -2050,6 +2011,11 @@ AstSphMap *astLoadSphMap_( void *mem, size_t size,
       if ( TestPolarLong( new, status ) ) SetPolarLong( new, new->polarlong, status );
 
    }
+
+/* A SphMap always has three inputs and two outputs, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+   astCheckLoadedCoords( new, name, 3, 2 );
 
 /* If an error occurred, clean up by deleting the new SphMap. */
    if ( !astOK ) new = astDelete( new );

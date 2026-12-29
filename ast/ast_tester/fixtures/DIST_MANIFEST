@@ -24,16 +24,56 @@ DIST_MANIFEST
 # Inputs for the C and Fortran test programs.
 programs/
 
-# The 20 grid tests: their manifest and their SVG references.  Their head files
+# The results of the Rust port's trigonometric kernels, which testvmath and
+# testsphmapblock compare with this library's.
+vmath/
+
+# The STC-S corpus: each document, its reading expectations and, for those
+# the CDS MOC library reads, its MOC.  The StcsChan tests read it.
+stcs/
+
+# The XML corpus: each Object's dump and the XML an XmlChan writes for it,
+# and the documents the reader refuses or reads in turn.  The XmlChan tests
+# read it.
+xml/
+
+# The one dump of a DssMap, which testdssmap reads.  A DssMap cannot be made
+# through the public interface, so the test has no other way to get one, and
+# the file stays in the serialisation corpus because the round-trip tests and
+# the FrameSet oracle use it there too.
+serialisation/c_dssmap.ast
+
+# The three documents of the YAML corpus that testyamlchan reads: those whose
+# tag gives a class name cut short or lengthened, which must be refused.  The
+# rest of the corpus is not distributed, and its checker is reported as a
+# skipped test.
+yaml/rejected/class-truncated-transform.asdf
+yaml/rejected/class-truncated-reference-frame.asdf
+yaml/rejected/class-longer-transform.asdf
+
+# The 24 grid tests: their manifest and their SVG references.  Their head files
 # come from wcsconv/inputs/ below.
 plot/cases.txt
 plot/expected/*.svg
+plot/geometry.txt
+plot/proj/*.head
+
+# The Plot3D logging tests: their manifest, a 3D Box input, and their
+# reference logs and dumps.  The other inputs come from programs/ and
+# wcsconv/inputs/.
+plot3d/cases.txt
+plot3d/inputs/*.ast
+plot3d/expected/*
 
 # The header oracle corpus.  Also supplies the grid head files and the SIP
 # headers that testfitschan.c and testfitschan.f read directly.
 wcsconv/inputs/
 oracle/headers.oracle
 oracle/transform_oracle_overrides.txt
+# The integral-field header, whose section the header oracle holds.
+ifu.head
+# Read by the wcsdiff ctest, the comparison of the header oracle with wcslib.
+oracle/wcsdiff-expected.txt
 oracle/README.md
 
 # Manifests for the families whose fixtures are not distributed.  Both suites

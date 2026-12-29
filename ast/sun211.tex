@@ -14,15 +14,15 @@
 \stardocsource      {sun\stardocnumber}
 
 % Variable part - replace [xxx] as appropriate.
-\stardocnumber      {211.33}
+\stardocnumber      {211.34}
 \stardocauthors     {R.F. Warren-Smith \& D.S. Berry}
-\stardocdate        {11th September 2026}
+\stardocdate        {29th December 2026}
 \stardoctitle     {AST\linebreak%
                                 A Library for Handling\linebreak%
                                 World Coordinate Systems\linebreak%
                                 in Astronomy}
 \stardoccopyright   {Copyright (C) 2024 East Asian Observatory}
-\stardocversion     {V9.4}
+\stardocversion     {V9.7}
 \stardocmanual      {Programmer's Guide\\(C Version)}
 \startitlepic{
    \includegraphics[width=0.25\textwidth]{sun211_figures/fronta}~~~~~\hfill
@@ -2446,6 +2446,16 @@ context handling so that subsequent invocations of astEnd will not cause it
 to be annulled (this is similar to using \htmlref{astExempt}{astExempt} on the Object). When the
 Object is subsequently locked by another thread using \htmlref{astLock}{astLock}, it will be
 imported into the context that was active when astLock was called.
+
+\subsubsection{Strings Returned by AST Functions}
+
+Several AST functions (\emph{e.g.} astGetC, \htmlref{astFormat}{astFormat}, \htmlref{astMapKey}{astMapKey} and
+astGetFitsS) return a pointer to a string held in memory that belongs to
+the calling thread.
+The string may be over-written by later calls made by that thread, and is
+freed when the thread exits.
+If a string is to be used by another thread, the thread that obtained it
+should first make a copy (using \htmlref{astStore}{astStore}, for example) and pass that instead.
 
 
 
@@ -9707,8 +9717,8 @@ about the data model used by each encoding and will attempt to
 simplify the FrameSet you provide so as to fit into that model, thus
 relieving you of the need to understand the details and limitations of
 each encoding yourself.\footnote{Storing values in the FitsChan for
-FITS headers NAXIS1, NAXIS2, \emph{etc.} (the grid dimensions in pixels),
-before invoking
+FITS headers NAXIS (the number of grid axes) and NAXIS1, NAXIS2,
+\emph{etc.} (the grid dimensions in pixels), before invoking
 astWrite
 can sometimes help to produce a successful write.} When this attempt fails,
 however, you must consider what alternative encoding to use.
@@ -11879,6 +11889,13 @@ Object             - Base class for all AST Objects
       supplied pixel mask may be missed if they are smaller than the cell
       size associated with HEALPix order \texttt{"}MinOrder\texttt{"}.
 
+      If no value has been set for the MinOrder attribute, the initial
+      grid is started at a lower order than the default MinOrder if the
+      bounding box of the pixel array would otherwise hold more than about
+      260000 cells, since the time and memory needed grow with the number
+      of cells in the initial grid. Set MinOrder explicitly to prevent
+      this.
+
       If no value has yet been set for the MaxOrder attribute, then this
       function will automatically set it to the smallest value that results
       in the cells in the Moc being no larger than half the size of the pixels
@@ -12113,21 +12130,35 @@ Object             - Base class for all AST Objects
       algorithm is used to find the HEALPix cells that are inside the Region.
       An initial grid, corresponding to the HEALPix cells at the order given
       by the Moc\texttt{'}s \texttt{"}\htmlref{MinOrder}{MinOrder}\texttt{"} attribute, is placed over the bounding box of
-      the supplied Region. Each of these cells is tested at 9 positions
-      (corners, edge-centres and cell-centre). If all 9 positions are inside
-      the supplied Region, then the whole cell is assumed to be inside the
-      Region. If no positions are inside the supplied Region, then the whole
-      cell is assumed to be outside the Region. If there is a mix of inside
-      and outside positions, the cell is divided into four sub-cells at
-      HEALPix order \texttt{"}MinOrder$+$1\texttt{"}, and the same test is applied to each
-      sub-cell in turn. When the HEALPix order reaches the value of the
-      Moc\texttt{'}s \texttt{"}\htmlref{MaxOrder}{MaxOrder}\texttt{"} attribute, each cell is tested only at the cell
-      centre, and is assumed to be inside the Region if the cell centre is
-      in the Region.
+      the supplied Region. The boundary of the Region is sampled by a mesh
+      of points about one cell apart at the order given by the Moc\texttt{'}s
+      \texttt{"}\htmlref{MaxOrder}{MaxOrder}\texttt{"} attribute, and each cell of the grid that the boundary
+      passes through is divided into four sub-cells at the next order, and
+      so on until the order reaches \texttt{"}MaxOrder\texttt{"}. Every other cell lies
+      wholly inside or wholly outside the Region, and is included or
+      omitted according to whether its centre is inside the Region. At
+      \texttt{"}MaxOrder\texttt{"}, each cell is included if its centre is inside the Region.
 
-      This process means that contiguous \texttt{"}islands\texttt{"} or \texttt{"}holes\texttt{"} in the
-      supplied region may be missed if they are smaller than the cell size
-      associated with HEALPix order \texttt{"}MinOrder\texttt{"}.
+      The Moc therefore holds the cells at \texttt{"}MaxOrder\texttt{"} whose centres are
+      inside the Region, whatever the value of \texttt{"}MinOrder\texttt{"}: no \texttt{"}island\texttt{"} or
+      \texttt{"}hole\texttt{"} in the Region is missed, however small. \texttt{"}MinOrder\texttt{"} affects
+      only the time taken. A value at or above \texttt{"}MaxOrder\texttt{"} tests every cell
+      of the bounding box at its centre, which is slow and is not needed
+      for completeness.
+
+      A Region with no usable boundary mesh (a \htmlref{NullRegion}{NullRegion}, or an \htmlref{Interval}{Interval}
+      that is unbounded on an axis) is searched instead by testing nine
+      points in each cell of the grid, as a pixel mask is (see
+      \htmlref{astAddPixelMask$<$X$>$}{astAddPixelMask$<$X$>$}),
+      and may then miss an island or hole smaller than a cell at
+      \texttt{"}MinOrder\texttt{"}.
+
+      If no value has been set for the MinOrder attribute, the initial
+      grid is started at a lower order than the default MinOrder if the
+      bounding box of the Region would otherwise hold more than about
+      260000 cells, since the time and memory needed grow with the number
+      of cells in the initial grid. Set MinOrder explicitly to prevent
+      this.
    }
    \sstsynopsis{
       void astAddRegion( AstMoc $*$this, int cmode, AstRegion $*$region )
@@ -13149,6 +13180,16 @@ Object             - Base class for all AST Objects
          transformation is defined.
 
          \sstitem
+          The returned bounds are the positions at which the normalised
+         coordinate on each axis is -1 and $+$1, in that order, so a bounding
+         box that was supplied with descending bounds is returned descending.
+         Each bound may differ from the value supplied when the ChebyMap was
+         created by a few units in the last place, since it is moved inwards
+         where rounding would otherwise put its normalised coordinate outside
+         the range -1 to $+$1. An axis whose normalisation leaves no such
+         position is returned as AST\_\_BAD.
+
+         \sstitem
           If the above procedure fails to determine a bounding box, the supplied
          arrays are filled with AST\_\_BAD values but no error is reported.
       }
@@ -13188,10 +13229,10 @@ Object             - Base class for all AST Objects
                   T1(x\texttt{'}) = x\texttt{'}
 
          \sstitem
-                  Tn$+$1(x\texttt{'}) = 2.x\texttt{'}.Tn(x\texttt{'}) $+$ Tn-1(x\texttt{'})
+                  Tn$+$1(x\texttt{'}) = 2.x\texttt{'}.Tn(x\texttt{'}) - Tn-1(x\texttt{'})
 
          \sstitem
-             x\texttt{'} is the inpux axis value, x, offset and scaled to the range
+             x\texttt{'} is the input axis value, x, offset and scaled to the range
               [-1, 1] as x ranges over a specified bounding box, given when the
               ChebyMap is created. The input positions, x,  supplied to the
               forward transformation must fall within the bounding box - bad
@@ -13206,16 +13247,25 @@ Object             - Base class for all AST Objects
       value and N factors of the form Tn(x\texttt{'}\_i), where \texttt{"}x\texttt{'}\_i\texttt{"} is the
       normalised value of the i\texttt{'}th input axis value.
 
-      The forward and inverse transformations are defined independantly
-      by separate sets of coefficients, supplied when the ChebyMap is
-      created. If no coefficients are supplied to define the inverse
-      transformation, the
+      The forward and inverse transformations may be defined independently
+      by separate sets of coefficients supplied when the ChebyMap is
+      created. If forward coefficients are supplied, no inverse coefficients
+      are supplied, and the numbers of inputs and outputs are equal, an
+      iterative inverse is provided by default. It uses the analytic
+      Jacobian of the forward series and confines candidate solutions to
+      the forward bounding box. An unsolved position is returned as
+      AST\_\_BAD. See \htmlref{IterInverse}{IterInverse}, \htmlref{NiterInverse}{NiterInverse} and \htmlref{TolInverse}{TolInverse} for details.
+
+      Supplied inverse coefficients are used by default. Setting
+      IterInverse to one selects iteration instead; setting it to zero
+      disables iteration. Clearing it restores the default selection.
+      A local iterative inverse does not guarantee a unique solution or
+      convergence at every position.
+
+      Alternatively, the
       \htmlref{astPolyTran}{astPolyTran}
-      method of the parent \htmlref{PolyMap}{PolyMap} class can instead be used to create an
-      inverse transformation. The inverse transformation so generated
-      will be a Chebyshev polynomial with coefficients chosen to minimise
-      the residuals left by a round trip (forward transformation followed
-      by inverse transformation).
+      method can fit an inverse Chebyshev series, choosing coefficients
+      to minimise the residuals of a forward/inverse round trip.
    }
    \sstsynopsis{
       AstChebyMap $*$astChebyMap( int nin, int nout, int ncoeff\_f, const double coeff\_f[],
@@ -13277,8 +13327,9 @@ Object             - Base class for all AST Objects
          ncoeff\_i
       }{
          The number of non-zero coefficients necessary to define the
-         inverse transformation of the ChebyMap. If zero is supplied, the
-         inverse transformation will be undefined.
+         inverse transformation of the ChebyMap. If zero is supplied,
+         an iterative inverse is provided when forward coefficients exist
+         and the numbers of inputs and outputs are equal (see IterInverse).
       }
       \sstsubsection{
          coeff\_i
@@ -13778,6 +13829,14 @@ Object             - Base class for all AST Objects
       \sstitemlist{
 
          \sstitem
+          This function can be used with a pointer for an Object that is
+         not currently locked by the calling thread, including one that is
+         locked by another thread (see \htmlref{astLock}{astLock}). The returned pointer
+         belongs to the calling thread, which can then pass it to astLock to
+         wait until the Object is available. Cloning a pointer does not lock
+         the Object.
+
+         \sstitem
           A null Object pointer (AST\_\_NULL) will be returned if this
          function is invoked with the AST error status set, or if it
          should fail for any reason.
@@ -14158,6 +14217,8 @@ Object             - Base class for all AST Objects
          of 50 successive invocations of this function. After this, the
          memory containing the string may be re-used, so a copy of the
          string should be made if it is needed for longer than this.
+         The string is also freed when the thread that called this function
+         exits.
 
          \sstitem
           A NULL pointer will be returned if this function is invoked
@@ -17135,6 +17196,8 @@ Object             - Base class for all AST Objects
          of 50 successive invocations of this function. After this, the
          memory containing the string may be re-used, so a copy of the
          string should be made if it is needed for longer than this.
+         The string is also freed when the thread that called this function
+         exits.
 
          \sstitem
           A formatted value may be converted back into a numerical (double)
@@ -17512,6 +17575,8 @@ Object             - Base class for all AST Objects
          total of 50 successive invocations of this function. After this,
          the memory containing the string may be re-used, so a copy of
          the string should be made if it is needed for longer than this.
+         The string is also freed when the thread that called this function
+         exits.
       }
    }
 }
@@ -17762,8 +17827,9 @@ Object             - Base class for all AST Objects
          \sstitem
           S  - \texttt{"}char $*$$*$\texttt{"} (a pointer to a static \texttt{"}char\texttt{"} array is returned at the
                 location given by the \texttt{"}value\texttt{"} parameter, Note, the stored string
-                may change on subsequent invocations of astGetFitsS so a
-                permanent copy should be taken of the string if necessary).
+                may change on subsequent invocations of astGetFitsS, and is
+                freed when the calling thread exits, so a permanent copy should
+                be taken of the string if necessary).
 
          \sstitem
           CN - Like\texttt{"}S\texttt{"}.
@@ -20642,9 +20708,16 @@ Object             - Base class for all AST Objects
       \sstitemlist{
 
          \sstitem
-          The \htmlref{astAnnul}{astAnnul} function is exceptional in that it can be used on
-         pointers for Objects that are not currently locked by the calling
-         thread. All other AST functions will report an error.
+          The \htmlref{astAnnul}{astAnnul} and \htmlref{astClone}{astClone} functions are exceptional in that they
+         can be used on pointers for Objects that are not currently locked by
+         the calling thread. All other AST functions will report an error.
+
+         \sstitem
+          An Object pointer belongs to the thread that obtained it, and no
+         other thread can use it, even with this function, until that thread
+         passes it to astUnlock. To wait for an Object that is locked by
+         another thread, first use astClone to obtain a pointer of your own,
+         and then pass that pointer to this function.
 
          \sstitem
           The Locked object will belong to the current AST context.
@@ -21151,6 +21224,8 @@ Object             - Base class for all AST Objects
          the string should be made if it is needed for longer than this. The
          calling code should never attempt to free the returned pointer
          (for instance, using \htmlref{astFree}{astFree}).
+         The string is also freed when the thread that called this function
+         exits.
 
          \sstitem
           If the returned value is an AST \htmlref{Object}{Object} pointer, the Object\texttt{'}s reference
@@ -21418,6 +21493,8 @@ Object             - Base class for all AST Objects
          the string should be made if it is needed for longer than this. The
          calling code should never attempt to free the returned pointer
          (for instance, using \htmlref{astFree}{astFree}).
+         The string is also freed when the thread that called this function
+         exits.
       }
    }
 }
@@ -21659,6 +21736,8 @@ Object             - Base class for all AST Objects
          of 50 successive invocations of this function. After this, the
          memory containing the string may be re-used, so a copy of the
          string should be made if it is needed for longer than this.
+         The string is also freed when the thread that called this function
+         exits.
 
          \sstitem
           A NULL pointer will be returned if this function is invoked
@@ -22624,10 +22703,14 @@ Object             - Base class for all AST Objects
          Region are assigned the value given by
          \texttt{"}val\texttt{"},
          and all other pixels are left unchanged. Note, the \htmlref{Negated}{Negated}
-         attribute of the Region is used to determine which pixel are
-         inside the Region and which are outside. So the inside of a Region
-         which has not been negated is the same as the outside of the
-         corresponding negated Region.
+         attribute of the Region is used to determine which pixels are
+         inside the Region and which are outside, and the \htmlref{Closed}{Closed} attribute
+         determines whether a pixel whose centre lies exactly on the
+         boundary of the Region is inside it. Negating a Region does not
+         change its Closed attribute, so the boundary pixels of a closed
+         Region are inside both the Region and its negation. Masking the
+         inside of a Region therefore differs from masking the outside of
+         the corresponding negated Region at pixel centres on the boundary.
 
          For types of Region such as \htmlref{PointList}{PointList} which have zero volume,
          pixel centres will rarely fall exactly within the Region. For
@@ -23113,6 +23196,11 @@ Object             - Base class for all AST Objects
       to any numerical error (such as division by zero or numerical
       overflow), or if an invalid argument value is provided to a function
       or operator.
+
+      A NaN (\texttt{"}not a number\texttt{"}) is also treated as a $<$bad$>$ value, whether it
+      is supplied as a coordinate or is the result of an operation that has
+      no value, such as the difference of two infinite values. It is never
+      returned as a result. An infinite value is not $<$bad$>$.
    }
    \sstdiytopic{
       Arithmetic Operators
@@ -23379,7 +23467,8 @@ Object             - Base class for all AST Objects
           int(x): Integer part of \texttt{"}x\texttt{"} (round towards zero), same as aint(x).
 
          \sstitem
-          isbad(x): Returns 1 if \texttt{"}x\texttt{"} has the $<$bad$>$ value (AST\_\_BAD), otherwise 0.
+          isbad(x): Returns 1 if \texttt{"}x\texttt{"} has the $<$bad$>$ value (AST\_\_BAD) or is a NaN,
+         otherwise 0.
 
          \sstitem
           log(x): Natural logarithm of \texttt{"}x\texttt{"}.
@@ -24947,6 +25036,8 @@ Object             - Base class for all AST Objects
          of 50 successive invocations of this function. After this, the
          memory containing the string may be re-used, so a copy of the
          string should be made if it is needed for longer than this.
+         The string is also freed when the thread that called this function
+         exits.
 
          \sstitem
           A NULL pointer will be returned if this function is invoked
@@ -34108,6 +34199,10 @@ Object             - Base class for all AST Objects
          \sstitem
           The Mapping supplied must have the value 1 for both its \htmlref{Nin}{Nin}
          and \htmlref{Nout}{Nout} attributes.
+
+         \sstitem
+          The output array may be the same array as the input array, in
+         which case the coordinates are transformed in place.
       }
    }
    \sstdiytopic{
@@ -34189,6 +34284,10 @@ Object             - Base class for all AST Objects
          \sstitem
           The Mapping supplied must have the value 2 for both its \htmlref{Nin}{Nin}
          and \htmlref{Nout}{Nout} attributes.
+
+         \sstitem
+          The output arrays must not overlap the input arrays. The result
+         of transforming the coordinates in place is undefined.
       }
    }
    \sstdiytopic{
@@ -34583,6 +34682,13 @@ Object             - Base class for all AST Objects
          attribute and the value of \texttt{"}ncoord\_out\texttt{"} for its \htmlref{Nout}{Nout} attribute. If
          the inverse transformation is being applied, these values should
          be reversed.
+
+         \sstitem
+          The output array may be the same array as the input array, so
+         that the coordinates are transformed in place, only if the Mapping
+         has a single input and a single output. For any other Mapping the
+         result of supplying overlapping input and output arrays is
+         undefined.
       }
    }
    \sstdiytopic{
@@ -34688,6 +34794,13 @@ Object             - Base class for all AST Objects
          attribute and the value of \texttt{"}ncoord\_out\texttt{"} for its \htmlref{Nout}{Nout}
          attribute. If the inverse transformation is being applied, these
          values should be reversed.
+
+         \sstitem
+          The output coordinate arrays may be the same arrays as the input
+         coordinate arrays, so that the coordinates are transformed in
+         place, only if the Mapping has a single input and a single output.
+         For any other Mapping the result of supplying overlapping input and
+         output arrays is undefined.
 
          \sstitem
           This routine is not available in the Fortran 77 interface to
@@ -37099,6 +37212,12 @@ Object             - Base class for all AST Objects
          inappropriate for the projection type.
 
          \sstitem
+          \texttt{"}BadUnit\texttt{"}: This condition arises when reading a FrameSet from a
+         non-Native encoded FitsChan if the CUNITi value of a celestial axis
+         is not a unit of angle. The values on the axis are assumed to be in
+         degrees.
+
+         \sstitem
           \texttt{"}BadVal\texttt{"}: This condition arises when reading a FrameSet from a
          non-Native encoded FitsChan if it is not possible to convert the
          value of a FITS keywords to the expected type. For instance, this
@@ -39006,16 +39125,25 @@ Object             - Base class for all AST Objects
          \sstitem
           Spectral axes can only be represented if they represent
          frequency, radio velocity or optical velocity, and are linearly
-         sampled in frequency. In addition, the standard of rest
-         must be LSRK, LSRD, barycentric or geocentric.
+         sampled in frequency or, for a velocity, in velocity. In addition,
+         the standard of rest must be LSRK, LSRD, barycentric or geocentric.
+         The VELREF keyword holds the standard of rest and the definition of
+         velocity.
 
          \sstitem
           Sky projections can be represented only if any associated
          projection parameters are set to their default values.
 
          \sstitem
-          The AIT, SFL and MER projections can only be written if the CRVAL
+          The AIT and MER projections can only be written if the CRVAL
          keywords are zero for both longitude and latitude axes.
+
+         \sstitem
+          The SFL projection is written using the older code GLS. AIPS defines
+         this so that the lines of constant longitude and latitude are never
+         rotated, so it can only be used for an image that was read from a
+         header with the AIPS GLS projection, or that has a reference latitude
+         of zero.
 
          \sstitem
           Secondary axis descriptions are not supported, so when writing
@@ -39076,9 +39204,16 @@ Object             - Base class for all AST Objects
 
          \sstitem
           A limited range of projection codes (TAN, ARC, STG, AIT, SFL, SIN)
-           can be used. For AIT and SFL, the reference point must be at the
-           origin of longitude and latitude. For SIN, the associated projection
-           parameters must both be zero.
+           can be used. For AIT, the reference point must be at the origin of
+           longitude and latitude. SFL is written as GLS, with the same
+           restriction as in the FITS-AIPS encoding unless the spatial axes are
+           degenerate (i.e. cover only a single pixel). For SIN, the associated
+           projection parameters must both be zero.
+
+         \sstitem
+          If a FITS-CLASS header gives no projection code for the celestial
+           axes, it is assumed to use the GLS projection, which the CLASS
+           software calls RADIO.
 
          \sstitem
           No rotation of the celestial axes is allowed, unless the spatial
@@ -40980,9 +41115,10 @@ Object             - Base class for all AST Objects
       approximation that uses the forward transformation to transform
       candidate input positions until an output position is found which
       is close to the required output position. By default, an iterative
-      inverse is provided if, and only if, no inverse polynomial was supplied
-      when the PolyMap was constructed and the PolyMap has equal numbers of
-      inputs and outputs (an iterative inverse cannot be used otherwise).
+      inverse is provided if, and only if, a forward polynomial but no
+      inverse polynomial was supplied when the PolyMap was constructed and
+      the PolyMap has equal numbers of inputs and outputs (an iterative
+      inverse cannot be used otherwise).
 
       Note, the term \texttt{"}inverse transformation\texttt{"} here refers to the inverse
       transformation of the original PolyMap, ignoring any subsequent
@@ -41014,10 +41150,24 @@ Object             - Base class for all AST Objects
       \sstsubsection{
          \htmlref{ChebyMap}{ChebyMap}
       }{
-         The ChebyMap class does not currently provide an option for an
-         iterative inverse, and so the IterInverse value is always zero.
-         Setting or clearing the IterInverse attribute of a ChebyMap has
-         no effect.
+         For a Chebyshev forward series, the algorithm starts from an
+         affine approximation at the domain midpoint and backtracks steps
+         within the forward bounding box. Both the residual and the
+         estimated input correction must satisfy TolInverse. Invalid or
+         unsolved positions, including those that exhaust NiterInverse,
+         are returned as AST\_\_BAD. This does not set the AST error status
+         or prevent other positions in the same batch from being solved.
+         An exact solution can be returned even at a singular point.
+
+         If several solutions exist, the returned solution depends on the
+         initial guess; there is no guarantee of finding the closest one
+         or of finding every possible solution. In particular, a forward
+         series with no odd terms is symmetric about the centre of its
+         box, so every output it reaches has a pair of mirror-image
+         solutions; the one above the centre is returned. \htmlref{TranInverse}{TranInverse} indicates
+         availability of the algorithm, not convergence at every position.
+         A legacy ChebyMap whose forward coefficients describe an ordinary
+         polynomial uses the unbounded PolyMap algorithm instead.
       }
    }
    \sstnotes{
@@ -41045,8 +41195,9 @@ Object             - Base class for all AST Objects
          \sstitem
           An iterative inverse can only be used if the PolyMap has equal
          numbers of inputs and outputs, as given by the \htmlref{Nin}{Nin} and \htmlref{Nout}{Nout}
-         attributes. An error will be reported if IterInverse is set non-zero
-         for a PolyMap that does not meet this requirement.
+         attributes, and a forward polynomial was supplied when it was
+         constructed. An error will be reported if IterInverse is set non-zero
+         for a PolyMap that does not meet these requirements.
       }
    }
 }
@@ -42170,27 +42321,47 @@ Object             - Base class for all AST Objects
    The HEALPix order at which to search when converting to MOC
 }{
    \sstdescription{
-      This attribute controls the size of the largest hole or island that
-      could be missed when adding Regions or pixel masks into a \htmlref{Moc}{Moc} using
-      methods \htmlref{astAddRegion}{astAddRegion} or astAddPixelMask.
-      It gives the resolution of the initial grid used to identify areas
-      that are inside or outside the \htmlref{Region}{Region} or pixel mask, expressed as a
-      HEALPix order in the range zero to 27 (this class does not support
-      orders greater than 27). Unselected areas (i.e. bounded \texttt{"}holes\texttt{"} or
-      or \texttt{"}islands\texttt{"}in the selection) that are smaller than one cell of this
-      initial grid may be missed (i.e. such holes may be \texttt{"}filled in\texttt{"} and
-      islands omitted in the resulting Moc).
+      This attribute gives the HEALPix order of the initial grid used by
+      methods \htmlref{astAddRegion}{astAddRegion} and astAddPixelMask
+      to identify areas that are inside or outside the \htmlref{Region}{Region} or pixel
+      mask, in the range zero to 27 (this class does not support orders
+      greater than 27).
 
-      The default value is (\htmlref{MaxOrder}{MaxOrder}-4), with a lower limit of zero. For
+      For astAddRegion
+      the value affects only the time taken. The search finds the cells
+      whose centres are inside the Region whatever the value of MinOrder,
+      and is fastest when MinOrder is a few orders below \htmlref{MaxOrder}{MaxOrder}. The
+      exception is a Region with no usable boundary mesh (a \htmlref{NullRegion}{NullRegion}, or
+      an \htmlref{Interval}{Interval} that is unbounded on an axis), which is searched like a
+      pixel mask.
+
+      For \htmlref{astAddPixelMask$<$X$>$}{astAddPixelMask$<$X$>$}
+      the attribute controls the size of the largest hole or island that
+      could be missed. Unselected areas (i.e. bounded \texttt{"}holes\texttt{"} or \texttt{"}islands\texttt{"}
+      in the selection) that are smaller than one cell of the initial grid
+      may be missed (i.e. such holes may be \texttt{"}filled in\texttt{"} and islands omitted
+      in the resulting \htmlref{Moc}{Moc}).
+
+      The default value is (MaxOrder-5), with a lower limit of zero. For
       instance, if MaxOrder is 16 (a resolution of 3.2 arc-seconds), then
-      MinOrder will be 12, meaning that bounded holes within selected areas
-      may be filled in if the hole is smaller than 51 arc-seconds. Increase
-      the value of this attribute to ensures that only holes smaller than
+      MinOrder will be 11, meaning that bounded holes within a pixel mask
+      may be filled in if the hole is smaller than 103 arc-seconds. Increase
+      the value of this attribute to ensure that only holes smaller than
       this value can be missed. Note, doing so will increase the time spent
       creating the Moc.
 
-      To ensure no pixels are missed, set MinOrder equal to MaxOrder, or
-      slightly higher to include features smaller than cells at MaxOrder.
+      If no value has been set for this attribute,
+      astAddRegion and astAddPixelMask$<$X$>$
+      start at a lower order than the default if the bounding box of the
+      Region or pixel array would hold more than about 260000 cells at the
+      default order, so that the time and memory they need are bounded.
+      The value of the attribute itself is not changed. Set the attribute
+      explicitly to use a particular order whatever the size of the Region
+      or pixel array.
+
+      To ensure no pixels of a pixel mask are missed, set MinOrder equal to
+      MaxOrder, or slightly higher to include features smaller than cells
+      at MaxOrder.
 
       The \htmlref{MinRes}{MinRes} attribute is equivalent to MinOrder but expresses the
       resolution as a number of arc-seconds rather than as a HEALPix order.
@@ -42746,7 +42917,8 @@ Object             - Base class for all AST Objects
 
       Its value gives the maximum number of iterations of the
       Newton-Raphson algorithm to be used for each transformed position.
-      The default value is 4. See also attribute \htmlref{TolInverse}{TolInverse}.
+      The default value is 4. See also attribute \htmlref{TolInverse}{TolInverse}. An error
+      is reported if a negative value is supplied.
    }
    \sstattributetype{
       Integer.
@@ -42756,6 +42928,16 @@ Object             - Base class for all AST Objects
          \htmlref{PolyMap}{PolyMap}
       }{
          All PolyMaps have this attribute.
+      }
+      \sstsubsection{
+         \htmlref{ChebyMap}{ChebyMap}
+      }{
+         For a Chebyshev forward series, this is the maximum number of
+         Newton updates. Each update may backtrack to reduce the residual.
+         The final candidate is checked after the last update. A value of
+         zero checks only the initial guess. The default is ten. Stronger
+         distortions may require more iterations. An unsolved position is
+         returned as AST\_\_BAD.
       }
    }
 }
@@ -44311,22 +44493,50 @@ Object             - Base class for all AST Objects
    Replace SIP inverse transformation?
 }{
    \sstdescription{
-      This attribute is a boolean value which specifies how SIP keywords
-      should be handled when reading a FITS-WCS encoded header using the
+      This attribute specifies how the inverse transformation of a SIP
+      distortion (i.e. from WCS to pixel coordinates) is found when reading
+      a FITS-WCS encoded header using the
       \htmlref{astRead}{astRead}
       function. See
       http://irsa.ipac.caltech.edu/data/SPITZER/docs/files/spitzer/shupeADASS.pdf
-      for more information about SIP headers. If SipReplace is non-zero,
-      then any SIP keywords describing the inverse transformation (i.e. from
-      WCS to pixel coordinates) are ignored. Instead a new inverse
-      transformation is found by performing a fit to the forward
-      transformation. The SipReplace attribute can be set to zero to prevent
-      this happening. If SipReplace is zero, any SIP keywords describing the
-      inverse transformation are used as supplied, rather than being
-      replaced using a new fit. The default value is 1.
+      for more information about SIP headers. The value may be:
+
+      \sstitemlist{
+
+         \sstitem
+          Positive (the default): Any SIP keywords describing the inverse
+         transformation are ignored, since they are often inaccurate. Instead, a
+         polynomial is fitted to the forward transformation when the header is
+         read. It covers the image and a margin of a tenth of its width and
+         height on each side, within which it is accurate to 0.01 pixels, and
+         usually to better than 0.001 pixels. It is less accurate further from
+         the image. Iteration is used, as if SipReplace was negative, if there
+         is no such polynomial, if the header does not give the size of the
+         image, or if either dimension is less than 100 pixels.
+
+         \sstitem
+          Zero: Any SIP keywords describing the inverse transformation are used
+         as supplied. Iteration is used if there are none.
+
+         \sstitem
+          Negative: Any SIP keywords describing the inverse transformation are
+         ignored. The inverse of the forward transformation is found by
+         iteration for each position. This is accurate at any distance from the
+         image, but takes longer to transform each position.
+
+      }
+      If the header describes only the inverse transformation, it is always
+      used, and the forward transformation is found from it by iteration
+      unless SipReplace is zero, in which case it is undefined.
+
+      In each case, the iteration is the one that the \htmlref{PolyMap}{PolyMap} class provides
+      by means of its \htmlref{IterInverse}{IterInverse} attribute. The distortion is described by a
+      PolyMap in which IterInverse is set to 1, \htmlref{NiterInverse}{NiterInverse} to 6 and
+      \htmlref{TolInverse}{TolInverse} to 1.0E-8. These are stricter than the default values of
+      NiterInverse and TolInverse.
    }
    \sstattributetype{
-      Integer (boolean).
+      Integer.
    }
    \sstapplicability{
       \sstsubsection{
@@ -46422,7 +46632,8 @@ Object             - Base class for all AST Objects
       until the target relative error is reached, or the maximum number
       of iterations given by attribute \htmlref{NiterInverse}{NiterInverse} is reached.
 
-      The default value is 1.0E-6.
+      The default value is 1.0E-6. An error is reported if the value is
+      not positive and finite.
    }
    \sstattributetype{
       Floating point.
@@ -46432,6 +46643,21 @@ Object             - Base class for all AST Objects
          \htmlref{PolyMap}{PolyMap}
       }{
          All PolyMaps have this attribute.
+      }
+      \sstsubsection{
+         \htmlref{ChebyMap}{ChebyMap}
+      }{
+         For a Chebyshev forward series, the tolerance is a positive
+         fraction of each original input domain\texttt{'}s half-width, rather than
+         a fraction of the coordinate value. This avoids dependence on
+         the location of the coordinate origin. Each Newton correction
+         divided by its axis half-width must be no larger than this value.
+         The forward residual is also checked, scaling each output by
+         the sum of the absolute Jacobian elements multiplied by their
+         respective input half-widths. An exact zero residual is accepted
+         even if the Jacobian is singular. This is a local convergence
+         criterion, not a guarantee of a global inverse or an error bound
+         for an ill-conditioned transformation.
       }
    }
 }
@@ -46934,7 +47160,7 @@ Object             - Base class for all AST Objects
       \htmlref{AllWarnings}{AllWarnings} attribute for a list of the currently defined names).
       Each name indicates a condition which should be reported. The default
       value for Warnings is the string \texttt{"}BadKeyName BadKeyValue Tnx Zpx
-      BadCel BadMat BadPV BadCTYPE\texttt{"}.
+      BadCel BadMat BadPV BadCTYPE BadUnit\texttt{"}.
 
       The text of any warning will be stored within the FitsChan in the
       form of one or more new header cards with keyword ASTWARN. If
@@ -47388,7 +47614,7 @@ Object             - Base class for all AST Objects
 
          \sstitem
           Times must be specified in one of the following formats: iso,
-         byear, jyear, jd, mjd.
+         byear, byear\_str, jyear, jyear\_str, jd, mjd.
 
          \sstitem
           Only the following transform classes are supported:
@@ -47650,10 +47876,10 @@ Object             - Base class for all AST Objects
                   T1(x\texttt{'}) = x\texttt{'}
 
          \sstitem
-                  Tn$+$1(x\texttt{'}) = 2.x\texttt{'}.Tn(x\texttt{'}) $+$ Tn-1(x\texttt{'})
+                  Tn$+$1(x\texttt{'}) = 2.x\texttt{'}.Tn(x\texttt{'}) - Tn-1(x\texttt{'})
 
          \sstitem
-             x\texttt{'} is the inpux axis value, x, offset and scaled to the range
+             x\texttt{'} is the input axis value, x, offset and scaled to the range
               [-1, 1] as x ranges over a specified bounding box, given when the
               ChebyMap is created. The input positions, x,  supplied to the
               forward transformation must fall within the bounding box - bad
@@ -47668,16 +47894,25 @@ Object             - Base class for all AST Objects
       value and N factors of the form Tn(x\texttt{'}\_i), where \texttt{"}x\texttt{'}\_i\texttt{"} is the
       normalised value of the i\texttt{'}th input axis value.
 
-      The forward and inverse transformations are defined independantly
-      by separate sets of coefficients, supplied when the ChebyMap is
-      created. If no coefficients are supplied to define the inverse
-      transformation, the
+      The forward and inverse transformations may be defined independently
+      by separate sets of coefficients supplied when the ChebyMap is
+      created. If forward coefficients are supplied, no inverse coefficients
+      are supplied, and the numbers of inputs and outputs are equal, an
+      iterative inverse is provided by default. It uses the analytic
+      Jacobian of the forward series and confines candidate solutions to
+      the forward bounding box. An unsolved position is returned as
+      AST\_\_BAD. See \htmlref{IterInverse}{IterInverse}, \htmlref{NiterInverse}{NiterInverse} and \htmlref{TolInverse}{TolInverse} for details.
+
+      Supplied inverse coefficients are used by default. Setting
+      IterInverse to one selects iteration instead; setting it to zero
+      disables iteration. Clearing it restores the default selection.
+      A local iterative inverse does not guarantee a unique solution or
+      convergence at every position.
+
+      Alternatively, the
       \htmlref{astPolyTran}{astPolyTran}
-      method of the parent \htmlref{PolyMap}{PolyMap} class can instead be used to create an
-      inverse transformation. The inverse transformation so generated
-      will be a Chebyshev polynomial with coefficients chosen to minimise
-      the residuals left by a round trip (forward transformation followed
-      by inverse transformation).
+      method can fit an inverse Chebyshev series, choosing coefficients
+      to minimise the residuals of a forward/inverse round trip.
    }
    \sstconstructor{
       \htmlref{astChebyMap}{astChebyMap}
@@ -47685,7 +47920,7 @@ Object             - Base class for all AST Objects
    \sstdiytopic{
       Inheritance
    }{
-      The ChebyMap class inherits from the PolyMap class.
+      The ChebyMap class inherits from the \htmlref{PolyMap}{PolyMap} class.
    }
    \sstdiytopic{
       Attributes
@@ -51117,7 +51352,10 @@ Object             - Base class for all AST Objects
       same knot positions, but have coefficients that are specified separately.
       No extrapolation is performed - input positions that are outside the
       area covered by the supplied knots cannot be transformed (but see
-      attribute \htmlref{OutUnit}{OutUnit}).
+      attribute \htmlref{OutUnit}{OutUnit}). On each axis, a spline of order K with N
+      coefficients covers the range from knot K to knot N$+$1 (counting from
+      one). This is the full range of the knots if the first K knots are
+      coincident and the last K knots are coincident, as is usual.
 
       An iterative method is used to evaluate the inverse transformation based
       on the forward transformation (see attributes \htmlref{InvTol}{InvTol} and \htmlref{InvNiter}{InvNiter}). This
@@ -52018,10 +52256,38 @@ Object             - Base class for all AST Objects
    \sstconstructor{
       \htmlref{astUnitNormMap}{astUnitNormMap}
    }
+   \sstnotes{
+      \sstitemlist{
+
+         \sstitem
+          Both transformations are discontinuous at the centre. The forward
+         transformation tests whether the supplied position coincides with the
+         centre, and the inverse tests whether the supplied norm is zero; each
+         test is exact, because a position that differs from the centre by any
+         representable amount does have a direction, and reporting it is more
+         useful than discarding it.
+
+         \sstitem
+          A consequence is that a \htmlref{Mapping}{Mapping} which computes a position close to a
+         UnitNormMap\texttt{'}s centre, rather than supplying one directly, may not give
+         the same result on every platform. Composing the inverse of one
+         UnitNormMap with the forward transformation of another whose centre is
+         the position the first one reconstructs is the case to watch: the
+         reconstruction is a multiply-add, and a compiler is free to contract it
+         into a fused multiply-add, which rounds once instead of twice. Where the
+         unfused arithmetic lands exactly on the second centre the fused
+         arithmetic can land a few ulp away, so one build reports no direction
+         while the other reports a direction derived from that residue. The fused
+         result is the correctly rounded one; neither is a defect, but a caller
+         that needs the same answer everywhere should avoid depending on an exact
+         coincidence with the centre, or build with floating-point contraction
+         disabled.
+      }
+   }
    \sstdiytopic{
       Inheritance
    }{
-      The UnitNormMap class inherits from the \htmlref{Mapping}{Mapping} class.
+      The UnitNormMap class inherits from the Mapping class.
    }
    \sstdiytopic{
       Attributes
@@ -54420,7 +54686,9 @@ are used as the CRPIX keywords.
 \item If the above step could not be performed for any reason, the
 central pixel is used as the reference point. This requires the image
 dimensions to be present in the FitsChan in the form of a set of
-NAXIS\emph{j} keyword values.
+NAXIS\emph{j} keyword values. An axis that has no such keyword because its
+index is larger than the value of the NAXIS keyword is taken to have a
+single pixel.
 \item If both the above two steps failed for any axis, then the pixel
 reference position is set to a value of 1.0 on the pixel axis.
 \end{itemize}
@@ -54490,7 +54758,11 @@ HEALPix) are supported.}{Determined by the \htmlref{System}{System} attribute
 of the SkyFrame and the \htmlref{WcsType}{WcsType} attribute of the
 \htmlref{WcsMap}{WcsMap} within the FrameSet.}
 
-\fitskey{CUNIT\emph{ia}}{Ignored (assumed to be 'degrees').}{Not written.}
+\fitskey{CUNIT\emph{ia}}{Used to convert the CRVAL and CDELT values of
+celestial axes to degrees, unless the axis uses the ``-TAB'' algorithm.
+Assumed to be 'degrees' if absent, or, with a ``BadUnit'' warning, if not
+a unit of angle.}{Not written for celestial axes, whose values are always
+in degrees, except that a card already present is changed to ``deg''.}
 
 \fitskey{PV\emph{i\_ma}}{Used to create the pixel to WCS \htmlref{Mapping}{Mapping} (values
 are stored as attributes of a WcsMap within this Mapping).}{Values are
@@ -54562,7 +54834,9 @@ the choice of LONPOLE and LATPOLE values is determined as follows:
 \begin{enumerate}
 
 \item If the projection represented by the \htmlref{WcsMap}{WcsMap} is
-azimuthal, then any values set for attributes ``PV\emph{i}\_3''
+azimuthal, and its fiducial point is at the native pole (as it is unless the
+user has defined a different one, as described below), then any values set for
+attributes ``PV\emph{i}\_3''
 and ``PV\emph{i}\_4'' (where ``\emph{i}'' is the index of the longitude axis)
 within the WcsMap are used as the LONPOLE and LATPOLE values. Reading a
 FrameSet from a FITS-WCS header
@@ -54575,7 +54849,8 @@ modified before being written out again). Any extra rotation of the sky
 is absorbed into the CD\emph{i\_j} or PC\emph{i\_j} matrix (this is
 possible only if the projection is azimuthal).
 
-\item If the projection represented by the WcsMap is azimuthal but no
+\item If the projection represented by the WcsMap is azimuthal, and its
+fiducial point is at the native pole, but no
 values have been set for the ``PV\emph{i}\_3'' and ``PV\emph{i}\_4''
 attributes within the WcsMap, then the default LONPOLE and LATPOLE values
 are used. This results in no LONPOLE or LATPOLE keywords being stored in
@@ -54583,24 +54858,46 @@ the header since default values are never stored. Any extra rotation of
 the sky is absorbed into the CD\emph{i\_j} or PC\emph{i\_j} matrix (this
 is possible only if the projection is azimuthal).
 
-\item If the projection represented by the WcsMap is not azimuthal,
+\item If the projection represented by the WcsMap is not azimuthal, or if its
+fiducial point is not at the native pole,
 then the values of LONPOLE and LATPOLE are found by transforming the
 coordinates of the celestial north pole (\emph{i.e} longitude zero,
 latitude $+\pi/2$) into native spherical coordinates using the inverse of
-the \htmlref{Mapping}{Mapping} which follows the WcsMap.
+the \htmlref{Mapping}{Mapping} which follows the WcsMap. If this puts it at a native pole, its
+native longitude is not defined. LONPOLE then has its default value or, if the
+fiducial point is also at a native pole, the value that gives the image the
+right orientation.
 
 \end{enumerate}
+
+In the third case, default values are not stored in the header, with one
+exception. If the user has defined a fiducial point with a native longitude
+other than zero, LONPOLE is always stored, because its default value then
+depends on whether the header is read according to paper II or according to
+version 4.0 of the FITS Standard.
 
 \subsubsection{User Defined Fiducial Points}
 When reading a \htmlref{FrameSet}{FrameSet} from a \htmlref{FitsChan}{FitsChan}, projection parameters
 PV\emph{i}\_0, PV\emph{i}\_1 and PV\emph{i}\_2 (for longitude axis
 ``\emph{i}'') are used to indicate a user-defined fiducial point as
-described in section 2.5 of paper II. This results in a shift of IWC
-origin being applied \emph{before} the \htmlref{WcsMap}{WcsMap} which converts
-IWC into
+described in section 2.5 of paper II. PV\emph{i}\_1 and PV\emph{i}\_2 are
+the native longitude and latitude of the point that has the celestial
+coordinates given by the CRVAL\emph{i} keywords, whether or not
+PV\emph{i}\_0 is present. A non-zero value for PV\emph{i}\_0 puts this point
+at the pixel given by the CRPIX\emph{j} keywords, which results in a shift of
+IWC origin being applied \emph{before} the \htmlref{WcsMap}{WcsMap} which converts IWC into
 native spherical coordinates. The values of these projection parameters,
 if supplied, are stored as the corresponding \htmlref{PVi\_m}{PVi\_m} attributes
-of the WcsMap.
+of the WcsMap. If LONPOLE is not present, its default value includes
+PV\emph{i}\_1, as described in version 4.0 of the FITS Standard.
+
+There is one exception. If the reference point of the projection is the native
+north pole (as it is in all azimuthal projections), PV\emph{i}\_0 is zero or not
+present, and PV\emph{i}\_2 is zero, then PV\emph{i}\_1 and PV\emph{i}\_2 are
+ignored and a ``BadPV'' warning is issued (see the \htmlref{Warnings}{Warnings} attribute). Taken
+literally, they would put the image 90 degrees away from the position given by
+CRVAL\emph{i}. Such values are found in headers in which all projection
+parameters have been set to zero, or in which they have another meaning.
 
 When writing a FrameSet to a FitsChan, the PV attributes of the WcsMap
 determine the native coordinates of the fiducial point (the fixed
@@ -54647,6 +54944,17 @@ added to the FitsChan containing a warning message (but only if the
 \htmlref{Warnings}{Warnings} attribute of the FitsChan is set appropriately). Currently,
 TNX projections that use half cross-terms, in either simple or Chebyshev
 representation, are supported.
+
+\item The AIPS ``GLS'' projection, which is also assumed for a FITS-CLASS header
+that gives no projection code, is represented by a WcsMap with type of
+AST\_\_SFL. If the reference latitude is not zero, the PV\emph{i}\_0,
+PV\emph{i}\_1 and PV\emph{i}\_2 attributes of the WcsMap (where ``\emph{i}''
+is the index of the longitude axis) are set so that the graticule is not
+rotated, as required by the AIPS definition of the projection. However, if
+the header contains any CD\emph{i\_j}, CD\emph{iiijjj}, PC\emph{iiijjj} or
+C\emph{m}VAL\emph{i} keywords, none of which are used by AIPS, ``GLS'' is
+taken to be another name for ``SFL'', as it is in IRAF and in the FITS-PC
+encoding.
 
 \item ``QV'' parameters for TAN projections (as produced by
 \xref{AUTOASTROM}{sun242}{}
@@ -54824,12 +55132,11 @@ CTYPE1 and CTYPE2). If the ``-SIP'' distortion code is attached to other
 axes, it will be ignored. The distortion itself is represented by a
 \htmlref{PolyMap}{PolyMap} within the resulting FrameSet.
 
-If a FrameSet is read from a FitsChan which includes ``-SIP''
-distortion, and an attempt is then made to write this FrameSet out to a
-FitsChan, the write operation will fail unless the distortion is
-insignificant (\emph{i.e.} is so small that the tests for linearity built
-into AST are passed). In this case, no distortion code will be appended to
-the resulting CTYPE\emph{i} keyword values.
+A FrameSet that includes such a distortion can be written out to a FitsChan using the FITS-WCS encoding, whether it was read from a FitsChan or created in some other way.
+If the \htmlref{SipOK}{SipOK} attribute of the FitsChan is non-zero (the default), the ``-SIP'' code is appended to the CTYPE\emph{i} keyword values and the header includes the coefficients of the polynomial.
+This requires that the \htmlref{Mapping}{Mapping} from pixel to sky coordinates can be re-arranged to meet the requirements of the ``-SIP'' system, as described in the documentation of the SipOK attribute.
+If it cannot, or if SipOK is zero or another foreign encoding is used, the write operation will in general fail unless the distortion is insignificant (\emph{i.e.} is so small that the Mapping passes the test for linearity that is controlled by the \htmlref{FitsTol}{FitsTol} attribute).
+In this case, no distortion code will be appended to the resulting CTYPE\emph{i} keyword values.
 
 \newpage
 \section{\xlabel{changes_and_new_features}\label{ss:changes}Release Notes}
@@ -57527,8 +57834,7 @@ fortran runtime libraries.
 
 \end{enumerate}
 
-\subsection{\xlabel{changes}\xlabel{list_of_most_recent_changes}Changes
-Introduced in V8.2}
+\subsection{Changes Introduced in V8.2}
 The following describes the most significant changes which
 occurred in the AST library between versions V8.1.0 and V8.2.0:
 
@@ -58116,8 +58422,7 @@ B-spline surfaces.
 
 \subsection{Changes Introduced in V9.4.0}
 The following describes the most significant changes which have
-occurred in the AST library between versions V9.3.0 and V9.4.0 (the
-current version):
+occurred in the AST library between versions V9.3.0 and V9.4.0:
 
 \subsubsection{Main Changes}
 
@@ -58254,8 +58559,8 @@ SplineMap   InvNiter, InvTol, OutUnit
   The Fortran REAL return convention is now measured by configure rather than guessed, and libyaml detection has been improved.
 \item The documentation (SUN/210 and SUN/211) can now be built outside a Starlink tree.
   The prologue extraction is done by the starprolog Python package when it is available, falling back to the Starlink getatt and prolat tools otherwise, and the Starlink LaTeX support files are now vendored so that a plain TeX Live installation can typeset the PDFs.
-  The hypertext (.htx) documents still need the Starlink star2html tool and are built only when it is present, or can be omitted with the new \texttt{--disable-hyperdocs} configure option.
-  In a build outside a Starlink tree the documentation is built only when \texttt{--with-stardocs} is given.
+  The hypertext (.htx) documents still need the Starlink star2html tool and are built only when it is present, or can be omitted with the new \texttt{-{}-disable-hyperdocs} configure option.
+  In a build outside a Starlink tree the documentation is built only when \texttt{-{}-with-stardocs} is given.
 \item The distribution built by ``make dist'' now ships a cut-down set of the test fixtures, sufficient to check that a build works, and the tests that use the missing fixtures are skipped.
   A new ``make fulldist'' target ships the complete fixture corpus for verifying a release.
   A release tarball now includes the PDF documentation.
@@ -58263,14 +58568,608 @@ SplineMap   InvNiter, InvTol, OutUnit
 \item Added a logging graphics plugin that records the drawing calls made by the Plot class and can write them out as SVG, so that graphical output can be compared against reference files without a graphics library being present.
 \end{enumerate}
 
-Programs which are statically linked will need to be re-linked in
-order to take advantage of these new facilities.
-
-\subsection{\xlabel{changes}\xlabel{list_of_most_recent_changes}Changes Introduced in V9.4.1}
+\subsection{Changes Introduced in V9.4.1}
 
 This release only makes changes to the new out-of-Starlink build system to fix some issues with the distribution tar file noticed during the conda build.
 In particular the ast\_err.h/AST\_ERR files are now included in the distribution as was previously the case.
 A linking fix has also been adopted that was a standalone patch for the
 conda feedstock.
+
+\subsection{Changes Introduced in V9.5.0}
+The following describes the most significant changes which have
+occurred in the AST library between versions V9.4.1 and V9.5.0:
+
+\subsubsection{Main Changes}
+
+\textbf{IMPORTANT - a change in documented behaviour}
+
+\begin{enumerate}
+\item The NormUnit attribute of a \htmlref{Frame}{Frame} is now derived from the value of the Frame's Unit attribute, as documented, and equals Unit whenever no simplification is possible.
+  Previously NormUnit was derived from the Unit of the underlying \htmlref{Axis}{Axis}, bypassing the Unit values reported by \htmlref{SkyFrame}{SkyFrame}, \htmlref{SpecFrame}{SpecFrame}, \htmlref{TimeFrame}{TimeFrame} and \htmlref{FluxFrame}{FluxFrame}, and reading it raised an error for any Unit that could not be parsed as a units expression (for example a blank Unit, or the sexagesimal descriptions such as ``hh:mm:ss.s'' used by SkyFrame axes).
+  For example, a TimeFrame now reports NormUnit ``d'' rather than a blank string, and a SkyFrame axis reports its Unit value unchanged.
+  Code that recorded the old NormUnit values will see different results.
+\end{enumerate}
+
+\subsubsection{Bug Fixes}
+
+\begin{enumerate}
+\item The astEQUAL comparison used internally by AST could overflow for values near the top of the double precision range, causing any value to compare equal to such a value.
+  One consequence was that a \htmlref{FrameSet}{FrameSet} whose spectral axis is described by a \htmlref{LutMap}{LutMap} was written to a \htmlref{FitsChan}{FitsChan} as an empty header, rather than as a -TAB axis, even with \htmlref{TabOK}{TabOK} set.
+  This was a regression introduced in V9.4.0.
+\item Allocation failures while normalising a units string are now reported as errors rather than crashing the library.
+\end{enumerate}
+
+\subsubsection{Build System Changes}
+
+\begin{enumerate}
+\item On macOS, programs linked with \texttt{-dead\_strip\_dylibs} (as used by conda-forge, among others) no longer lose the graphics and error-reporting satellite libraries, which previously caused a segfault on the first error report.
+\item The CMake build now installs the same files as the autotools build: public headers go to include/star (with an AST\_WITH\_TOPINCLUDE option matching \texttt{-{}-with-topinclude}), all libraries are built both shared and static, the ast\_ems, ast\_drama, ast\_pgplot and ast\_pgplot3d libraries are provided, PAL and CMINPACK are built as separate libraries, the macOS library version numbers match those from libtool, and \htmlref{ast\_link}{ast\_link} and \htmlref{ast\_link\_adam}{ast\_link\_adam} are installed.
+\item The CMake build now refuses to configure if stale generated headers from an earlier autotools build are present in the source tree.
+\end{enumerate}
+
+\subsection{Changes Introduced in V9.6.0}
+The following describes the most significant changes which have
+occurred in the AST library between versions V9.5.0 and V9.6.0:
+
+This release concentrates on robustness.
+A systematic review of the library, which included fuzzing the object dumps and FITS headers used by the test suite and comparing AST with an independent re-implementation, found a large number of long-standing faults.
+Everything found that could crash the library, corrupt memory, or make it loop or allocate memory without limit has been fixed.
+Anyone who reads AST objects, FITS headers or MOCs from sources they do not control is encouraged to upgrade.
+
+\subsubsection{Other Changes in Behaviour}
+
+\begin{enumerate}
+\item A string MOC written by \htmlref{astGetMocString}{astGetMocString} or a \htmlref{MocChan}{MocChan} now separates its cells with spaces, as the MOC recommendation requires, rather than with commas, which other MOC libraries do not accept.
+  Either form is read.
+\item A CDELT value of zero in a FITS header is replaced by a millionth of the CRVAL value of the same axis, as has always been documented, rather than always by 1.0.
+  This changes the pixel size of a degenerate axis.
+\item The EQUINOX of an ecliptic axis is now read from a FITS header, and is written as a Besselian or Julian epoch rather than as an MJD.
+\item MJD-OBS and DATE-OBS are written to a FITS header from the primary axis description only, and SIP distortion coefficients are written only by the FITS-WCS encoding.
+  The other encodings write a linear approximation, subject to \htmlref{FitsTol}{FitsTol}, as the \htmlref{SipOK}{SipOK} documentation describes.
+\item Conversions from FK5 to FK4 at a Besselian epoch other than B1950 now apply the fictitious FK4 proper motion by way of ERFA's eraFk54z, as the original SLALIB routine did.
+  Positions near a celestial pole can change by up to 28 milli-arcseconds at B1980 and 0.3 arcseconds at B2050.
+\item \htmlref{Projection}{Projection} fixes from upstream wcslib (up to version 8.10) have been applied to \htmlref{WcsMap}{WcsMap}, affecting the QSC, HPX, ZPN, PCO and COP projections in particular.
+  The D2R and R2D constants are now parenthesised, which changes the last bit of many projected values.
+  A reverse projection that lands within wcslib's tolerance of the edge of its valid range now returns the edge rather than a bad value.
+\item The ERFA library included in AST has been updated to version 2.0.1 (SOFA 20231011) and PAL to version 0.9.10.
+\item A \htmlref{Mapping}{Mapping} can have no more than AST\_\_MXAXES (65536) inputs or outputs, and a \htmlref{Frame}{Frame} no more than that number of axes.
+  A constructor or \htmlref{astRead}{astRead} asked for more reports an error.
+  No real coordinate system comes close to the limit, which exists to stop a maliciously crafted file from making AST allocate memory in proportion to an axis count of billions.
+\item A Format attribute value must be a ``printf'' format for a single floating point or integer value, with any field width and precision given as digits.
+  Formats such as ``\%s'' or ``\%n'', which made \htmlref{astFormat}{astFormat} read or write through a wild pointer, are now rejected.
+\item \htmlref{astConvert}{astConvert} and \htmlref{astFindFrame}{astFindFrame} no longer find a conversion between a \htmlref{SpecFluxFrame}{SpecFluxFrame} and a \htmlref{CmpFrame}{CmpFrame} that does not match it, for instance because a component Frame has a different \htmlref{Domain}{Domain}.
+  The CmpFrame used to be treated as a SpecFluxFrame, which read beyond the end of the object.
+\item A \htmlref{PermMap}{PermMap} created without an ``outperm'' array, but with constants, gives a bad value to each output that has no corresponding input, as documented.
+  Such outputs used to receive the first constant.
+\end{enumerate}
+
+\subsubsection{New Features}
+
+\begin{enumerate}
+\item The \htmlref{YamlChan}{YamlChan} class can be built against libfyaml as an alternative to libyaml.
+  The backend is chosen when AST is configured (\texttt{-{}-with-yaml=BACKEND} for autotools, AST\_YAML\_BACKEND for CMake); by default libyaml is used if it is found and libfyaml otherwise.
+  YAML syntax errors now report the line and column of the fault.
+\item The YamlChan class can read, evaluate and write the ASDF/GWCS ``fitswcs\_imaging'' transform, which represents a simple FITS WCS and is used, for example, by Roman Space Telescope data products.
+  A \htmlref{Mapping}{Mapping} read from a fitswcs\_imaging is written back as one; other Mappings are not.
+\item A new grf3d module, grf3d\_log (libast\_grf3d\_log), implements the 3D graphics interface with no external graphics library.
+  It writes one line per graphics call to a log file and can optionally draw the calls into an SVG file through an orthographic or perspective camera.
+  It lets the test suite check \htmlref{Plot3D}{Plot3D} output against reference logs, and gives other implementations of the interface an oracle to reproduce.
+\end{enumerate}
+
+\subsubsection{Hardening Against Corrupt and Malicious Input}
+
+\begin{enumerate}
+\item Every object loader now checks what it reads from a dump: the class and number of axes of each component object, the sizes of arrays, the range of integers, axis permutation arrays, and the consistency of a \htmlref{FrameSet}{FrameSet}'s node graph.
+  \htmlref{astRead}{astRead} reports an error for an inconsistent dump instead of using it.
+  Fuzzing the dumps used by the test suite found about sixty distinct faults, and all those that crashed or corrupted memory are fixed.
+\item A FITS header is rejected if WCSAXES is outside 1 to 999, if a CTYPE value has fewer than three characters, if an IRAF WAT card has no string value, or if SIP distortion is declared with fewer than two WCS axes.
+  astGetFitsI and astGetFitsK no longer convert a floating point value that is too large for the integer type.
+\item Malformed MOC text and binary data (an order or NPIX out of range, digits that overflow, a range that ends before it starts, unterminated JSON) are reported as errors and leave the \htmlref{Moc}{Moc} unchanged.
+\item Writes beyond the end of fixed-size buffers have been fixed throughout the library: in error and warning messages, attribute names and values given to \htmlref{astSet}{astSet} and astSetC, default Labels, Symbols, Titles and Domains, values formatted with a large Digits, \htmlref{FitsDigits}{FitsDigits} or Format width, huge angles, ``iso.n'' dates, FITS header cards and string keywords, STC-S, XML and YAML text, and \htmlref{Table}{Table} column names.
+  A value that does not fit is truncated or reported as an error.
+\item Several ways of making AST loop or recurse without limit are fixed: \htmlref{astSimplify}{astSimplify} on a \htmlref{Mapping}{Mapping} with an infinite coefficient, bringing a very large angle into range, \htmlref{astRate}{astRate} near zero, the bounds of an empty or whole-sky Moc, a \htmlref{Polygon}{Polygon} with an infinite vertex, the grid of a \htmlref{Box}{Box} with no width on an axis, \htmlref{astOverlap}{astOverlap} on a \htmlref{Region}{Region} with no boundary mesh, and NormUnit for a Unit such as ``2/m''.
+\item A date with an invalid month or year, such as ``2012-13-01'', is rejected by \htmlref{astUnformat}{astUnformat} and by the \htmlref{Epoch}{Epoch}, \htmlref{Equinox}{Equinox} and \htmlref{TimeOrigin}{TimeOrigin} attributes.
+\item Memory leaks in the \htmlref{YamlChan}{YamlChan} class and the XphMap loader are fixed, and an allocation whose size overflows is reported as an error.
+\end{enumerate}
+
+\subsubsection{Performance}
+
+\begin{enumerate}
+\item Writing a \htmlref{FrameSet}{FrameSet} to a \htmlref{FitsChan}{FitsChan} took a time that grew faster than the factorial of the number of WCS axes when two axes were coupled by a rotation or a celestial projection, as in any header with more WCS axes than pixel axes.
+  A nine-axis header that took minutes now takes a fraction of a second.
+  \htmlref{astMapSplit}{astMapSplit} had the same cost.
+\item \htmlref{astAddRegion}{astAddRegion} and \htmlref{astAddPixelMask$<$X$>$}{astAddPixelMask$<$X$>$} no longer use time and memory in proportion to the number of cells of the initial grid within the bounding box of the \htmlref{Region}{Region} or pixel array.
+  The \htmlref{Moc}{Moc} of a \htmlref{Circle}{Circle} of radius 80 degrees needed 1.5 GB at order 14, and would have needed hundreds of GB at order 18.
+  The default \htmlref{MinOrder}{MinOrder} remains \htmlref{MaxOrder}{MaxOrder}-5, as it always has been; its documentation said MaxOrder-4.
+\item A range of cells in a string MOC is no longer expanded into its individual cells as it is read.
+\end{enumerate}
+
+\subsubsection{Serialisation Fixes}
+
+\begin{enumerate}
+\item Several objects could be written by a \htmlref{Channel}{Channel} but not read back.
+  These now round-trip: a \htmlref{FitsChan}{FitsChan} with \htmlref{SipReplace}{SipReplace} set, with 64-bit integer cards, or with \htmlref{PolyTan}{PolyTan} or \htmlref{SipOK}{SipOK} unset; a \htmlref{YamlChan}{YamlChan} using the NATIVE encoding; a \htmlref{FluxFrame}{FluxFrame} describing surface brightness per unit wavelength; a \htmlref{Region}{Region} with \htmlref{Adaptive}{Adaptive} set to zero, or with an uncertainty in a different \htmlref{Frame}{Frame}; an \htmlref{IntraMap}{IntraMap} with an unset \htmlref{IntraFlag}{IntraFlag}; an \htmlref{StcObsDataLocation}{StcObsDataLocation} with no observatory position; and a \htmlref{MocChan}{MocChan}, whose \htmlref{MocFormat}{MocFormat} was dumped the wrong way round (old dumps are still read correctly).
+\item A \htmlref{FrameSet}{FrameSet} dump with \htmlref{Current}{Current} set to zero loads with Current unset, and a \htmlref{SkyFrame}{SkyFrame} dump that does not describe its axes gets proper sky axes.
+\item Writing a FrameSet to a FitsChan:
+  \begin{itemize}
+  \item a write that fails no longer removes cards that were in the FitsChan beforehand, and does remove the cards it had added;
+  \item the absolute description of an offset sky system is no longer written under a letter that another Frame has claimed through its \htmlref{Ident}{Ident};
+  \item FITS-PC alternate axis descriptions are written when MJD-OBS is set, and a secondary description that has parameters the primary lacks is not;
+  \item DATE-OBS is not written for an epoch that has no calendar date, and the AIPS, IRAF and CLASS encodings keep an existing MJD-OBS consistent with the DATE-OBS they write;
+  \item a padded TIMESYS value is recognised, a -TAB axis stores a zero CRVAL, and a spectral axis written in non-default units has consistent CRVAL and CDELT values;
+  \item a negative value formatted with many digits keeps its sign, WCSNAME and keyword comments are compared correctly, and FITS-CLASS accepts a LONPOLE of 180 degrees;
+  \item crashes and out-of-bounds accesses when writing unusual FrameSets (-TAB axes, SIP polynomials, more alternates than there are letters, long Symbols, compound Mappings with an Ident) are fixed.
+  \end{itemize}
+\item Reading a FITS header:
+  \begin{itemize}
+  \item a missing or non-numeric CDELT is treated the same way whether or not the library was built with optimisation;
+  \item a celestial axis without a partner is rejected with an error that says what is wrong;
+  \item a -LOG axis with a zero CRVAL no longer crashes, and a -TAB description with a single tabular celestial axis is handled;
+  \item a FITS-CLASS header with no CRVAL uses zero rather than an uninitialised value;
+  \item CONTINUE cards and complex values are converted correctly, and column definitions read into a \htmlref{FitsTable}{FitsTable} are correct.
+  \end{itemize}
+\item \htmlref{astEmptyFits}{astEmptyFits}, \htmlref{astPutCards}{astPutCards} and \htmlref{astWriteFits}{astWriteFits} no longer reset the \htmlref{Warnings}{Warnings} and \htmlref{FitsAxisOrder}{FitsAxisOrder} attributes, and \htmlref{astRemoveTables}{astRemoveTables} with a blank key removes every table.
+\end{enumerate}
+
+\subsubsection{Other Bug Fixes}
+
+\begin{enumerate}
+\item \htmlref{astSimplify}{astSimplify} could return a \htmlref{Mapping}{Mapping} that did not do the same as the one supplied, in a number of cases involving MatrixMaps, WinMaps, PermMaps, WcsMaps, PolyMaps, ChebyMaps, PcdMaps, SwitchMaps and TranMaps.
+  These are fixed, and astSimplify now reports an error if the Mappings it is asked to merge in series do not fit together.
+\item astEqual now compares every operation of two MathMaps, the inverse coefficients of two PolyMaps, every projection parameter of two WcsMaps, and both the \htmlref{Region}{Region} count and the bad value of two SelectorMaps.
+  A \htmlref{CmpFrame}{CmpFrame} holding a Region as a component now compares equal to a copy of itself, as does any object holding one, such as a \htmlref{Plot3D}{Plot3D}.
+\item \htmlref{astRate}{astRate} gives the right value for an inverted \htmlref{TimeMap}{TimeMap} or \htmlref{SplineMap}{SplineMap}, \htmlref{astChebyDomain}{astChebyDomain} works for an inverted \htmlref{ChebyMap}{ChebyMap}, \htmlref{astPolyCoeffs}{astPolyCoeffs} returns the right coefficients for an inverted \htmlref{PolyMap}{PolyMap}, an inverted \htmlref{RateMap}{RateMap} reports that the transformation is not defined rather than crashing, and the inverse of a \htmlref{LutMap}{LutMap} no longer reads before the start of its table.
+\item Many fixes to Regions: \htmlref{astOverlap}{astOverlap}, \htmlref{astGetRegionBounds}{astGetRegionBounds}, \htmlref{astGetRegionMesh}{astGetRegionMesh}, \htmlref{astMapRegion}{astMapRegion}, \htmlref{astMask$<$X$>$}{astMask$<$X$>$} and Region uncertainties now behave correctly for Regions with no width or no upper limit on an axis, Regions mapped into a \htmlref{Frame}{Frame} with a different number of axes, negated Regions, and Regions on a CmpFrame whose components differ in size or class.
+  A negated \htmlref{Stc}{Stc} behaves as negated, a \htmlref{CmpRegion}{CmpRegion} holding an XOR is written correctly to STC-S, an \htmlref{Ellipse}{Ellipse} can be used as an uncertainty, and a string attribute set through a Region keeps its case and may contain ``\%'', a comma or quotes.
+\item A position could be reported as inside a \htmlref{Polygon}{Polygon} on the sky when it was outside, if the line to it from the middle of the Polygon passed exactly through a vertex.
+\item The \htmlref{Moc}{Moc} class now handles Regions that touch the HEALPix cut meridians (RA 0, 6, 12 and 18 hours) or the poles, and Regions covering half the sky or more, which used to fail or lose cells.
+  A \htmlref{MaxOrder}{MaxOrder} of zero is accepted, positions on the edge of the sky are tested consistently, and the mesh no longer depends on the platform's qsort.
+\item A \htmlref{SpecFrame}{SpecFrame} conversion with \htmlref{AlignSpecOffset}{AlignSpecOffset} set in a wavelength system no longer gives bad values, a \htmlref{FluxFrame}{FluxFrame} accepts ``\htmlref{System}{System}=SFCBRW'', an axis picked from a \htmlref{SkyFrame}{SkyFrame} keeps its Unit, a CmpFrame with permuted axes resolves vectors and builds its interior grid in the right axis order, adding a \htmlref{FrameSet}{FrameSet} variant leaves an unset \htmlref{Domain}{Domain} unset, and the NormUnit of a Unit such as ``2*m'' is no longer blank.
+\item \htmlref{Plot}{Plot} and Plot3D: a Plot3D no longer fails in \htmlref{astGrid}{astGrid} for some \htmlref{RootCorner}{RootCorner} values, the error for a Plot method a Plot3D does not support names the method, ForceExterior is initialised as unset, tick values supplied through astSetTickValues are read correctly, splitting an axis label into fields and drawing a calendar date axis no longer read out of bounds, and a copied Plot has its own graphics context.
+\item \htmlref{astSpecAdd}{astSpecAdd} no longer reads past the end of its argument array for the heliocentric frequency conversions, and the public astPointSet constructor no longer reads a status argument it is not given, which crashed any program that called it.
+\item \htmlref{YamlChan}{YamlChan} fixes: the linear1d transform used the wrong property; observer earth locations were not recognised on reading and were written in a form that could not be read back; a crash and a spurious error when writing some WCS objects to ASDF were caused by mishandled degree/radian conversions; and the recognised ASDF schema versions have been updated.
+\end{enumerate}
+
+\subsubsection{Build and Test Changes}
+
+\begin{enumerate}
+\item The ast\_cpp wrapper script has been removed.
+  The makeh script that generates ast.h now runs the C preprocessor directly and honours the CPP environment variable when the default ``cc -E'' is unsuitable.
+  This lets AST build in sandboxed environments such as Homebrew.
+\item The test suite has been extended considerably, including tests that check each class loader against corrupt dumps, the \htmlref{Moc}{Moc} class against the CDS HEALPix library, \htmlref{Plot3D}{Plot3D} output against reference logs, and the simplification and transformation of many Mappings against a fixture corpus.
+\end{enumerate}
+
+\subsection{\xlabel{changes}\xlabel{list_of_most_recent_changes}Changes Introduced in V9.7.0}
+The following describes the most significant changes which have
+occurred in the AST library between versions V9.6.0 and V9.7.0 (the
+current version):
+
+This release concentrates on speed and on agreement with other software.
+The classes of \htmlref{Mapping}{Mapping} that take most of the time for a modern camera are between 2 and 37 times faster for large numbers of points, with no loss of accuracy.
+The way that AST reads and writes FITS-WCS headers has been compared with WCSLIB, and every difference that was not deliberate has been removed, except for the one described under CUNITi below.
+Many faults in the reading and writing of ASDF files by a \htmlref{YamlChan}{YamlChan} have also been fixed.
+
+\subsubsection{IMPORTANT - Changes That May Break Existing Code}
+
+\begin{enumerate}
+\item
+  Setting \htmlref{IterInverse}{IterInverse} to a non-zero value on a \htmlref{PolyMap}{PolyMap} or \htmlref{ChebyMap}{ChebyMap} with no forward transformation, a non-positive or non-finite \htmlref{TolInverse}{TolInverse}, or a negative \htmlref{NiterInverse}{NiterInverse} now reports an error.
+\item
+  Strings returned by functions such as astGetC, \htmlref{astFormat}{astFormat}, \htmlref{astMapKey}{astMapKey} and astGetFitsS are now freed when the thread that called the function exits.
+  Code that passes such a string to another thread, for instance as the return value of the thread, must now make a copy of it first.
+\end{enumerate}
+
+\subsubsection{Changes in Behaviour}
+
+\begin{enumerate}
+\item
+  The CUNITi keywords of celestial axes are now honoured when reading a FITS header, except for axes that use the -TAB algorithm, so CRVALi and CDELTi can be in units such as arcseconds.
+  The FITS Standard requires degrees, but headers with other units are common.
+  A value that is not a unit of angle is treated as degrees, and reported by the new ``BadUnit'' condition of the \htmlref{Warnings}{Warnings} attribute, which is on by default.
+  Writing a \htmlref{FrameSet}{FrameSet} over a header with CUNITi cards on its celestial axes changes them to ``deg''.
+\item
+  A header with the AIPS GLS projection and a non-zero reference latitude is now read with the graticule upright, as AIPS defines it, and so is a FITS-CLASS header with no projection code.
+  Positions were wrong by up to 11 arc-seconds at two degrees from a reference position at a latitude of 5 degrees, and by tens of degrees in some all-sky images.
+  A GLS header with CDi\_j, CDiiijjj or PCiiijjj keywords is still read as SFL, which is what IRAF and the FITS-PC encoding mean by it.
+\item
+  The projection parameters PVi\_1 and PVi\_2 of the longitude axis, which give the native coordinates of the fiducial point, are now used if PVi\_0 is zero or missing, as FITS-WCS paper II requires and WCSLIB does.
+  They are ignored if PVi\_0 is missing and PVi\_2 is zero in an azimuthal projection such as TAN or SIN, since they would put the image 90 degrees from its stated position.
+  The ``BadPV'' condition of the Warnings attribute reports this.
+\item
+  The default value of LONPOLE now includes the native longitude given by PVi\_1, as in version 4.0 of the FITS Standard.
+  An image with a non-zero PVi\_1 but no LONPOLE keyword was previously read as if rotated about its reference pixel.
+\item
+  The VELREF keyword is now used when reading a header with the FITS-AIPS or FITS-AIPS++ encoding, for the standard of rest and to choose between radio and optical velocities, and a CTYPE of ``FELO'' is now recognised.
+  These encodings also now write VELREF, and use ``VELO'' for an axis that is linear in optical velocity.
+  They used ``FELO'', which describes an axis that is linear in frequency.
+\item
+  The polynomial that \htmlref{astRead}{astRead} fits to the inverse of a SIP distortion is now accurate to 0.01 pixels over the image and a margin of a tenth of its size.
+  It could be wrong by a few hundredths of a pixel, or by many pixels if the reference pixel was far outside the image.
+  The inverse is found by iteration if no fit is good enough, or if the image is very small or its size is not known.
+  Setting the \htmlref{SipReplace}{SipReplace} attribute to the new value of -1 always uses iteration, which is accurate at any distance from the image but takes up to a half longer.
+\item
+  The COBE quadrilateralized spherical cube projection (FITS code CSC) now gives the same results as current versions of WCSLIB.
+  It used single precision, which caused errors of up to 3 arcseconds near the centres of the two polar faces, and a few hundredths of an arcsecond elsewhere.
+\item
+  The scale of a non-linear spectral axis, such as one with a CTYPE of ``VRAD-V2F'', ``VOPT-F2W'' or ``WAVE-GRI'', is now found from an exact derivative when a FITS header is read or written.
+  This can change it by about one part in a million.
+  \htmlref{astRate}{astRate} also returns the exact derivative of a \htmlref{GrismMap}{GrismMap} or of the spectral axis of a \htmlref{SpecMap}{SpecMap}, which could be wrong by 4 per cent for a radio or optical velocity of zero.
+\item
+  \htmlref{astWrite}{astWrite} no longer writes a FITS-WCS header that cannot describe the FrameSet.
+  It now refuses an array with a pixel axis that has no effect on the world coordinates, unless the \htmlref{FitsChan}{FitsChan} shows that the axis has a single pixel, and a FrameSet in which the effect of moving along one pixel axis depends on the position on another.
+\item
+  Precession no longer includes the frame bias between the ICRS and the mean equator and equinox of J2000.0, and now agrees with ERFA.
+  This changes conversions between FK5 coordinates of different equinoxes, and between FK5 and ecliptic coordinates, by up to 23 milli-arcseconds.
+  Between two epochs from 1900 to 2100 there were also errors of up to 47 milli-arcseconds if neither was 2000.0.
+  The fault is in the palPrec function of the PAL library, a corrected copy of which is included in AST.
+\item
+  A square \htmlref{ChebyMap}{ChebyMap} with forward coefficients but no inverse coefficients now has an iterative inverse by default, including one read from an older dump.
+  Positions that cannot be solved within the domain of the forward transformation are returned as AST\_\_BAD.
+  \htmlref{IterInverse}{IterInverse} can disable the iteration, or select it instead of an explicit inverse.
+  \htmlref{NiterInverse}{NiterInverse} defaults to ten, and \htmlref{TolInverse}{TolInverse} to 1e-6 of the half-width of the domain of each input.
+  FitsChan no longer writes SIP headers for FrameSets containing a ChebyMap.
+\item
+  The results of \htmlref{PolyMap}{PolyMap}, ChebyMap, \htmlref{SplineMap}{SplineMap} and \htmlref{SphMap}{SphMap} may differ from those of earlier releases in the last digits.
+  With GCC or Clang, the forward transformations of PolyMap and ChebyMap now give the same results on all processors.
+  SplineMap (forward) and SphMap (for ordinary coordinates) do so on all processors with a fused multiply-add, which are 64-bit ARM processors and x86-64 processors with AVX2.
+\item
+  The inverse of a SplineMap no longer depends on the other positions transformed in the same call, and is always bad for an infinite value.
+  astRate gives a bad value if all the knots on either axis of a SplineMap coincide, whatever the order of the spline.
+\item
+  \htmlref{astAddRegion}{astAddRegion} now finds the cells of a \htmlref{Region}{Region} by sampling its boundary.
+  The \htmlref{Moc}{Moc} holds the cells whose centres are inside the Region whatever the value of \htmlref{MinOrder}{MinOrder}, which now affects only the time taken.
+  A Moc may gain small or thin features that the old search missed, and may lose a few cells whose centres it did not test.
+  A cell with its centre exactly on the boundary of a Region that covers most of the sky is now included if the Region is closed and left out if it is open, rather than the opposite.
+\item
+  Masking the inside of a Region with \htmlref{astMask$<$X$>$}{astMask$<$X$>$} now honours the \htmlref{Closed}{Closed} attribute, so points on the boundary are masked if the Region is closed (the default) but not if it is open.
+  The boundary of a closed Region was previously in neither the inside nor the outside mask.
+\item
+  A \htmlref{MathMap}{MathMap} now takes a NaN as a bad value, whether it is supplied as a coordinate or results from an operation such as the difference of two infinities.
+  The isbad function is true for it, and it is never returned as a result.
+  An infinity is still a good value.
+\item
+  The AST shared library now stays in memory until the process ends, if AST was built with thread support and the system provides dladdr.
+  Calling dlclose on it, or on a plugin that uses it, no longer unloads it, because AST has to free a thread's data when the thread exits.
+\end{enumerate}
+
+\subsubsection{New Features}
+
+\begin{enumerate}
+\item
+  \htmlref{astClone}{astClone} can now be used on an \htmlref{Object}{Object} that is locked by another thread, so a thread can get its own pointer to the Object and pass it to \htmlref{astLock}{astLock} to wait until the Object is available.
+  Previously the thread that had locked the Object had to make the pointers in advance.
+\end{enumerate}
+
+\subsubsection{Hardening Against Corrupt Input}
+
+\begin{enumerate}
+\item
+  Reading an invalid ASDF file with a \htmlref{YamlChan}{YamlChan} could crash, read or write outside an array, or allocate a very large amount of memory.
+  \htmlref{astRead}{astRead} now reports an error and returns a null pointer.
+\item
+  The following no longer crash, or read or write outside a buffer:
+
+  \begin{itemize}
+  \item
+    reading incomplete or malformed text with a \htmlref{StcsChan}{StcsChan};
+  \item
+    reading a line of 51 or 52 characters that a \htmlref{Channel}{Channel} cannot interpret;
+  \item
+    reading a dump with a Channel, or with a YamlChan in the NATIVE encoding, if an item named Begin, IsA or End has an \htmlref{Object}{Object} as its value, or if the value of an item is a YAML mapping or sequence that is not an AST Object;
+  \item
+    reading the native dump of a YamlChan that has the \htmlref{PreserveName}{PreserveName} or \htmlref{VerboseRead}{VerboseRead} attribute set, which still cannot be read but now reports an error;
+  \item
+    using the iterative inverse of a \htmlref{PolyMap}{PolyMap} or \htmlref{ChebyMap}{ChebyMap} that was read from a dump and has a forward transformation without any terms;
+  \item
+    converting between two Frames with the ActiveUnit flag set if a Unit attribute holds only parentheses, as from CUNIT1 = `()';
+  \item
+    reporting an error in a units string such as ``sqrt()'';
+  \item
+    writing a \htmlref{FrameSet}{FrameSet} with a polynomial distortion that has no inverse at the reference point of the image, or has extremely large linear terms.
+  \end{itemize}
+\end{enumerate}
+
+\subsubsection{Performance}
+
+\begin{enumerate}
+\item
+  Transforming large numbers of points is much faster, with no build option and with any recent version of GCC or Clang.
+  For 65536 points, the gains since V9.6.0 on an Apple M1 Ultra, with those on an AMD EPYC 9555 in brackets, are:
+
+  \begin{itemize}
+  \item
+    \htmlref{PolyMap}{PolyMap}: 10 to 18 times (13 to 21), and 5 to 11 times (3 to 8) for its iterative inverse;
+  \item
+    \htmlref{ChebyMap}{ChebyMap}: 11 times (11);
+  \item
+    cubic \htmlref{SplineMap}{SplineMap}, for points in the order of the pixels of an image: 12 times (25), and 20 times (37) for its inverse;
+  \item
+    cubic SplineMap, for points in random order: 5 times (8), and 11 times (18) for its inverse;
+  \item
+    \htmlref{MatrixMap}{MatrixMap} with a full matrix: 5 times (3);
+  \item
+    \htmlref{SphMap}{SphMap}: 4.4 times (10) from Cartesian to spherical coordinates, and 2.5 times (12) in the other direction.
+  \end{itemize}
+\item
+  For complete images, the gains on the same two processors are:
+
+  \begin{itemize}
+  \item
+    a detector of LSSTCam, the camera of the Vera C. Rubin Observatory, with a SplineMap: 6 to 9 times (10 to 15);
+  \item
+    the Wide Field Instrument of the Roman Space Telescope: 3 times, and 4 times on an EPYC 7713;
+  \item
+    a header with a SIP distortion: about 3 times (3 to 3.5);
+  \item
+    a header with a TPV, TPN, TNX or DSS polynomial that has no terms above third order: 1.8 times to the sky and 1.3 to 1.5 times to pixels, on the M1 Ultra;
+  \item
+    a plain projection: typically 1.2 to 1.5 times (1.8 to 2.3).
+  \end{itemize}
+\item
+  Some things are slower:
+
+  \begin{itemize}
+  \item
+    a \htmlref{MathMap}{MathMap} takes about 10 to 15 per cent longer, or up to 30 per cent for a short expression such as one that describes a logarithmic spectral axis, because it now recognises a NaN as a bad value;
+  \item
+    an image in which half or more of the pixels are outside the map can take up to 1.4 times as long to transform to world coordinates on the M1 Ultra;
+  \item
+    \htmlref{astAddRegion}{astAddRegion} takes up to about twice as long for a simple \htmlref{Region}{Region}, such as a single \htmlref{Circle}{Circle}, with the default \htmlref{MinOrder}{MinOrder}.
+  \end{itemize}
+\item
+  Small numbers of points take about the same time as before, except that a SplineMap and the iterative inverse of a PolyMap are faster even for a single point.
+  A program with many points to transform should pass them all in one call.
+\item
+  The \htmlref{Mapping}{Mapping} that \htmlref{astConvert}{astConvert} finds between the pixels of two images with the same projection is now linear, and so exact and about a hundred times faster, or more, if only one of the images has a projection parameter with its default value or the LONPOLE and LATPOLE keywords, which Astropy writes in every header.
+\item
+  astAddRegion is faster for complicated Regions and for high values of MinOrder.
+  At \htmlref{MaxOrder}{MaxOrder} 12, a compound of five Circles and a \htmlref{Box}{Box} takes 0.9 seconds rather than 1.4 with the default MinOrder, and 93 seconds rather than 198 if MinOrder is also 12.
+\item
+  \htmlref{astMask$<$X$>$}{astMask$<$X$>$} no longer copies the whole data array when it masks the outside of a Region, or the inside of a negated Region.
+\item
+  \htmlref{astLock}{astLock} is faster, most noticeably for an \htmlref{Object}{Object} that contains many others.
+  Unlocking and locking a typical FITS-WCS \htmlref{FrameSet}{FrameSet} takes about half as long as before.
+\end{enumerate}
+
+\subsubsection{Serialisation Fixes}
+
+\begin{enumerate}
+\item
+  Reading a FITS header:
+
+  \begin{itemize}
+  \item
+    every pixel in a row or column could be given the same position if the SIP distortion of an axis had no term in that axis;
+  \item
+    celestial longitudes were wrong by 180 degrees if the fiducial point was at the native south pole and at a celestial pole, and positions were wrong by up to 2 arcseconds if it was very close to a native pole;
+  \item
+    positions could be wrong or undefined in a CAR projection if the reference pixel was more than 180 degrees from the centre of a rotated image, or if there were no NAXISi cards and the first pixel was just over 180 degrees from the reference pixel.
+  \end{itemize}
+\item
+  Writing a FITS-WCS header:
+
+  \begin{itemize}
+  \item
+    an array with fewer pixel axes than WCS axes, such as the image of a slit or a single spectrum, or with an axis that has a single pixel, could be given a header that was wrong or could not be read back, or none at all;
+  \item
+    an axis described by a look-up table was usually wrong, or not written, if the pixel axes were in a different order from the WCS axes;
+  \item
+    the standard of rest and rest frequency were left out for a nearly linear spectral axis that no FITS-WCS algorithm describes exactly, so a velocity found from it could be wrong by tens of km/s;
+  \item
+    a spectral axis in joules was not written, and one that covers a very small range could be given a CTYPE that does not exist;
+  \item
+    LONPOLE could be wrong, or the image not be written, for the XPH, AZP, SZP and SIN projections with the reference point at a celestial pole or with parameters that make them asymmetrical, and for zenithal projections in which PVi\_0 is 1;
+  \item
+    many TSC, CSC, QSC and HPX images that include pixels beyond the edge of the map were refused, as were some SFL and GLS images centred on a celestial pole;
+  \item
+    CRPIX values were wrong if the matrix that relates pixel to world coordinates had very small elements, as for a cube with rotated sky axes and wavelength in metres;
+  \item
+    unnecessary LONPOLE keywords, which stopped some images from being written with the FITS-IRAF or FITS-AIPS encoding, are no longer written;
+  \item
+    a \htmlref{WcsMap}{WcsMap} of type AST\_\_GLS is written with the code SFL, and a grism that gives no wavelength is no longer written as a -GRI or -GRA axis;
+  \item
+    cards that have no value for the coordinate keywords no longer cause an error.
+  \end{itemize}
+\item
+  Writing a header with a SIP distortion:
+
+  \begin{itemize}
+  \item
+    the reference pixel moved by about 0.01 pixels when a header was read and written again, or by several pixels if the distortion had constant terms;
+  \item
+    the A and B polynomials no longer have constant or linear terms, which the SIP convention does not allow;
+  \item
+    A\_ORDER and B\_ORDER are both always written, with values of at least 2, since other software rejected the header or ignored the distortion otherwise;
+  \item
+    a distortion with no linear terms can be written, and the inverse polynomial is included whenever it can be fitted to within 0.01 pixels everywhere in the image.
+  \end{itemize}
+\item
+  The older encodings:
+
+  \begin{itemize}
+  \item
+    an image with the AIPS GLS projection can be written with the FITS-AIPS or FITS-CLASS encoding whatever its reference position;
+  \item
+    an image in which projection parameters move the reference position is no longer written with an encoding that cannot describe it, which gave positions that could be wrong by several degrees;
+  \item
+    the source velocity found from a FITS-CLASS header was wrong if the reference channel was not at the rest frequency, which could move the spectrum of a distant galaxy by several channels in the local standard of rest;
+  \item
+    a FITS-CLASS header is read correctly if frequency is its only axis, or if it has a STOKES axis between the celestial and frequency axes;
+  \item
+    reading a FITS-CLASS header removes all the CLASS velocity keywords from the \htmlref{FitsChan}{FitsChan}, and the right reference channel is used if the \htmlref{FrameSet}{FrameSet} is written back to it;
+  \item
+    a FITS-WCS header for a spectrum in the rest frame of a source now records the standard of rest of the source if \htmlref{SourceVRF}{SourceVRF} is set but \htmlref{SourceVel}{SourceVel} is not.
+  \end{itemize}
+\item
+  \htmlref{StcsChan}{StcsChan}:
+
+  \begin{itemize}
+  \item
+    a PositionInterval sub-phrase, which AST writes for a \htmlref{Box}{Box} or an \htmlref{Interval}{Interval}, and a time sub-phrase that starts with ``Time'' can now be read;
+  \item
+    a negated \htmlref{NullRegion}{NullRegion} is written as AllSky, so the \htmlref{Region}{Region} that is read from AllSky can be written again;
+  \item
+    a Region with an undefined position is refused with a warning rather than causing a crash.
+  \end{itemize}
+\item
+  Reading ASDF with a \htmlref{YamlChan}{YamlChan}:
+
+  \begin{itemize}
+  \item
+    the ChebyMaps and PolyMaps that a YamlChan writes can be read back, and the rows of a polynomial with more than ten rows are read in the right order;
+  \item
+    a time in byear, jyear or jd format with no prefix, such as an equinox of 2000.0, is no longer taken to be a Modified Julian Date;
+  \item
+    a Legendre or Hermite polynomial is refused, rather than being read as a Chebyshev polynomial;
+  \item
+    a zenithal\_perspective transform is read as an AZP projection rather than SZP, which gave wrong sky coordinates;
+  \item
+    the following can now be read: ndarray-1.2.0 arrays, byear\_str and jyear\_str times, the healpix and healpix\_polar projections, the barycentricmeanecliptic frame, celestial frames with latitude first, and frames of more than ten axes;
+  \item
+    a transform with a custom inverse that is a remap\_axes is given that inverse;
+  \item
+    an unknown tag that is a shortened form of a known one is no longer accepted.
+  \end{itemize}
+\item
+  Writing ASDF with a YamlChan:
+
+  \begin{itemize}
+  \item
+    an \#ASDF\_STANDARD line is written, without which the Python asdf package did not recognise the objects;
+  \item
+    some Mappings were written inverted, including those in a divide, an inverted \htmlref{ZoomMap}{ZoomMap} or \htmlref{PermMap}{PermMap}, and a FrameSet whose path goes up and then down a tree of Frames;
+  \item
+    conversions between degrees and radians are scaled correctly when they are merged with other transforms and with custom inverses;
+  \item
+    a chain or parallel group of Mappings is written as a divide, affine or rotate3d only if it is one;
+  \item
+    PermMaps with constant outputs, frames with some attributes unset, and WcsMaps whose longitude and latitude axes are not the first two are written correctly;
+  \item
+    single values are written as sequences where the ASDF and gwcs schemas require it, and bad values, NaNs, infinities and exponents are written as YAML 1.1 spells them;
+  \item
+    a transform keeps the name given by its \htmlref{ID}{ID} or \htmlref{Ident}{Ident}, and its custom inverse, when several Mappings are written as one;
+  \item
+    the \htmlref{Invert}{Invert} attribute of the \htmlref{Mapping}{Mapping} that is written is no longer set;
+  \item
+    a document longer than 16 KB is no longer broken part way through a line;
+  \item
+    an \htmlref{Object}{Object} that ASDF cannot describe is always refused by returning zero without an error, where it could cause a crash or an error, or be written as something else.
+  \end{itemize}
+\item
+  A YamlChan using the NATIVE encoding now reads and writes strings, floating point values and 64-bit integers exactly, and no longer loses an item that follows a repeated one.
+\item
+  An \htmlref{XmlChan}{XmlChan} with \htmlref{XmlLength}{XmlLength} set no longer loops for ever when a run of text longer than the limit with no space or quote in it follows a line break.
+\item
+  The Norm attribute of a \htmlref{Plot3D}{Plot3D} now survives being written to and read from a \htmlref{Channel}{Channel}, and astEqual compares it.
+\item
+  A \htmlref{Moc}{Moc} dump can now be exchanged between big-endian and little-endian systems.
+  A Moc written on a big-endian system by an earlier version of AST can no longer be read correctly.
+\item
+  Writing an Object that is not a Moc to a \htmlref{MocChan}{MocChan} now returns zero without an error, as documented, rather than using an uninitialised pointer.
+\end{enumerate}
+
+\subsubsection{Bug Fixes}
+
+\begin{enumerate}
+\item
+  \htmlref{astSimplify}{astSimplify} and astEqual treated terms smaller than 1e-12 in a \htmlref{WinMap}{WinMap}, \htmlref{ShiftMap}{ShiftMap}, \htmlref{ZoomMap}{ZoomMap} or \htmlref{MatrixMap}{MatrixMap} as zero, or as equal to each other.
+  Such terms are usual for an axis in SI units, such as a wavelength in metres or an energy in joules, and the result could be a \htmlref{Mapping}{Mapping} that was wrong.
+\item
+  Whether a matrix can be inverted no longer depends on the units of its axes.
+  One with a determinant below 1.0E-20 was taken to be singular, which affected cubes with rotated sky axes and wavelength in metres, the iterative inverses of \htmlref{PolyMap}{PolyMap} and \htmlref{SplineMap}{SplineMap}, the conservation of flux by astResample and astRebinSeq in three or more dimensions, and \htmlref{astQuadApprox}{astQuadApprox} for a small region.
+  A singular matrix that rounding errors had made look invertible is now recognised.
+\item
+  \htmlref{astConvert}{astConvert} no longer ignores a difference of less than about 3 milliarcseconds between the reference points of two images, which could put images made by very long baseline interferometry many pixels out of alignment.
+\item
+  astSimplify now cancels a \htmlref{GrismMap}{GrismMap} only with the inverse of the same grism, cancels a MatrixMap with its own inverse whatever the units of its axes, and replaces a rotation between two SphMaps with a shift in longitude whenever their \htmlref{PolarLong}{PolarLong} values allow it.
+\item
+  In the XPH (polar HEALPix) projection, the celestial coordinates of the reference pixel and of the native south pole are no longer NaN, and a position directly above the reference pixel is no longer transformed to a pixel on the wrong side of the image.
+\item
+  A sky position could be given the wrong pixel coordinates, by thousands of pixels and with no error, in an image that has a TPV, TPN or TNX distortion and is far from its reference point, as the outer detectors of a wide-field camera are.
+  With these distortions or a DSS header, the coordinates could also be bad in the row and column of the reference pixel.
+  The conversion from pixels to the sky was not affected.
+\item
+  \htmlref{astTran1}{astTran1}, \htmlref{astTran2}{astTran2}, \htmlref{astTranN}{astTranN} and \htmlref{astTranP}{astTranP} gave wrong results, with no error, for a \htmlref{MathMap}{MathMap}, a SplineMap or the iterative inverse of a PolyMap or \htmlref{ChebyMap}{ChebyMap} if the output arrays were the input arrays.
+  One result was that the Circles in some STC-X documents were read with the wrong centre and radius.
+\item
+  A ChebyMap no longer returns bad values for positions on the bounds of its own bounding box.
+  \htmlref{astPolyTran}{astPolyTran} can fit a ChebyMap whose bounds were given in descending order, and reports an error for one with three or more axes rather than overrunning the stack.
+\item
+  astRebinSeq now returns the bad value for output pixels that receive no data when only one output pixel receives any.
+  The wlim argument was also applied slightly too leniently if an odd number of output pixels received data.
+\item
+  astQuadApprox now gives an accurate fit to a region that is far from the origin compared with its size.
+\item
+  A grid line or other curve that crosses a gap in the sky, such as the space between two facets of an HPX projection or the seam at the edge of an Aitoff projection near a pole, is no longer drawn as a straight line across the gap.
+\item
+  A \htmlref{Plot3D}{Plot3D} attribute qualified by a plane suffix, such as ``Colour\_XZ(Axes)'', now reaches the \htmlref{Plot}{Plot} for the plane it names.
+  The \_XZ and \_YZ suffixes were swapped.
+\item
+  The PLplot graphics module now returns the current value of a graphics attribute, so the colour, width, style, font or size given to one part of a plot is no longer used for the parts drawn after it.
+\item
+  Threads:
+
+  \begin{itemize}
+  \item
+    a thread that uses AST no longer leaks about 140 kB of memory, and the strings and other memory that AST had cached for it, when it exits;
+  \item
+    reading MJD values from FITS headers, using the \htmlref{ObsLat}{ObsLat}, \htmlref{ObsLon}{ObsLon}, \htmlref{RefRA}{RefRA} and \htmlref{RefDec}{RefDec} attributes, using a Plot3D, and using a class or the sinc and sombrero kernels of astResample and astRebin for the first time are now safe in several threads at once;
+  \item
+    \htmlref{astLock}{astLock} no longer deadlocks when several threads are waiting for the same \htmlref{Object}{Object}, and calling \htmlref{astUnlock}{astUnlock} on an Object that is locked by another thread always reports an error, where it could crash.
+  \end{itemize}
+\item
+  \htmlref{astAddRegion}{astAddRegion} and \htmlref{astAddPixelMask$<$X$>$}{astAddPixelMask$<$X$>$} now report an error if the celestial coordinates of the supplied \htmlref{Region}{Region} or \htmlref{FrameSet}{FrameSet} cannot be converted to ICRS, instead of crashing or adding the wrong cells.
+  astAddPixelMask$<$X$>$ leaves the \htmlref{Moc}{Moc} unchanged if the operation code is invalid.
+\item
+  On systems where a long or a pointer has 32 bits, the Moc class now accepts valid HEALPix cells at order 15 and above.
+\item
+  Using a blank units string no longer corrupts the memory allocator on some big-endian systems.
+\item
+  \htmlref{astMapPutElem$<$X$>$}{astMapPutElem$<$X$>$} no longer leaves an uninitialised element in a \htmlref{KeyMap}{KeyMap} entry when it cannot convert a value to the data type of the entry, which made deleting the KeyMap crash.
+\item
+  Deleting a copy of a \htmlref{YamlChan}{YamlChan} that had read a document no longer frees memory that the original still uses.
+\item
+  The gauss function of a MathMap no longer loops for ever if its mean is positive infinity and its standard deviation is zero.
+\item
+  Memory leaks have been fixed in astSimplify, \htmlref{astWrite}{astWrite} and TranMaps, and in the writing of STC-S and ASDF.
+\item
+  The stcschan-demo4 and stcschan-demo5 example programs now display the warnings issued while reading or writing an STC-S description.
+\end{enumerate}
+
+\subsubsection{Documentation}
+
+\begin{enumerate}
+\item
+  The documentation of \htmlref{astTran1}{astTran1}, \htmlref{astTran2}{astTran2}, \htmlref{astTranN}{astTranN} and \htmlref{astTranP}{astTranP} now says when the output arrays may be the input arrays.
+\item
+  SUN/210 now says that a \htmlref{FrameSet}{FrameSet} with a SIP distortion can be written to a FITS-WCS header, and when.
+\item
+  The docs/reports directory of the git repository has two new reports.
+  One is on the speed and accuracy of this release and how the gains were made, and the other is on the comparison with WCSLIB and the differences that remain.
+\end{enumerate}
+
+\subsubsection{Build and Test Changes}
+
+\begin{enumerate}
+\item
+  The CMake option AST\_ENABLE\_WARNINGS no longer gives any warnings with GCC or Clang.
+  The new option AST\_WARNINGS\_AS\_ERRORS makes any warning an error, and the new option AST\_ENABLE\_THREAD\_SANITIZER builds AST and its tests to find data races.
+\item
+  The test suite passes on i386 and s390x systems, and no longer needs PATH\_MAX, which GNU Hurd does not define.
+\item
+  The test suite now compares its FITS headers, and those that AST writes, with WCSLIB.
+  This needs a CMake build, and a Python with astropy and numpy.
+\item
+  The test suite now checks every grid line that \htmlref{astGrid}{astGrid} draws, in every projection, and has collections of STC-S, XML, STC-X, ASDF and grism documents.
+\item
+  The new script perf/compare\_versions.py compares the speed and accuracy of two versions of AST.
+\item
+  The autotools bootstrap no longer gives a warning about AC\_PROG\_FC, and make check is faster on Linux.
+\item
+  Release notes are now assembled by towncrier from fragments in the newsfragments directory, as RELEASING.md describes.
+\end{enumerate}
+
+Programs which are statically linked will need to be re-linked in
+order to take advantage of these new facilities.
 
 \end{document}

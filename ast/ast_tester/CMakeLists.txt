@@ -36,11 +36,11 @@ set(TEST_INCLUDES
 # libast crashes on null function pointers at runtime.
 set(TEST_LIBS
     ast
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err>
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_2.0>
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_3.2>
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_5.6>
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_2.0-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_3.2-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_5.6-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
     m
 )
 
@@ -203,13 +203,13 @@ function(ast_add_test name)
     endif()
     add_executable(${name} ${T_SOURCES})
     target_include_directories(${name} PRIVATE ${TEST_INCLUDES})
-    
+
     if(T_NO_DEFAULT_GRF_LIBS)
-        set(TARGET_LIBS ast $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err> ${T_EXTRA_LIBS} m)
+        set(TARGET_LIBS ast $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err-static> ${T_EXTRA_LIBS} m)
     else()
         set(TARGET_LIBS ${TEST_LIBS} ${T_EXTRA_LIBS})
     endif()
-    
+
     target_link_libraries(${name} PRIVATE ${TARGET_LIBS})
     target_compile_definitions(${name} PRIVATE HAVE_CONFIG_H)
     # A test that reaches the protected Mapping flags through the internal
@@ -306,11 +306,20 @@ set(_oracle_overrides
 #
 # The file name and the test name differ for one of them: the oracle file is
 # simplify_fixtures.oracle but the test has always been transform_oracle_simplify.
+# Each check also scans the corpus its oracle was generated from (the same
+# directories and suffixes gen_transform_oracle uses) and fails on any fixture
+# that has a transform but no section, so an oracle cannot silently go stale
+# when fixtures are added.
 foreach(_orc simplify_fixtures headers framesets)
     if(_orc STREQUAL "simplify_fixtures")
         set(_tname "simplify")
+        set(_corpus --corpus "simplify:.map" --corpus "simplify:.simp")
+    elseif(_orc STREQUAL "headers")
+        set(_tname "${_orc}")
+        set(_corpus --corpus ":.head")
     else()
         set(_tname "${_orc}")
+        set(_corpus --corpus ":.ast")
     endif()
     ast_fixture_status("oracle" "oracle/${_orc}.oracle" _orc_ok)
     if(_orc_ok)
@@ -318,7 +327,9 @@ foreach(_orc simplify_fixtures headers framesets)
                  COMMAND check_transform_oracle
                          "${AST_FIXTURE_BINARY_ROOT}"
                          "${AST_FIXTURE_BINARY_ROOT}/oracle/${_orc}.oracle"
-                         "${_oracle_overrides}")
+                         "${_oracle_overrides}"
+                         --corpus-root "${AST_FIXTURE_SOURCE_ROOT}"
+                         ${_corpus})
         if(AST_ENABLE_SANITIZERS)
             set_tests_properties(transform_oracle_${_tname} PROPERTIES
                 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
@@ -328,14 +339,147 @@ foreach(_orc simplify_fixtures headers framesets)
     endif()
 endforeach()
 
+# The coverage check must be able to fail: point the header oracle at the
+# testcmpmap dumps, which it does not cover, and require a NOSECTION report.
+# programs/testcmpmap ships in the default distribution.
+ast_fixture_status("oracle" "oracle/headers.oracle" _orc_ok)
+if(_orc_ok)
+    add_test(NAME transform_oracle_coverage_negative
+             COMMAND ${CMAKE_COMMAND}
+                 "-DCHECKER=$<TARGET_FILE:check_transform_oracle>"
+                 "-DROOT=${AST_FIXTURE_BINARY_ROOT}"
+                 "-DORACLE=${AST_FIXTURE_BINARY_ROOT}/oracle/headers.oracle"
+                 "-DOVERRIDES=${_oracle_overrides}"
+                 "-DCORPUS_ROOT=${AST_FIXTURE_SOURCE_ROOT}"
+                 "-DCORPUS=programs/testcmpmap:.ast"
+                 "-DEXPECT=NOSECTION programs/testcmpmap/splittest1.ast"
+                 -P "${CMAKE_SOURCE_DIR}/cmake/run_oracle_coverage_negative.cmake")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(transform_oracle_coverage_negative PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(transform_oracle_coverage_negative)
+endif()
+
+# --- Cross-validation of the header oracle against wcslib (astropy) ---
+# wcsdiff.py re-reads every header fixture with astropy's wcslib wrapper and
+# compares its transforms with the values the oracle recorded for this
+# library, failing when a header's classification differs from the committed
+# expectations file.  Both tests need a Python with numpy and astropy; without
+# one they are registered as skipped, like the oracle tests without their
+# fixtures.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+set(_wcsdiff_python FALSE)
+if(Python3_Interpreter_FOUND)
+    execute_process(COMMAND "${Python3_EXECUTABLE}" -I -B -c "import astropy, numpy"
+                    RESULT_VARIABLE _wcsdiff_rc OUTPUT_QUIET ERROR_QUIET)
+    if(_wcsdiff_rc EQUAL 0)
+        set(_wcsdiff_python TRUE)
+    endif()
+endif()
+ast_fixture_status("oracle" "oracle/headers.oracle" _wcsdiff_oracle_ok)
+ast_fixture_status("oracle" "oracle/wcsdiff-expected.txt" _wcsdiff_expected_ok)
+if(_wcsdiff_python AND _wcsdiff_oracle_ok AND _wcsdiff_expected_ok)
+    add_test(NAME wcsdiff
+             COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/wcsdiff.py"
+                     --root "${AST_FIXTURE_BINARY_ROOT}"
+                     --oracle "${AST_FIXTURE_BINARY_ROOT}/oracle/headers.oracle"
+                     --check "${AST_FIXTURE_BINARY_ROOT}/oracle/wcsdiff-expected.txt")
+    add_test(NAME wcsdiff_unit
+             COMMAND "${Python3_EXECUTABLE}" -I -B -m unittest discover
+                     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p test_wcsdiff.py)
+    # A sanitizer runtime that reaches the interpreter (for instance through a
+    # preload used to run the C tests) would otherwise fail these on the
+    # interpreter's own leaks.
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(wcsdiff wcsdiff_unit PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(wcsdiff)
+    ast_add_skipped_test(wcsdiff_unit)
+endif()
+
+# --- FITS-WCS headers written for every arrangement of axes ---
+# testfitsaxes writes nearly two thousand FrameSets as FITS-WCS headers and checks
+# that AST reads the original coordinates back.  When the Python found above
+# has astropy the test also saves the headers, and wcsdiff_written then checks
+# that wcslib finds the same coordinates.  Spectral values are allowed to
+# differ by more than in the fixtures because the two libraries use different
+# formulae for the refractive index of air, which changes the values on axes
+# that involve air wavelengths by up to 8.3e-8.
+set(_fitsaxes_dir "")
+if(_wcsdiff_python)
+    set(_fitsaxes_dir "${CMAKE_CURRENT_BINARY_DIR}/fitsaxes")
+    file(MAKE_DIRECTORY "${_fitsaxes_dir}")
+endif()
+ast_add_test(testfitsaxes SOURCES testfitsaxes.c transform_oracle_util.c
+             TEST_ARGS ${_fitsaxes_dir})
+if(_wcsdiff_python)
+    add_test(NAME wcsdiff_written
+             COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/wcsdiff.py"
+                     --root "${_fitsaxes_dir}"
+                     --oracle "${_fitsaxes_dir}/headers.oracle"
+                     --other-rel 1e-7 --require-agreement)
+    set_tests_properties(testfitsaxes PROPERTIES FIXTURES_SETUP fitsaxes)
+    set_tests_properties(wcsdiff_written PROPERTIES FIXTURES_REQUIRED fitsaxes)
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(wcsdiff_written PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(wcsdiff_written)
+endif()
+
 # --- Tests using internal headers (#define astCLASS) ---
 ast_add_test(testresimp INTERNAL_HEADERS)
+ast_add_test(testunit INTERNAL_HEADERS)
 ast_add_test(testissimp INTERNAL_HEADERS)
+ast_add_test(testchebyinverse INTERNAL_HEADERS)
+ast_add_test(testmtrget INTERNAL_HEADERS)
 
 # --- Tests needing SAE_PAR stub ---
 ast_add_test(testaxis)
 ast_add_test(testframe)
+ast_add_test(testframeperm)
+ast_add_test(testframesetload)
+ast_add_test(testloaderhardening)
+ast_add_test(testcorruptinput)
+ast_add_test(testregionhardening)
+ast_add_test(testregionlogic)
+ast_add_test(testfields)
+ast_add_test(testmapmerge)
+ast_add_test(testmatrixinv)
+ast_add_test(testalign)
+ast_add_test(testfitswrite)
+ast_add_test(testfitssip)
+ast_add_test(testcast)
+ast_add_test(testplotclip)
+ast_add_test(testplotcopy)
+# These three compile src/vmath.c, src/vpoly.c and src/vspline.c for themselves,
+# to reach their private kernels, and use nothing else from AST. They must not
+# be linked with AST's libraries: a linker that searches a static libast in
+# order would take nothing from it, and then not find the functions that the
+# error and graphics libraries call.
+foreach(_test testvmath testvpoly testvspline)
+    ast_add_test(${_test})
+    set_target_properties(${_test} PROPERTIES LINK_LIBRARIES m)
+    target_compile_options(${_test} PRIVATE ${AST_VMATH_FLAGS})
+endforeach()
+ast_add_test(testsphmap)
+ast_add_test(testsphmapblock)
+ast_add_test(testpolymapblock)
+ast_add_test(testmatrixmapblock)
+ast_add_test(testchebymapblock)
+ast_add_test(testpolymapinv)
+ast_add_test(testsplinemapedge)
+ast_add_test(testsplinemapblock)
+ast_add_test(testdssmap)
+ast_add_test(testmoccds)
+ast_add_test(testmocboundary)
 ast_add_test(testunitnorm)
+ast_add_test(testmathmap)
 ast_add_test(testobjectkeymap)
 
 # --- Tests needing data files ---
@@ -370,11 +514,298 @@ ast_add_test(testswitchmap_c  SOURCES testswitchmap.c)
 ast_add_test(testtime_c       SOURCES testtime.c)
 ast_add_test(testkeymap_c     SOURCES testkeymap.c)
 ast_add_test(testmocchan_c    SOURCES testmocchan.c)
+ast_add_test(testpointset_c   SOURCES testpointset.c)
 ast_add_test(testxmlchan_c SOURCES testxmlchan.c)
+
+# testchanroundtrip writes every Object of every Native fixture in the tree
+# through the NATIVE formats of XmlChan and YamlChan and reads it back, and
+# asserts how many fixtures it found.  It reads the fixtures from the source
+# tree, so a cut-down distribution, which carries only those DIST_MANIFEST
+# names, cannot run it: it is registered there as a disabled test rather than
+# making the tarball carry the whole corpus.  Its source ships anyway, as every
+# tracked source here does, and the program itself exits with 77 (a skip to
+# automake) when fixtures/DIST_TIER says cutdown.
+if(AST_DIST_TIER STREQUAL "cutdown")
+    ast_add_skipped_test(testchanroundtrip)
+else()
+    ast_add_test(testchanroundtrip)
+endif()
 ast_add_test(testtable_c SOURCES testtable.c)
 ast_add_test(teststcschan_c SOURCES teststcschan.c)
+
+# The STC-S corpus: one test per document of fixtures/stcs/corpus.txt, each
+# checking that the library reads and writes the document as its expectation
+# files say (fixtures/stcs/README.md).  The Rust port of AST is held to the
+# same files.  corpus.txt is read at configure time, so a change to it
+# reconfigures.  Its comments are removed before the text is split into
+# lines, as they contain semicolons, which would split a CMake list.
+add_executable(check_stcs_corpus check_stcs_corpus.c)
+target_include_directories(check_stcs_corpus PRIVATE ${TEST_INCLUDES})
+target_link_libraries(check_stcs_corpus PRIVATE ${TEST_LIBS})
+target_compile_definitions(check_stcs_corpus PRIVATE HAVE_CONFIG_H)
+set_target_properties(check_stcs_corpus PROPERTIES C_STANDARD 11)
+ast_apply_dev_options(check_stcs_corpus)
+add_dependencies(check_stcs_corpus ast_stage_fixtures)
+ast_fixture_status("stcs" "stcs/corpus.txt" _stcs_ok)
+if(_stcs_ok)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${AST_FIXTURE_SOURCE_ROOT}/stcs/corpus.txt")
+    file(READ "${AST_FIXTURE_SOURCE_ROOT}/stcs/corpus.txt" _stcs_text)
+    string(REGEX REPLACE "#[^\n]*" "" _stcs_text "${_stcs_text}")
+    string(REPLACE "\n" ";" _stcs_rows "${_stcs_text}")
+    foreach(_row IN LISTS _stcs_rows)
+        string(STRIP "${_row}" _row)
+        if(_row STREQUAL "")
+            continue()
+        endif()
+        string(REGEX MATCH "^[^ \t]+" _stcs_name "${_row}")
+        # Called for its check alone: a row whose document is missing stops
+        # the configuration, as the corpus is distributed whole, so the
+        # status it returns is not needed.
+        ast_fixture_status("stcs/corpus.txt" "stcs/${_stcs_name}.stcs" _doc_ok)
+        add_test(NAME stcs_corpus_${_stcs_name}
+                 COMMAND check_stcs_corpus "${AST_FIXTURE_BINARY_ROOT}"
+                         "${_stcs_name}"
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        if(AST_ENABLE_SANITIZERS)
+            set_tests_properties(stcs_corpus_${_stcs_name} PROPERTIES
+                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        endif()
+    endforeach()
+    # Recapture the expectation files of every row from the library, in the
+    # source tree, going on past a row that fails and naming the failures at
+    # the end.  The .moc files and corpus.txt are left as they are.
+    add_custom_target(regen_stcs_corpus
+                      COMMAND "${CMAKE_COMMAND}"
+                              -DCHECKER=$<TARGET_FILE:check_stcs_corpus>
+                              -DFIXTURES=${AST_FIXTURE_SOURCE_ROOT}
+                              -P "${CMAKE_SOURCE_DIR}/cmake/stcs_corpus_regen.cmake"
+                      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+                      COMMENT "Recapture every STC-S corpus row from the library")
+    add_dependencies(regen_stcs_corpus check_stcs_corpus)
+    # The checker must also reject a real difference: the .out of one
+    # document with the trailing space of a line removed.
+    add_test(NAME stcs_corpus_negative
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_stcs_corpus>
+                     -DSRC=${AST_FIXTURE_BINARY_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/stcs_corpus_negative
+                     -DNAME=not
+                     -P "${CMAKE_SOURCE_DIR}/cmake/stcs_corpus_negative.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(stcs_corpus_negative PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+    # Capturing a row from its document alone must reproduce its committed
+    # expectation files.
+    add_test(NAME stcs_corpus_write
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_stcs_corpus>
+                     -DCOMPARE=$<TARGET_FILE:compare_dumps>
+                     -DSRC=${AST_FIXTURE_SOURCE_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/stcs_corpus_write
+                     -P "${CMAKE_SOURCE_DIR}/cmake/stcs_corpus_write_test.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(stcs_corpus_write PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+    # Recapturing a corpus must go on past a row that fails and report it.
+    add_test(NAME stcs_corpus_regen
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_stcs_corpus>
+                     -DCOMPARE=$<TARGET_FILE:compare_dumps>
+                     -DSRC=${AST_FIXTURE_BINARY_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/stcs_corpus_regen
+                     -DREGEN=${CMAKE_SOURCE_DIR}/cmake/stcs_corpus_regen.cmake
+                     -P "${CMAKE_SOURCE_DIR}/cmake/stcs_corpus_regen_test.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(stcs_corpus_regen PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(stcs_corpus)
+endif()
+
+# The XML corpus: one test per row of fixtures/xml/corpus.txt, each checking
+# that the library writes, reads or refuses the row's XML as its expectation
+# files say (fixtures/xml/README.md).  The Rust port of AST is held to the
+# same files.  corpus.txt is read at configure time, so a change to it
+# reconfigures.  Its comments are removed before the text is split into
+# lines, as a comment may contain a semicolon, which would split a CMake
+# list.
+add_executable(check_xml_corpus check_xml_corpus.c)
+target_include_directories(check_xml_corpus PRIVATE ${TEST_INCLUDES})
+target_link_libraries(check_xml_corpus PRIVATE ${TEST_LIBS})
+target_compile_definitions(check_xml_corpus PRIVATE HAVE_CONFIG_H)
+set_target_properties(check_xml_corpus PROPERTIES C_STANDARD 11)
+ast_apply_dev_options(check_xml_corpus)
+add_dependencies(check_xml_corpus ast_stage_fixtures)
+ast_fixture_status("xml" "xml/corpus.txt" _xml_ok)
+if(_xml_ok)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${AST_FIXTURE_SOURCE_ROOT}/xml/corpus.txt")
+    file(READ "${AST_FIXTURE_SOURCE_ROOT}/xml/corpus.txt" _xml_text)
+    string(REGEX REPLACE "#[^\n]*" "" _xml_text "${_xml_text}")
+    string(REPLACE "\n" ";" _xml_rows "${_xml_text}")
+    foreach(_row IN LISTS _xml_rows)
+        string(STRIP "${_row}" _row)
+        if(_row STREQUAL "")
+            continue()
+        endif()
+        string(REGEX MATCH "^[^ \t]+" _xml_name "${_row}")
+        # The input of the row: the .native dump of an object row, the
+        # document of a rejected, wrapped or ivoa one.
+        if(_row MATCHES "kind=rejected")
+            set(_xml_input "xml/rejected/${_xml_name}.xml")
+        elseif(_row MATCHES "kind=wrapped")
+            set(_xml_input "xml/wrapped/${_xml_name}.xml")
+        elseif(_row MATCHES "kind=ivoa")
+            set(_xml_input "xml/ivoa/${_xml_name}.xml")
+        else()
+            set(_xml_input "xml/${_xml_name}.native")
+        endif()
+        # Called for its check alone: a row whose input is missing stops the
+        # configuration, as the corpus is distributed whole, so the status
+        # it returns is not needed.
+        ast_fixture_status("xml/corpus.txt" "${_xml_input}" _doc_ok)
+        add_test(NAME xml_corpus_${_xml_name}
+                 COMMAND check_xml_corpus "${AST_FIXTURE_BINARY_ROOT}"
+                         "${_xml_name}"
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        if(AST_ENABLE_SANITIZERS)
+            set_tests_properties(xml_corpus_${_xml_name} PROPERTIES
+                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        endif()
+    endforeach()
+    # Recapture the expectation files of every row from the library, in the
+    # source tree, going on past a row that fails and naming the failures at
+    # the end.  The inputs, the documents and corpus.txt are left as they
+    # are.
+    add_custom_target(regen_xml_corpus
+                      COMMAND "${CMAKE_COMMAND}"
+                              -DCHECKER=$<TARGET_FILE:check_xml_corpus>
+                              -DFIXTURES=${AST_FIXTURE_SOURCE_ROOT}
+                              -P "${CMAKE_SOURCE_DIR}/cmake/xml_corpus_regen.cmake"
+                      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+                      COMMENT "Recapture every XML corpus row from the library")
+    add_dependencies(regen_xml_corpus check_xml_corpus)
+    # The checker must also reject a real difference: the indented XML of
+    # one Object with one space of indentation removed.
+    add_test(NAME xml_corpus_negative
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_xml_corpus>
+                     -DSRC=${AST_FIXTURE_BINARY_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/xml_corpus_negative
+                     -DNAME=frameset
+                     -P "${CMAKE_SOURCE_DIR}/cmake/xml_corpus_negative.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(xml_corpus_negative PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+    # Capturing a row from its input alone must reproduce its committed
+    # expectation files.
+    add_test(NAME xml_corpus_write
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_xml_corpus>
+                     -DCOMPARE=$<TARGET_FILE:compare_dumps>
+                     -DSRC=${AST_FIXTURE_SOURCE_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/xml_corpus_write
+                     -P "${CMAKE_SOURCE_DIR}/cmake/xml_corpus_write_test.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(xml_corpus_write PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(xml_corpus)
+endif()
+
+# The YAML corpus: one test per row of fixtures/yaml/corpus.txt, each checking
+# that the library reads, or refuses, the row's ASDF document as its
+# expectation files say (fixtures/yaml/README.md).  The Rust port of AST is
+# held to the same files.  The refusals record the text of the libyaml
+# parser, so the checker is built, and its tests registered, only with
+# libyaml.  corpus.txt is read at configure time, as for the XML corpus.
+if(HAVE_YAML)
+    add_executable(check_yaml_corpus check_yaml_corpus.c)
+    target_include_directories(check_yaml_corpus PRIVATE ${TEST_INCLUDES})
+    target_link_libraries(check_yaml_corpus PRIVATE ${TEST_LIBS})
+    target_compile_definitions(check_yaml_corpus PRIVATE HAVE_CONFIG_H)
+    set_target_properties(check_yaml_corpus PROPERTIES C_STANDARD 11)
+    ast_apply_dev_options(check_yaml_corpus)
+    add_dependencies(check_yaml_corpus ast_stage_fixtures)
+    ast_fixture_status("yaml" "yaml/corpus.txt" _yaml_ok)
+else()
+    set(_yaml_ok FALSE)
+endif()
+if(_yaml_ok)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${AST_FIXTURE_SOURCE_ROOT}/yaml/corpus.txt")
+    file(READ "${AST_FIXTURE_SOURCE_ROOT}/yaml/corpus.txt" _yaml_text)
+    string(REGEX REPLACE "#[^\n]*" "" _yaml_text "${_yaml_text}")
+    string(REPLACE "\n" ";" _yaml_rows "${_yaml_text}")
+    foreach(_row IN LISTS _yaml_rows)
+        string(STRIP "${_row}" _row)
+        if(_row STREQUAL "")
+            continue()
+        endif()
+        string(REGEX MATCH "^[^ \t]+" _yaml_name "${_row}")
+        # The input of the row: the document, in rejected/ for a rejected
+        # row.
+        if(_row MATCHES "kind=rejected")
+            set(_yaml_input "yaml/rejected/${_yaml_name}.asdf")
+        else()
+            set(_yaml_input "yaml/${_yaml_name}.asdf")
+        endif()
+        # Called for its check alone, as for the XML corpus.
+        ast_fixture_status("yaml/corpus.txt" "${_yaml_input}" _doc_ok)
+        add_test(NAME yaml_corpus_${_yaml_name}
+                 COMMAND check_yaml_corpus "${AST_FIXTURE_BINARY_ROOT}"
+                         "${_yaml_name}"
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        if(AST_ENABLE_SANITIZERS)
+            set_tests_properties(yaml_corpus_${_yaml_name} PROPERTIES
+                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        endif()
+    endforeach()
+    # Recapture the expectation files of every row from the library, in the
+    # source tree, going on past a row that fails and naming the failures at
+    # the end.  The documents and corpus.txt are left as they are.
+    add_custom_target(regen_yaml_corpus
+                      COMMAND "${CMAKE_COMMAND}"
+                              -DCHECKER=$<TARGET_FILE:check_yaml_corpus>
+                              -DFIXTURES=${AST_FIXTURE_SOURCE_ROOT}
+                              -P "${CMAKE_SOURCE_DIR}/cmake/yaml_corpus_regen.cmake"
+                      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+                      COMMENT "Recapture every YAML corpus row from the library")
+    add_dependencies(regen_yaml_corpus check_yaml_corpus)
+    # The checker must also reject a real difference: the dump of one
+    # Object with one space removed from the indentation of its second line.
+    add_test(NAME yaml_corpus_negative
+             COMMAND "${CMAKE_COMMAND}"
+                     -DCHECKER=$<TARGET_FILE:check_yaml_corpus>
+                     -DSRC=${AST_FIXTURE_BINARY_ROOT}
+                     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/yaml_corpus_negative
+                     -DNAME=transforms_1d
+                     -P "${CMAKE_SOURCE_DIR}/cmake/yaml_corpus_negative.cmake"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(yaml_corpus_negative PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+else()
+    ast_add_skipped_test(yaml_corpus)
+endif()
 ast_add_test(testregions_c SOURCES testregions.c)
+
+ast_add_test(testwcsmap_c SOURCES testwcsmap.c)
+ast_add_test(testxphmap_c SOURCES testxphmap.c)
 ast_add_test(testregionmasking_c SOURCES testregionmasking.c)
+ast_add_test(testmaskboundary_c SOURCES testmaskboundary.c)
 ast_add_test(testrebinseq_c SOURCES testrebinseq.c)
 ast_add_test(testrebin_c SOURCES testrebin.c)
 ast_add_test(testresample)
@@ -384,6 +815,11 @@ ast_add_test(testfitschanerrors_c SOURCES testfitschanerrors.c)
 
 # --- New C-only regression tests (no Fortran original) ---
 ast_add_test(testslamap)
+ast_add_test(testspecmap)
+ast_add_test(testgrismmap)
+set_target_properties(testgrismmap PROPERTIES C_STANDARD 11)
+ast_add_test(testwinmap)
+set_target_properties(testwinmap PROPERTIES C_STANDARD 11)
 
 # --- wcsconverter: regression-diff harness ported from wcsconverter.f ---
 add_executable(wcsconverter wcsconverter.c)
@@ -536,7 +972,7 @@ target_link_libraries(normalize_fixture PRIVATE ${TEST_LIBS})
 target_compile_definitions(normalize_fixture PRIVATE HAVE_CONFIG_H)
 ast_apply_dev_options(normalize_fixture)
 
-# --- roundtrip: read a dump and write it straight back ---
+# --- roundtrip: read a dump and write it straight back, or through an XmlChan ---
 #
 # The output must be byte-identical to the input.  This is the only family that
 # can see an attribute lost on load: both simplify families call astSimplify
@@ -550,21 +986,25 @@ ast_apply_dev_options(roundtrip)
 add_dependencies(roundtrip ast_stage_fixtures)
 add_dependencies(simplify compare_dumps)
 
-function(add_roundtrip_test)
-    cmake_parse_arguments(R "" "NAME;FIXTURE" "" ${ARGN})
-    if(NOT R_NAME OR NOT R_FIXTURE)
-        message(FATAL_ERROR "add_roundtrip_test: NAME and FIXTURE required")
+# Each fixture is registered twice.  roundtrip_<name> reads it and dumps it
+# straight back.  roundtrip_xml_<name> writes the Object read through an
+# XmlChan and dumps the Object read back from that XML, which must reproduce
+# the fixture as well: an XmlChan writes every value a Channel writes, doubles
+# with the same digits, so a difference is a value the XML writer or reader
+# lost.  That family is the only place the XmlChan meets every class the
+# fixture tree holds; the XML corpus holds fourteen Objects.
+function(ast_add_roundtrip_variant name fixture via)
+    if(via)
+        set(_test roundtrip_${via}_${name})
+    else()
+        set(_test roundtrip_${name})
     endif()
-    ast_fixture_status("roundtrip" "${R_FIXTURE}" _rt_ok)
-    if(NOT _rt_ok)
-        ast_add_skipped_test(roundtrip_${R_NAME})
-        return()
-    endif()
-    add_test(NAME roundtrip_${R_NAME}
+    add_test(NAME ${_test}
         COMMAND "${CMAKE_COMMAND}"
                 -DROUNDTRIP=$<TARGET_FILE:roundtrip>
-                -DIN_FILE=${AST_FIXTURE_BINARY_ROOT}/${R_FIXTURE}
-                -DOUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/roundtrip_${R_NAME}.out
+                -DVIA=${via}
+                -DIN_FILE=${AST_FIXTURE_BINARY_ROOT}/${fixture}
+                -DOUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/${_test}.out
                 -P "${CMAKE_SOURCE_DIR}/cmake/run_roundtrip_test.cmake"
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -575,9 +1015,24 @@ function(add_roundtrip_test)
 # leaks belong to the read path and are the same ones the simplify and wcsconv
 # families already run with detection off.
     if(AST_ENABLE_SANITIZERS)
-        set_tests_properties(roundtrip_${R_NAME} PROPERTIES
+        set_tests_properties(${_test} PROPERTIES
             ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
     endif()
+endfunction()
+
+function(add_roundtrip_test)
+    cmake_parse_arguments(R "" "NAME;FIXTURE" "" ${ARGN})
+    if(NOT R_NAME OR NOT R_FIXTURE)
+        message(FATAL_ERROR "add_roundtrip_test: NAME and FIXTURE required")
+    endif()
+    ast_fixture_status("roundtrip" "${R_FIXTURE}" _rt_ok)
+    if(NOT _rt_ok)
+        ast_add_skipped_test(roundtrip_${R_NAME})
+        ast_add_skipped_test(roundtrip_xml_${R_NAME})
+        return()
+    endif()
+    ast_add_roundtrip_variant(${R_NAME} ${R_FIXTURE} "")
+    ast_add_roundtrip_variant(${R_NAME} ${R_FIXTURE} xml)
 endfunction()
 
 # compare_dumps: a dump comparator that tolerates last-bit variation.  It links
@@ -588,8 +1043,11 @@ target_link_libraries(compare_dumps PRIVATE m)
 set_target_properties(compare_dumps PROPERTIES C_STANDARD 11)
 ast_apply_dev_options(compare_dumps)
 
-add_executable(compare_dumps_selftest compare_dumps.c)
-target_compile_definitions(compare_dumps_selftest PRIVATE SELFTEST)
+# The selftest includes compare_dumps.c from its own source file rather than
+# compiling it with a define that swaps main.  A source file built into two
+# programs must define the same functions at the same lines in both, or lcov
+# rejects the coverage data for it.
+add_executable(compare_dumps_selftest compare_dumps_selftest.c)
 target_link_libraries(compare_dumps_selftest PRIVATE m)
 set_target_properties(compare_dumps_selftest PROPERTIES C_STANDARD 11)
 ast_apply_dev_options(compare_dumps_selftest)
@@ -603,6 +1061,16 @@ target_include_directories(gen_keymap_mapsz PRIVATE ${TEST_INCLUDES})
 target_link_libraries(gen_keymap_mapsz PRIVATE ${TEST_LIBS})
 target_compile_definitions(gen_keymap_mapsz PRIVATE HAVE_CONFIG_H)
 ast_apply_dev_options(gen_keymap_mapsz)
+
+# gen_proj_heads writes the committed headers of the projection sweep under
+# fixtures/plot/proj and prints the matching rows of fixtures/plot/geometry.txt.
+# It is built so that the sweep can be regenerated, but is not run as a test.
+# It links no AST library, being text only: given one it needs nothing from,
+# a linker that drops unneeded shared libraries (--as-needed, the default on
+# Ubuntu) leaves the whole-archive graphics stubs with nothing to resolve
+# their calls into the library.
+add_executable(gen_proj_heads gen_proj_heads.c)
+ast_apply_dev_options(gen_proj_heads)
 
 # Check the committed fixture still describes this library.  Without this the
 # generator would be the only target here whose output nothing reads: the
@@ -802,6 +1270,12 @@ file(GLOB_RECURSE _ast_native_fixtures CONFIGURE_DEPENDS
      "${AST_FIXTURE_SOURCE_ROOT}/programs/*.ast"
      "${AST_FIXTURE_SOURCE_ROOT}/serialisation/*.ast"
      "${AST_FIXTURE_SOURCE_ROOT}/wcsconv/framesets/*.ast")
+# These historical dumps retain master's original comments. The current
+# writer explains the reversed MocEnc names, so byte comparison is not
+# appropriate. testmocchan_c checks that both load with their original format.
+list(REMOVE_ITEM _ast_native_fixtures
+     "programs/testmocchan/backcompat_string.ast"
+     "programs/testmocchan/backcompat_json.ast")
 foreach(_fixture IN LISTS _ast_native_fixtures)
     string(REGEX REPLACE "[/.]" "_" _rt_name "${_fixture}")
     add_roundtrip_test(NAME ${_rt_name} FIXTURE ${_fixture})
@@ -812,12 +1286,90 @@ if(AST_ENABLE_HUGE_TEST)
 endif()
 
 # --- Conditional tests ---
+# testyamlchan is always built; it skips YAML tests at runtime when no backend
+# is compiled in, so that the test suite still runs clean without YAML support.
+ast_add_test(testyamlchan)
 if(HAVE_YAML)
-    ast_add_test(testyamlchan)
+    target_compile_definitions(testyamlchan PRIVATE YAML "YAML_BACKEND=\"libyaml\"")
+elseif(HAVE_FYAML)
+    target_compile_definitions(testyamlchan PRIVATE FYAML "YAML_BACKEND=\"libfyaml\"")
+endif()
+
+# Run these tests with LeakSanitizer enabled (overriding the suite-wide
+# detect_leaks=0). They do not enable AST's memory cache, so any leak that is
+# reported is a real one, and between them they cover most of the code that
+# writes FITS headers. LeakSanitizer only works on Linux.
+if(AST_ENABLE_SANITIZERS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_tests_properties(testcmpmap_c testsphmap testfitschan_c testfitssip
+        testfitswrite testfitsaxes PROPERTIES
+        ENVIRONMENT_MODIFICATION "ASAN_OPTIONS=set:detect_leaks=1")
+endif()
+
+# Run testyamlchan with LeakSanitizer enabled (overriding the suite-wide
+# detect_leaks=0) so real leaks in the YAML read/write path are caught. The
+# libfyaml backend has a known upstream leak on tagged events (in versions
+# <0.9); libfyaml.supp suppresses just that, so genuine leaks still surface.
+# LeakSanitizer only works on Linux.
+if(AST_ENABLE_SANITIZERS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_tests_properties(testyamlchan PROPERTIES ENVIRONMENT_MODIFICATION
+        "ASAN_OPTIONS=set:detect_leaks=1;LSAN_OPTIONS=set:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/libfyaml.supp")
 endif()
 
 if(HAVE_PTHREADS)
+    # Tests that use several threads. They are given the label "threads", and
+    # the target "ast_thread_tests" builds them all, so that they can be built
+    # and run on their own with AST_ENABLE_THREAD_SANITIZER.
+    set(AST_THREAD_TESTS testthreads testclassinit testthreadexit
+        testlockcontention)
     ast_add_test(testthreads EXTRA_LIBS Threads::Threads)
+    ast_add_test(testclassinit EXTRA_LIBS Threads::Threads)
+    ast_add_test(testthreadexit EXTRA_LIBS Threads::Threads)
+    # Leak detection is the point of this test, and it does not enable
+    # AST's memory cache (except in one test), so turn LeakSanitizer back on
+    # (Linux only)
+    if(AST_ENABLE_SANITIZERS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set_tests_properties(testthreadexit PROPERTIES
+            ENVIRONMENT_MODIFICATION "ASAN_OPTIONS=set:detect_leaks=1")
+    endif()
+
+    # testthreadunload must not itself be linked with AST: it loads and
+    # unloads AST by way of a module.
+    if(HAVE_DLADDR)
+        add_library(testthreadunload_module MODULE testthreadunload_module.c)
+        target_include_directories(testthreadunload_module PRIVATE ${TEST_INCLUDES})
+        target_link_libraries(testthreadunload_module PRIVATE ${TEST_LIBS})
+        ast_apply_dev_options(testthreadunload_module)
+
+        add_executable(testthreadunload testthreadunload.c)
+        target_link_libraries(testthreadunload PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+        ast_apply_dev_options(testthreadunload)
+        add_dependencies(testthreadunload testthreadunload_module)
+        list(APPEND AST_THREAD_TESTS testthreadunload)
+        add_test(NAME testthreadunload
+                 COMMAND testthreadunload $<TARGET_FILE:testthreadunload_module>)
+        if(AST_ENABLE_SANITIZERS)
+            set_tests_properties(testthreadunload PROPERTIES
+                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        endif()
+    endif()
+    ast_add_test(testlockcontention EXTRA_LIBS Threads::Threads)
+
+    set_property(TEST ${AST_THREAD_TESTS} APPEND PROPERTY LABELS threads)
+    # The sanitizer's search for possible deadlocks allows a thread to hold no
+    # more than 128 mutexes on Linux, and can hang if it holds more. A thread
+    # holds one for each Object that it has locked, so turn the search off. This
+    # does not affect the search for data races.
+    if(AST_ENABLE_THREAD_SANITIZER)
+        set_property(TEST ${AST_THREAD_TESTS} APPEND PROPERTY
+            ENVIRONMENT_MODIFICATION
+            "TSAN_OPTIONS=string_append::detect_deadlocks=0")
+        # This test deletes Objects that are still locked by a thread that has
+        # exited, which destroys their locked mutexes.
+        set_property(TEST testthreadexit APPEND PROPERTY
+            ENVIRONMENT_MODIFICATION
+            "TSAN_OPTIONS=string_append::report_destroy_locked=0")
+    endif()
+    add_custom_target(ast_thread_tests DEPENDS ${AST_THREAD_TESTS})
 endif()
 
 # --- Grid smoke tests (no PLplot dependency) ---
@@ -825,11 +1377,139 @@ endif()
 # .head file without requiring any external graphics library.
 ast_add_test(testgrid
     NO_DEFAULT_GRF_LIBS
-    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log>
-               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d>
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
     TEST_ARGS "fixtures/wcsconv/inputs/lsst.fits-wcs" " " " "
 )
 target_include_directories(testgrid PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
+# A grid line must not be drawn across a gap in the sky.  Records lines
+# through astGrfSet; grf_log.c supplies the other graphics functions.
+ast_add_test(testgridgap
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
+)
+
+# testgridgeom checks the geometry of the grid astGrid draws against the
+# Mapping, one ctest per row of fixtures/plot/geometry.txt (added below).  It
+# is built here without the argument-less ctest that ast_add_test would add.
+add_executable(testgridgeom testgridgeom.c)
+target_include_directories(testgridgeom PRIVATE ${TEST_INCLUDES})
+target_link_libraries(testgridgeom PRIVATE ast
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+    $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
+    m)
+target_compile_definitions(testgridgeom PRIVATE HAVE_CONFIG_H)
+ast_apply_dev_options(testgridgeom)
+add_dependencies(testgridgeom ast_stage_fixtures)
+
+# --- Initial state of Plot attributes (no graphics library) ---
+ast_add_test(testplotattr
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
+)
+target_include_directories(testplotattr PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
+# --- Unit test of the logging grf3d module (grf3d_log.c) ---
+# Links the 2D logging module as well, since a Plot3D program links both.
+ast_add_test(testgrf3dlog
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_log-static>
+)
+target_include_directories(testgrf3dlog PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
+# --- Unit test of the SVG picture of the logging grf module (grf_log.c) ---
+ast_add_test(testgrflog
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
+)
+target_include_directories(testgrflog PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
+# --- Plot3D logging tests (no PLplot dependency) ---
+# testplot3dlog draws through the logging grf3d module (grf3d_log.c); each
+# row of fixtures/plot3d/cases.txt compares its call log and Plot3D dump
+# with committed references.
+ast_add_test(testplot3dlog
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_log-static>
+    TEST_ARGS --in fixtures/programs/testplot3d/plot3d-test1.ast
+              --box "-1 -1 -1 1 1 1" --bbox "0.5 0.5 0.5 155.5 107.5 1640.5"
+              --do grid
+)
+target_include_directories(testplot3dlog PRIVATE "${CMAKE_SOURCE_DIR}/src")
+add_dependencies(testplot3dlog compare_dumps)
+
+# --- Plot3D attribute routing ---
+# Reads the Plot3D's own Native dump to see which encapsulated Plot a
+# plane-suffixed attribute reached.  The logging modules are linked only
+# to satisfy libast's grf and grf3d symbols; nothing is drawn.
+ast_add_test(testplot3dattr
+    NO_DEFAULT_GRF_LIBS
+    EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_log-static>
+               $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_log-static>
+)
+target_include_directories(testplot3dattr PRIVATE "${CMAKE_SOURCE_DIR}/src")
+
+function(add_plot3dlog_test)
+    cmake_parse_arguments(P ""
+        "NAME;INPUT;ATTR;BOX;BBOX;MM;ACTIONS;CAMERA;ERASE"
+        ""
+        ${ARGN})
+    if(NOT P_NAME OR NOT P_INPUT OR NOT P_BOX OR NOT P_BBOX OR NOT P_ACTIONS)
+        message(FATAL_ERROR
+            "add_plot3dlog_test: NAME, INPUT, BOX, BBOX, ACTIONS required")
+    endif()
+    ast_require_fixture("plot3d/cases.txt" "${P_INPUT}")
+    ast_require_fixture("plot3d/cases.txt" "plot3d/expected/${P_NAME}.log")
+    ast_require_fixture("plot3d/cases.txt" "plot3d/expected/${P_NAME}.dump")
+
+    add_test(NAME plot3dlog_${P_NAME}
+        COMMAND ${CMAKE_COMMAND}
+            -DPROG=$<TARGET_FILE:testplot3dlog>
+            -DCOMPARE=$<TARGET_FILE:compare_dumps>
+            -DIN_FILE=fixtures/${P_INPUT}
+            "-DATTR=${P_ATTR}"
+            "-DBOX=${P_BOX}"
+            "-DBBOX=${P_BBOX}"
+            "-DMM=${P_MM}"
+            "-DACTIONS=${P_ACTIONS}"
+            "-DCAMERA=${P_CAMERA}"
+            "-DERASE=${P_ERASE}"
+            -DOUT_LOG=plot3dlog_${P_NAME}.log
+            -DOUT_DUMP=plot3dlog_${P_NAME}.dump
+            -DOUT_SVG=plot3dlog_${P_NAME}.svg
+            -DREF_LOG=fixtures/plot3d/expected/${P_NAME}.log
+            -DREF_DUMP=fixtures/plot3d/expected/${P_NAME}.dump
+            -P "${CMAKE_SOURCE_DIR}/cmake/run_plot3dlog_test.cmake"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(plot3dlog_${P_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endfunction()
+
+ast_read_test_data("${AST_FIXTURE_SOURCE_ROOT}/plot3d/cases.txt" _plot3dlog_tests 9)
+foreach(_entry IN LISTS _plot3dlog_tests)
+    string(REPLACE "|" ";" _fields "${_entry}")
+    list(GET _fields 0 _name)
+    list(GET _fields 1 _input)
+    list(GET _fields 2 _attr)
+    list(GET _fields 3 _box)
+    list(GET _fields 4 _bbox)
+    list(GET _fields 5 _mm)
+    list(GET _fields 6 _actions)
+    list(GET _fields 7 _camera)
+    list(GET _fields 8 _erase)
+    add_plot3dlog_test(NAME "${_name}" INPUT "${_input}" ATTR "${_attr}"
+        BOX "${_box}" BBOX "${_bbox}" MM "${_mm}" ACTIONS "${_actions}"
+        CAMERA "${_camera}" ERASE "${_erase}")
+endforeach()
 
 function(add_grid_test)
     cmake_parse_arguments(P "SKIP_TEXT_COMPARE"
@@ -906,6 +1586,59 @@ foreach(_entry IN LISTS _grid_tests)
     add_grid_test(${_args})
 endforeach()
 
+# --- Grid geometry tests ---
+# One test per row of fixtures/plot/geometry.txt.  testgridgeom draws the grid
+# and checks every line against the Mapping; the row's level says which of its
+# checks may fail the test.  The program decides pass or fail itself, so it is
+# run directly.
+function(add_gridgeom_test)
+    cmake_parse_arguments(P "" "NAME;HEAD;ATTR;FATTR;BOX;LEVEL" "" ${ARGN})
+    if(NOT P_NAME OR NOT P_HEAD OR NOT P_LEVEL)
+        message(FATAL_ERROR "add_gridgeom_test: NAME, HEAD, LEVEL required")
+    endif()
+    if(NOT DEFINED P_ATTR OR P_ATTR STREQUAL "")
+        set(P_ATTR " ")
+    endif()
+    if(NOT DEFINED P_FATTR OR P_FATTR STREQUAL "")
+        set(P_FATTR " ")
+    endif()
+    ast_require_fixture("plot/geometry.txt" "${P_HEAD}")
+    set(_box_list "")
+    if(DEFINED P_BOX AND NOT P_BOX STREQUAL "")
+        string(REPLACE " " ";" _box_list "${P_BOX}")
+    endif()
+    add_test(NAME gridgeom_${P_NAME}
+        COMMAND testgridgeom ${P_NAME} "fixtures/${P_HEAD}" "${P_ATTR}" "${P_FATTR}"
+                ${P_LEVEL} ${_box_list}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    if(AST_ENABLE_SANITIZERS)
+        set_tests_properties(gridgeom_${P_NAME} PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endfunction()
+
+ast_read_test_data("${AST_FIXTURE_SOURCE_ROOT}/plot/geometry.txt" _gridgeom_tests 6)
+foreach(_entry IN LISTS _gridgeom_tests)
+    string(REPLACE "|" ";" _fields "${_entry}")
+    list(GET _fields 0 _name)
+    list(GET _fields 1 _head)
+    list(GET _fields 2 _attr)
+    list(GET _fields 3 _fattr)
+    list(GET _fields 4 _box)
+    list(GET _fields 5 _level)
+    set(_args "NAME" "${_name}" "HEAD" "${_head}" "LEVEL" "${_level}")
+    if(NOT _attr STREQUAL "")
+        list(APPEND _args "ATTR" "${_attr}")
+    endif()
+    if(NOT _fattr STREQUAL "")
+        list(APPEND _args "FATTR" "${_fattr}")
+    endif()
+    if(NOT _box STREQUAL "")
+        list(APPEND _args "BOX" "${_box}")
+    endif()
+    add_gridgeom_test(${_args})
+endforeach()
+
 if(PLPLOT_FOUND)
     # --- Determine if pdfcairo is available ---
     # If not, plplot falls back on the "pdf" device which uses libHaru, which
@@ -950,10 +1683,18 @@ if(PLPLOT_FOUND)
         SOURCES testplotter.c plplotutil.c
         NO_DEFAULT_GRF_LIBS
         EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_plplot> $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_plplot> ${PLPLOT_LIBRARIES}
-        TEST_ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/wcsconv/inputs/lsst.fits-wcs" " " " " "testplotter.ps"
+        TEST_ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/wcsconv/inputs/lsst.fits-wcs" " " " " "testplotter.pdf"
     )
-    target_include_directories(testplotter PRIVATE ${PLPLOT_INCLUDE_DIRS})
+    target_include_directories(testplotter SYSTEM PRIVATE ${PLPLOT_INCLUDE_DIRS})
     target_link_directories(testplotter PRIVATE ${PLPLOT_LIBRARY_DIRS})
+
+    ast_add_test(testgrfplplot
+        SOURCES testgrfplplot.c plplotutil.c
+        NO_DEFAULT_GRF_LIBS
+        EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_plplot> $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_plplot> ${PLPLOT_LIBRARIES}
+    )
+    target_include_directories(testgrfplplot SYSTEM PRIVATE ${PLPLOT_INCLUDE_DIRS})
+    target_link_directories(testgrfplplot PRIVATE ${PLPLOT_LIBRARY_DIRS})
 
     ast_add_test(testplot3d_c
         SOURCES testplot3d.c plplotutil.c
@@ -962,7 +1703,7 @@ if(PLPLOT_FOUND)
         EXTRA_LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_plplot> $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d_plplot> ${PLPLOT_LIBRARIES}
         TEST_ARGS "testplot3d.pdf"
     )
-    target_include_directories(testplot3d_c PRIVATE ${PLPLOT_INCLUDE_DIRS})
+    target_include_directories(testplot3d_c SYSTEM PRIVATE ${PLPLOT_INCLUDE_DIRS})
     target_link_directories(testplot3d_c PRIVATE ${PLPLOT_LIBRARY_DIRS})
 
     # --- Plotter smoke tests ---
@@ -1071,6 +1812,18 @@ if(AST_BUILD_FORTRAN)
     if(AST_SANITIZER_COMPILE_FLAGS)
         target_compile_options(ast_star_compat PRIVATE ${AST_SANITIZER_COMPILE_FLAGS})
     endif()
+    # The stubs define Starlink entry points whose prototypes live in the
+    # Starlink headers, which this build deliberately does not have.
+    if(AST_WARNING_FLAGS)
+        set_source_files_properties(
+            star_compat/err_standalone.c
+            star_compat/psx_standalone.c
+            star_compat/chr_standalone.c
+            star_compat/cnf_standalone.c
+            star_compat/num_standalone.c
+            PROPERTIES COMPILE_OPTIONS "-Wno-missing-prototypes")
+    endif()
+    ast_apply_dev_options(ast_star_compat)
 
     # Helper: add a Fortran test program and register it with ctest.
     # Test names get a _f suffix to distinguish from C equivalents.
@@ -1091,16 +1844,16 @@ if(AST_BUILD_FORTRAN)
         )
         if(FT_NO_DEFAULT_GRF_LIBS)
             set(_grf_libs
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err-static>
                 ${FT_EXTRA_LIBS}
             )
         else()
             set(_grf_libs
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err>
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_2.0>
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_3.2>
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_5.6>
-                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_err-static>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_2.0-static>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_3.2-static>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf_5.6-static>
+                $<LINK_LIBRARY:WHOLE_ARCHIVE,ast_grf3d-static>
                 ${FT_EXTRA_LIBS}
             )
         endif()

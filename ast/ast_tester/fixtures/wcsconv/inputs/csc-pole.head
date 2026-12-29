@@ -1,0 +1,14 @@
+SIMPLE  =                    T / A pole of the CSC projection
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                  100 / Length of axis 1
+NAXIS2  =                  100 / Length of axis 2
+CTYPE1  = 'GLON-CSC'           / Axis type
+CRPIX1  =                 50.5 / Reference pixel
+CDELT1  =                -0.05 / Pixel size
+CRVAL1  =                  0.0 / Value at the reference point
+CTYPE2  = 'GLAT-CSC'           / Axis type
+CRPIX2  =              -1749.5 / Reference pixel
+CDELT2  =                 0.05 / Pixel size
+CRVAL2  =                  0.0 / Value at the reference point
+END

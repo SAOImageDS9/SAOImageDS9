@@ -119,6 +119,30 @@ f     The LutMap class does not define any new routines beyond those
 *        Discard the record that the LutMap has been simplified when
 *        LutInterp or LutEpsilon is set or cleared, since both change what
 *        the LutMap does.
+*     7-OCT-2026 (TIMJ):
+*        The inverse transformation no longer reads the element before the
+*        start of the lookup table when the supplied value is beyond the
+*        first table value.
+*     11-NOV-2026 (TIMJ):
+*        astLoadLutMap now checks that the number of lookup table elements
+*        and the increment read from a dump are valid, as the constructor
+*        does. Otherwise a table with fewer than two elements caused the
+*        interpolating transformation to read beyond its ends. It also
+*        ensures that no inverse transformation is defined for a table
+*        with fewer than two good values, whatever the dump says, since
+*        the inverse read before the start of such a table.
+*     11-NOV-2026 (TIMJ):
+*        astLoadLutMap now checks that the dump describes a Mapping with
+*        one input and one output. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
+*     13-NOV-2026 (TIMJ):
+*        Transform: do not convert a table index to an int if it is too
+*        large for one, which is undefined. An input far beyond the table
+*        gave such an index.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -180,13 +204,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(LutMap)
+astMAKE_INITGLOBALS(LutMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(LutMap,Class_Init)
@@ -947,16 +969,16 @@ void astInitLutMapVtab_(  AstLutMapVtab *vtab, const char *name, int *status ) {
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1551,7 +1573,11 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
             } else if( near ){
                x = ( value_in - map->start ) * scale;
                xi = floor( x + 0.5 );
-               ix = (int) xi;
+
+/* Convert it to an int. An index beyond either end of the table is put
+   just beyond that end, since converting a value that an int cannot hold
+   is undefined. */
+               ix = ( xi < 0.0 ) ? -1 : ( ( xi < nlut ) ? (int) xi : nlut );
                if ( ix < 0 || ix >= nlut ) {
                   value_out = AST__BAD;
                } else {
@@ -1563,7 +1589,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
             } else {
                x = ( value_in - map->start ) * scale;
                xi = floor( x );
-               ix = (int) xi;
+               ix = ( xi < 0.0 ) ? -1 : ( ( xi < nlut ) ? (int) xi : nlut );
 
 /* If the input value lies below the first lookup table entry,
    extrapolate using the first two table values. */
@@ -1669,14 +1695,14 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    a bad value. Likewise, if the upper table value is equal to the required
    value, and either of its neighbours is also equal to the required value,
    then we have been asked to find the inverse in a flat region of the table,
-   so return a bad value. */
+   so return a bad value. If the value is beyond the first table element,
+   "i1" is -1 and there is no lower table value. */
                ok = 1;
-               if( lut[ i1 ] == value_in ) {
+               if( i1 >= 0 && lut[ i1 ] == value_in ) {
                   if( i1 > 0 && lut[ i1 - 1 ] == value_in ) ok = 0;
                   if( lut[ i2 ] == value_in ) ok = 0;
                } else if( lut[ i2 ] == value_in ) {
                   if( i2 < nlutm1 && lut[ i2 + 1 ] == value_in ) ok = 0;
-                  if( lut[ i1 ] == value_in ) ok = 0;
                }
 
                if( !ok ) {
@@ -1684,16 +1710,21 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 
 /* If both of the two table elements were adjacent to a bad value in the
    full lookup table, return a bad output value. */
-               } else if( flags && ( flags[ i1 ] && flags[ i2 ] ) ) {
+               } else if( flags && i1 >= 0 && flags[ i1 ] && flags[ i2 ] ) {
                   value_out = AST__BAD;
 
 /* Nearest neighbour interpolation: return the closest of i1 or i2. Return
    AST__BAD if the supplied value is less than either or greater than
-   either.  */
+   either. With no lower table value, the supplied value is within the
+   table only if it equals the first table value. */
                } else if( near ) {
-                  d1 = lut[ i1 ] - value_in;
                   d2 = lut[ i2 ] - value_in;
-                  if( ( d1 > 0.0 && d2 > 0.0 ) ||
+                  d1 = ( i1 >= 0 ) ? lut[ i1 ] - value_in : d2;
+                  if( i1 < 0 && d2 == 0.0 ) {
+                     istart = index ? index[ i2 ] : i2;
+                     value_out = map->start + map->inc * istart;
+
+                  } else if( ( d1 > 0.0 && d2 > 0.0 ) ||
                       ( d1 < 0.0 && d2 < 0.0 ) ) {
                      value_out = AST__BAD;
 
@@ -2520,6 +2551,7 @@ AstLutMap *astLoadLutMap_( void *mem, size_t size,
 /* Local Variables: */
    AstLutMap *new;               /* Pointer to the new LutMap */
    char buff[ KEY_LEN + 1 ];     /* Buffer for keyword string */
+   int ngood;                    /* Number of good table values */
    int ilut;                     /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(channel);
 
@@ -2573,6 +2605,20 @@ AstLutMap *astLoadLutMap_( void *mem, size_t size,
 /* Input coordinate value increment. */
       new->inc = astReadDouble( channel, "incr", 1.0 );
 
+/* Check that the number of lookup table elements and the increment read
+   from the dump are valid, applying the same checks used when a LutMap is
+   constructed. A LutMap with fewer than two elements would cause the
+   interpolating transformation to read beyond the ends of the table. */
+      if ( astOK && new->nlut < 2 ) {
+         astError( AST__LUTIN, "astLoadLutMap(%s): Invalid number of lookup "
+                   "table elements (%d).", status, name, new->nlut );
+         astError( AST__LUTIN, "This value should be at least 2.", status );
+      } else if ( astOK && new->inc == 0.0 ) {
+         astError( AST__LUTII, "astLoadLutMap(%s): An input value increment of "
+                   "zero between lookup table elements is not allowed.", status,
+                   name );
+      }
+
 /* Interpolation method */
       new->lutinterp = astReadInt( channel, "lutint", LINEAR );
       if ( TestLutInterp( new, status ) ) SetLutInterp( new, new->lutinterp, status );
@@ -2584,11 +2630,13 @@ AstLutMap *astLoadLutMap_( void *mem, size_t size,
 /* Allocate memory to hold the lookup table elements. */
       new->lut = astMalloc( sizeof( double ) * (size_t) new->nlut );
 
-/* If OK, loop to read each element. */
+/* If OK, loop to read each element, counting the good ones. */
       if ( astOK ) {
+         ngood = 0;
          for ( ilut = 0; ilut < new->nlut; ilut++ ) {
             (void) sprintf( buff, "l%d", ilut + 1 );
             new->lut[ ilut ] = astReadDouble( channel, buff, AST__BAD );
+            if ( !astISBAD( new->lut[ ilut ] ) ) ngood++;
          }
 
 /* Initialise the retained input and output coordinate values. */
@@ -2601,8 +2649,24 @@ AstLutMap *astLoadLutMap_( void *mem, size_t size,
          (void) GetMonotonic( new->nlut, new->lut, &(new->nluti),
                               &(new->luti), &(new->flagsi), &(new->indexi),
                               status );
+
+/* The inverse transformation interpolates between two good table values,
+   so it reads outside the table if there are fewer than two of them. The
+   constructor defines no inverse for such a table, since it is not
+   monotonic, but the flag read from the dump by the parent Mapping loader
+   is not constrained in this way, so ensure that no inverse is defined.
+   The flag is left alone for other tables that are not monotonic: dumps
+   written by versions of AST that considered every table to be monotonic
+   record an inverse for them, and it can be evaluated safely even though
+   its results are not meaningful. */
+         if ( ngood < 2 ) ( (AstMapping *) new )->tran_inverse = 0;
       }
    }
+
+/* A LutMap always has one input and one output, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+   astCheckLoadedCoords( new, name, 1, 1 );
 
 /* If an error occurred, clean up by deleting the new LutMap. */
    if ( !astOK ) new = astDelete( new );

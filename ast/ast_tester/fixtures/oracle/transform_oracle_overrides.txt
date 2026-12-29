@@ -11,39 +11,197 @@
 #   <relpath> golden off       skip golden comparison, both directions
 #   <relpath> golden-fwd off   skip golden comparison, forward sections
 #   <relpath> golden-inv off   skip golden comparison, inverse sections
-# Use these only for sections whose recorded values sit on a mathematical
-# singularity and are not architecture-stable; every skip needs a comment
-# explaining why.
+#   <relpath> golden-fwd-rows <list>   skip only these forward rows
+#   <relpath> golden-inv-rows <list>   skip only these inverse rows
+# <list> is comma-separated 0-based row indices, below 64.  Rows 0-3 of every
+# section are the deterministic all-lo, all-hi, zero and mid samples
+# (oracle_sample_points); the rest are a Halton spread.
+#
+# Use these only for values that sit on a mathematical singularity and are not
+# architecture-stable; every skip needs a comment explaining why.  Prefer a row
+# list over a whole-direction "off": it leaves the rest of the section pinned.
+#
+# Equivalence lines.  Simplification must not change a Mapping's values, so a
+# simplify fixture's .map and .simp forward outputs must agree at every sampled
+# point, as recorded and as computed now; values that are both AST__BAD agree.
+# Each fixture is sampled where it is defined (see transform_oracle_domains.txt),
+# so a disagreement is a simplification that changes the transform.  Lines keyed
+# on the .map relpath relax this:
+#   <relpath> equiv-rows <list>     accept a recorded disagreement at only these
+#                                   rows, which are then not compared
+#   <relpath> equiv-tol <rtol> <atol>   compare to this tolerance instead of
+#                                   1e-9, for a pair whose inverse is itself an
+#                                   approximation
+# A listed row whose recorded outputs agree fails, so that the list does not
+# outlive its reason.  <list> is as for golden rows.
+#
+# A pair also counts as checked only if its outputs agree, with a value that is
+# not AST__BAD, at two or more distinct sampled inputs: one is not enough,
+# because nearly every Mapping agrees with its simplification at the origin.  A
+# pair that falls short fails unless it is listed here:
+#   <relpath> equiv off        accept a pair that is barely compared
+# A listed pair that is checked after all also fails.  Every entry needs a
+# comment saying why no sampling domain reaches the pair's common domain and how
+# its equivalence was checked instead.
+#
+# Value lines.  A simplify .map with no .simp partner is checked only against its
+# own recorded outputs, so it must have a value that is not AST__BAD at two or
+# more distinct sampled inputs in the same way, unless it is listed here:
+#   <relpath> values off       accept such a fixture that falls short
+# A listed fixture that has values after all also fails.
 #
 # Blank lines and lines starting with '#' are ignored.
 
-# KNOWN ROUND-TRIP FAILURE -- INVESTIGATE.  The golden checks still pin the
-# fixture's forward and inverse outputs; only the round-trip accuracy
-# assertion is disabled.
+# No unique inverse.  The golden checks still pin the fixture's forward and
+# inverse outputs; only the round-trip accuracy assertion is disabled.
 #
-# tnx-cheb.head: the TNX Chebyshev distortion builds a ChebyMap, which disables
-#   PolyMap's iterative inverse (it cannot represent its own Jacobian -- the
-#   derivative of a 1st-kind Chebyshev T_n is a 2nd-kind U_(n-1), which
-#   ChebyMap's storage does not support; see src/chebymap.c).  So sky->pixel
-#   returns BAD for the whole fixture (no inverse exists).
+# tnx-cheb.head: FitsChan converts the Chebyshev distortion to ordinary
+#   polynomial coefficients for a TPN WcsMap (WATCoeffs/Cheb2Poly in
+#   src/fitschan.c).  The correction is up to 0.4 degrees, and the Jacobian
+#   determinant of the polynomial is negative in about 14 per cent of the
+#   image, so several pixels can have the same sky position: (1,1) and
+#   (430,556) do, for instance.  tnx-offaxis.head has a tenth of the
+#   distortion, and can be inverted everywhere.
 wcsconv/inputs/tnx-cheb.head   off
 
-# The same object, reached through its dump under wcsconv/framesets/.  It has no
-# inverse for the reason above, so the round-trip cannot be asserted there
-# either.  Both entries are needed because an override is keyed on the relpath.
+# The same TPN object, reached through its dump under wcsconv/framesets/.
+# Both entries are needed because an override is keyed on the relpath.
 wcsconv/framesets/tnx-cheb-head.ast   off
 
 # (tsc.head needs no override: its only failing pixel is a 360 deg alias in an
 #  image wider than the quad-cube period, now accepted by the alias-aware
 #  round-trip check -- inverse(forward(P)) forward-maps back to the same sky.)
 
-# neg_unitnormmap_inv_fwd_diffcentre.map: the fixture is
-# UnitNormMap(centre A)^-1 then UnitNormMap(centre B).  Its inverse chain,
-# fed the forward outputs of the sampled all-zero input, reconstructs
-# centre A as B + |A-B| * (A-B)/|A-B|.  Whether that lands on A exactly
-# (residual zero, output AST__BAD) or ~1e-16 away (output an arbitrary
-# unit-vector direction made of rounding noise) depends on the
-# architecture's rounding, so no recorded value at that point is stable:
-# x86 Linux computes BAD where the arm64 macOS generator recorded a noise
-# direction.  The forward section remains pinned by the golden check.
-simplify/neg_unitnormmap_inv_fwd_diffcentre.map   golden-inv off
+# neg_unitnormmap_inv_fwd_diffcentre.map row 2: the fixture is
+# UnitNormMap(center A)^-1 then UnitNormMap(center B).  Row 2 is the all-zero
+# sample, and a zero norm leaves the forward direction unconstrained, so the
+# composition is not invertible there.  The inverse chain reconstructs
+# centre A as B + |A-B| * (A-B)/|A-B|, and how close that lands to A depends
+# on whether the compiler contracts the reconstruction's multiply-add:
+#
+#   unfused (two roundings)  reconstructs A exactly    -> BAD BAD 0
+#   fused (one rounding)     lands 3.4e-16 away        -> a unit-vector
+#                                                         direction and a
+#                                                         tiny norm
+#
+# The fused values are the correctly-rounded evaluation and so the better
+# answer -- computed exactly, the true displacement for these inputs is
+# 2.5847460944407276e-16 on both axes, i.e. a 45 degree direction with norm
+# 3.6553829820489655e-16, which the fused result approximates and the unfused
+# one discards.  UnitNormMap's exact zero test is therefore left alone (see
+# src/unitnormmap.c "Notes" on the UnitNormMap class): the guard is right, and
+# it is this composition that is unstable.
+#
+# Which value a build produces is not an architecture property.  With
+# -std=gnu11 (contraction permitted) it follows the target: this repo's
+# -march=nocona has no FMA instruction and computes BAD, while -march=haswell,
+# -march=native and arm64 all fuse.  Only this row is skipped; every other row
+# of the inverse section stays pinned.
+simplify/neg_unitnormmap_inv_fwd_diffcentre.map   golden-inv-rows 2
+
+# CSC is an approximation: wcslib's quadrilateralized spherical cube forward
+# and inverse are polynomial fits in single precision, and AST's vendored copy
+# and current wcslib agree with each other.  inverse(forward(P)) lands on a sky
+# position about 3e-4 deg from forward(P), which the pixel tolerance absorbs
+# (2e-4 px at 0.45 deg/px) but the alias test cannot: these sweep images span
+# 360 deg in x, wider than the quad-cube's canonical plane, so for pixels in
+# the duplicated part the inverse returns the canonical preimage 800 px away
+# and that preimage forward-maps 3e-4 deg from the original sky.  Three rows of
+# each fixture fail this way; the golden checks still pin both directions.
+plot/proj/csc.head   off
+plot/proj/csc-oblique.head   off
+
+# The result of evaluating the same single-precision polynomials depends on
+# whether multiply-adds are fused.  A sky position can change by 0.08 arcsec
+# (WCSLIB, whose code this is, differs from itself by as much), and most rows
+# absorb that because the golden tolerance is relative to the pixel
+# coordinate.  One inverse row of each CSC header has a small coordinate and
+# does not.  In the sweep headers row 19, axis 0 is 25.971472740173311 px with
+# fused multiply-adds (as recorded) and 25.971496582031193 px without.  In
+# csc-pole.head, and so in the dump of the object read from it, row 11, axis 0
+# is 7.2033763974905067 px and 7.2033730447292399 px.  All other rows of these
+# sections agree in both kinds of build, so only these are left uncompared.
+plot/proj/csc.head   golden-inv-rows 19
+plot/proj/csc-oblique.head   golden-inv-rows 19
+wcsconv/inputs/csc-pole.head   golden-inv-rows 11
+wcsconv/framesets/csc-pole-head.ast   golden-inv-rows 11
+
+# Simplify pairs that agree, with a value, at fewer than two sampled inputs
+# whatever the sampling domain.
+#
+# Regions that contain a single point: PointLists, Boxes and Intervals with no
+# extent on any axis, Prisms of those, and a Circle of zero radius.  Sampling
+# does not land on the point, and holding every axis at it gives a single
+# input.  Each pair was checked instead at its point, where the .map and .simp
+# agree; elsewhere both are AST__BAD, which the comparisons at the sampled
+# points check.
+simplify/box_pointlist_merge.map              equiv off
+simplify/cap_pointlist_01.map                 equiv off
+simplify/cap_pointlist_02.map                 equiv off
+simplify/defunc_nullregion_2d.map             equiv off
+simplify/interval_pointlist_merge.map         equiv off
+simplify/pointlist_parallel_merge_pair.map    equiv off
+simplify/pointlist_unc_fillfactor_merge.map   equiv off
+
+# Regions that contain no point: NullRegions, and Boxes whose Frame mapping
+# sends every point outside them, which simplify to NullRegions.  Both forms are
+# AST__BAD at every input, which the comparisons at the sampled points check.
+simplify/cap_box_permmap_null.map             equiv off
+simplify/cap_box_permmap_null_first.map       equiv off
+simplify/nullregion_merge_tail.map            equiv off
+simplify/nullregion_parallel_merge_pair.map   equiv off
+simplify/nullregion_self_simplify.map         equiv off
+simplify/nullregion_unc_fillfactor_merge.map  equiv off
+
+# A SphMap with UnitRadius set followed by its inverse sends a vector to the
+# unit vector in its direction, so it is the identity only on the unit sphere,
+# which no box of inputs samples.  Its simplification to a UnitMap assumes the
+# inputs are unit vectors, as UnitRadius declares, and so differs at every
+# sampled point.  Checked instead at the unit vectors (1, 0, 0),
+# (0.48, 0.64, 0.6) and (-0.36, 0.48, -0.8), where the .map and .simp agree.
+simplify/sph_fwd_inv_unitradius_cancel.map    equiv off
+simplify/sph_fwd_inv_unitradius_cancel.map equiv-rows 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23
+
+# y = x^2 followed by an inverse fitted with astPolyTran over x in [1, 1.1],
+# which is sampled there (transform_oracle_domains.txt).  The pair is the
+# identity only to the fit's accuracy, 4.6e-8, which is coarser than the
+# equivalence tolerance of 1e-9; that astSimplify cancels it to a UnitMap is by
+# design, so it is compared to the fit's accuracy instead.
+simplify/poly_fitted_inverse_cancel.map   equiv-tol 1e-7 1e-7
+
+# Negative fixtures that have a value at one sampled input at most, whatever
+# the sampling domain.  neg_nullregion_series is two NullRegions in series, and
+# neg_pointlist_series two PointLists of the single point 1.
+# neg_wcsmap_perm_disconnect_lower's PermMap leaves its first output "bad", so
+# the WcsMap after it never receives a usable coordinate.
+simplify/neg_nullregion_series.map              values off
+simplify/neg_pointlist_series.map               values off
+simplify/neg_wcsmap_perm_disconnect_lower.map   values off
+
+# Region simplifications that change the transform.  The rows at which the
+# recorded .map and .simp differ are accepted; every other row is still
+# compared, and a listed row that comes to agree fails.
+#
+# A CmpMap that applies Regions in parallel returns each axis's value on its
+# own, so a point inside one Region and outside another keeps the value on the
+# first axis.  astSimplify merges the Regions into one Region of the combined
+# Frame, which makes the whole point AST__BAD.
+simplify/box_nullregion_merge.map          equiv-rows 0,1,7,10,11,14,15,18,19,22,23
+simplify/box_parallel_merge.map            equiv-rows 5,6,7,9,10,12,13,18,19,20,23
+simplify/box_pointlist_merge.map           equiv-rows 3,6,8
+simplify/box_unc_fillfactor_merge.map      equiv-rows 6,7,8,9,10,12,14,17,18,19,20,21,22,23
+simplify/interval_nullregion_merge.map     equiv-rows 0,5,7,9,11,13,15,17,19,21,23
+simplify/interval_parallel_merge.map       equiv-rows 5,6,7,9,10,12,13,18,19,20,23
+simplify/interval_pointlist_merge.map      equiv-rows 3,6
+simplify/interval_unc_fillfactor_merge.map equiv-rows 4,5,6,11,12,16,17,18,19,22,23
+simplify/merge_box_fillfactor_product.map  equiv-rows 5,6,7,9,10,12,13,18,19,20,23
+simplify/merge_box_meshsize_scaled.map     equiv-rows 5,6,7,9,10,12,13,18,19,20,23
+simplify/merge_interval_meshsize_scaled.map equiv-rows 5,6,7,9,11,12,13,17,19,23
+simplify/pointlist_parallel_merge_pair.map equiv-rows 6
+simplify/pointlist_unc_fillfactor_merge.map equiv-rows 6
+
+# A Polygon whose base->current Mapping is the MathMap x' = x + 0.005*y*y has
+# curved edges in its current Frame.  astSimplify replaces it with a Polygon
+# whose straight edges join the transformed vertices and lie up to 0.5 from the
+# curves, so the point at row 8, inside a curve and outside its chord, changes.
+simplify/cap_poly_bend_allowed.map         equiv-rows 8

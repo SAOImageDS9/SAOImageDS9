@@ -142,6 +142,64 @@ f     The WinMap class does not define any new routines beyond those
 *        ulp behind on a build that contracts a multiply and an add, and a
 *        ShiftMap writes a Sft card only for a non-zero shift -- so the residue
 *        decided how many lines the dump had.
+*     11-NOV-2026 (TIMJ):
+*        astLoadWinMap now checks that the numbers of inputs and outputs read
+*        from a dump are equal. The transformation read or wrote beyond the
+*        coordinate arrays otherwise.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge: merge a WinMap with a MatrixMap only if the MatrixMap
+*        is square as well as diagonal. A diagonal MatrixMap can have
+*        different numbers of inputs and outputs, and merging one gave a
+*        WinMap with the wrong number of axes, after reading beyond the
+*        end of the diagonal. WinDiagMat: for a unit MatrixMap, make the
+*        WinMap as for any other diagonal MatrixMap rather than returning
+*        the supplied WinMap, which lost the axes of a MatrixMap in
+*        parallel and ignored the invert flag supplied for the WinMap.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge:
+*        - Keep the number of axes of the WinMap when it is split to
+*        match a neighbouring parallel CmpMap. The count was overwritten
+*        with the number of axes of the first part, and that was then
+*        used to decide if the WinMap could be replaced by a ShiftMap,
+*        and as the number of axes of the ShiftMap.
+*        - Do not replace a WinMap by a MatrixMap if none of its scale
+*        terms is defined.
+*        - Only swap a WinMap with a MatrixMap if the terms of the WinMap
+*        and the matrix are defined, and - if the MatrixMap comes first -
+*        the matrix is square and can be inverted. An error was reported
+*        otherwise, so the Mapping could not be simplified at all.
+*        - Do not swap a WinMap with a following MatrixMap if the WinMap
+*        shifts an axis that the MatrixMap discards. The inverse
+*        transformation was changed by the swap.
+*        - Do not merge a WinMap with a diagonal MatrixMap that has no
+*        scale factor for some axis in the direction in which it is used
+*        (the inverse of a matrix that scales an axis by zero). The
+*        merged WinMap was undefined in both directions on that axis.
+*     21-NOV-2026 (TIMJ):
+*        Stop treating a term below 1.0E-12 as zero, or as equal to any other
+*        such term. astEQUAL has an absolute floor of 1.0E-12, but a WinMap's
+*        terms carry the units of its axes, so a WinMap with a legitimate
+*        shift of 1.5E-14 (a spectral axis in meters) was replaced by a
+*        diagonal MatrixMap without it. Terms are now compared with
+*        astEQUALREL, which has no floor, and a shift is tested against zero
+*        exactly.
+*        A shift that is zero but for rounding is instead set to zero where
+*        it is formed: when a WinMap is merged with its neighbors (the new
+*        function MergeSeries), when it is moved past a full MatrixMap
+*        (astMtrTranShift), and when its terms are found from the corners of
+*        two windows (astInitWinMap). In each case the shift is compared
+*        with the uncertainty of the values that were added together to
+*        form it, each taken to be good to one unit in its last place.
+*        astMapMerge now merges a WinMap with every neighbor that it can
+*        be merged with in one invocation, so that the comparison takes
+*        in every value added. This replaces the check made when merging
+*        two WinMaps, which compared the shift with the geometric mean of
+*        the original shifts rather than with the values added, and the
+*        astEQUAL test of 4-SEP-2026.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -203,12 +261,10 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(WinMap)
+astMAKE_INITGLOBALS(WinMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(WinMap,Class_Init)
@@ -244,10 +300,14 @@ static AstWinMap *WinUnit( AstWinMap *, AstUnitMap *, int, int, int * );
 static AstWinMap *WinWin( AstMapping *, AstMapping *, int, int, int, int * );
 static AstWinMap *WinShift( AstWinMap *, AstShiftMap *, int, int, int, int, int * );
 static AstWinMap *WinDiagMat( AstWinMap *, AstMatrixMap *, int, int, int, int, int * );
+static int IsSquareDiagonal( AstMapping *, int, int * );
 static AstWinMap *WinZoom( AstWinMap *, AstZoomMap *, int, int, int, int, int * );
 static size_t GetObjSize( AstObject *, int * );
 static const char *GetAttrib( AstObject *, const char *, int * );
 static double Rate( AstMapping *, double *, int, int, int * );
+static AstWinMap *MergePair( AstMapping **, int *, int, int, int, const char *, int *, int * );
+static const char *MergeClass( AstMapping *, int, int * );
+static int MergeSeries( int, int *, AstMapping ***, int **, int * );
 static int CanSwap( AstMapping *, AstMapping *, int, int, int *, int * );
 static int Equal( AstObject *, AstObject *, int * );
 static int GetIsLinear( AstMapping *, int * );
@@ -260,7 +320,7 @@ static void Delete( AstObject *, int * );
 static void Dump( AstObject *, AstChannel *, int * );
 static void PermGet( AstPermMap *, int **, int **, double **, int * );
 static void SetAttrib( AstObject *, const char *, int * );
-static void WinMat( AstMapping **, int *, int, int * );
+static int WinMat( AstMapping **, int *, int, int * );
 static void WinPerm( AstMapping **, int *, int, int * );
 static void WinWcs( AstMapping **, int *, int, int * );
 static int *MapSplit( AstMapping *, int, const int *, AstMapping **, int * );
@@ -573,8 +633,8 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 /* Compare the shift and scale terms from both WinMaps ignoring the
    setting of the Invert flag for the moment. */
          for( i = 0; i < nin; i++ ) {
-            if( !astEQUAL( this->a[ i ], that->a[ i ] ) ||
-                !astEQUAL( this->b[ i ], that->b[ i ] ) ) {
+            if( !astEQUALREL( this->a[ i ], that->a[ i ] ) ||
+                !astEQUALREL( this->b[ i ], that->b[ i ] ) ) {
                result = 0;
                break;
             }
@@ -597,8 +657,8 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
             result = 1;
 
             for( i = 0; i < nin; i++ ) {
-               if( !astEQUAL( a_this[ i ], a_that[ i ] ) ||
-                   !astEQUAL( b_this[ i ], b_that[ i ] ) ) {
+               if( !astEQUALREL( a_this[ i ], a_that[ i ] ) ||
+                   !astEQUALREL( b_this[ i ], b_that[ i ] ) ) {
                   result = 0;
                   break;
                }
@@ -856,19 +916,19 @@ void astInitWinMapVtab_(  AstWinMapVtab *vtab, const char *name, int *status ) {
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1059,6 +1119,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    int inc[4];           /* Copies of supplied invert flags to merge */
    int invert;           /* Should the inverted Mapping be used? */
    int isshift;          /* Is WinMap equivalent to a ShiftMap? */
+   int nin1;             /* No. of inputs for first component WinMap */
    int nin2;             /* No. of inputs for second component WinMap */
    int nin;              /* Number of coordinates for WinMap */
    int nmapt;            /* No. of Mappings in list */
@@ -1070,6 +1131,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    int simpler;          /* Is the resulting Mapping simpler than original? */
    int swap;             /* Is there an advantage in swapping mappings? */
    int swaphi;           /* Can WinMap be swapped with higher neighbour? */
+   int swapped;          /* Were the Mappings swapped? */
    int swaplo;           /* Can WinMap be swapped with lower neighbour? */
 
 /* Initialise. */
@@ -1094,17 +1156,21 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 /* ======================================================================*/
 /* If the shift terms in the WinMap are all zero, the WinMap can be
    replaced by a diagonal MatrixMap (which is faster to compute). Check the
-   shift terms. */
+   shift terms. Only an exact zero will do: a shift in the units of its
+   axis may legitimately be very small, and a shift that is zero but for
+   rounding has already been set to zero where it was formed (see
+   MergeSeries). */
    diag = 1;
    newwm = (AstWinMap *) ( *map_list )[ where ];
    for( i = 0; i < nin; i++ ){
-      if( !astEQUAL( ( newwm->a )[ i ], 0.0 ) ){
+      if( ( newwm->a )[ i ] != 0.0 ){
          diag = 0;
          break;
       }
    }
 
 /* If all the shift terms are zero... */
+   b = NULL;
    if( diag ){
 
 /* Temporarily set the Invert attribute of the WinMap to the supplied
@@ -1115,11 +1181,26 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 /* Get a copy of the scale terms from the WinMap. */
       astWinTerms( newwm, 0, NULL, &b );
 
-/* Create a diagonal MatrixMap holding the scale terms. */
-      mtr = astMatrixMap( nin, nin, 1, b, "", status );
-
 /* Restore the Invert attribute of the supplied WinMap. */
       astSetInvert( newwm, old_winv );
+
+/* A MatrixMap cannot be created from scale terms that are all undefined,
+   so the WinMap is then left as it is. */
+      diag = 0;
+      for( i = 0; i < nin && astOK; i++ ){
+         if( astISFINITE( b[ i ] ) && b[ i ] != AST__BAD ) {
+            diag = 1;
+            break;
+         }
+      }
+      if( !diag ) b = (double *) astFree( (void *) b );
+   }
+
+/* If the WinMap can be replaced by a diagonal MatrixMap... */
+   if( diag ){
+
+/* Create a diagonal MatrixMap holding the scale terms. */
+      mtr = astMatrixMap( nin, nin, 1, b, "", status );
 
 /* Free the memory used to hold the scale terms. */
       b = (double *) astFree( (void *) b );
@@ -1154,12 +1235,14 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 
 /* If either is a MatrixMap, see if the MatrixMap is diagonal. */
        if( class1 && !strcmp( class1, "MatrixMap" ) ) {
-          diag1 = astIsDiagonal( ( *map_list )[ where - 1 ] );
+          diag1 = IsSquareDiagonal( ( *map_list )[ where - 1 ],
+                                    ( *invert_list )[ where - 1 ], status );
        } else {
           diag1 = 0;
        }
        if( class2 && !strcmp( class2, "MatrixMap" ) ) {
-          diag2 = astIsDiagonal( ( *map_list )[ where + 1 ] );
+          diag2 = IsSquareDiagonal( ( *map_list )[ where + 1 ],
+                                    ( *invert_list )[ where + 1 ], status );
        } else {
           diag2 = 0;
        }
@@ -1168,110 +1251,14 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 /* ========== */
       if ( series ) {
 
-/* We first look to see if the WinMap can be merged with one of its
-   neighbours, resulting in a reduction of one in the number of Mappings
-   in the list. WinMaps can only merge directly with another WinMap, a
-   ZoomMap, a ShiftMap or a UnitMap. It can also merge with diagonal
-   MatrixMaps. */
-         if( class1 && ( !strcmp( class1, "WinMap" ) ||
-                         !strcmp( class1, "ZoomMap" ) ||
-                         !strcmp( class1, "ShiftMap" ) ||
-                         !strcmp( class1, "UnitMap" ) ||
-                         diag1 ) ){
-            nclass = class1;
-            i1 = where - 1;
-            i2 = where;
-
-         } else if( class2 && ( !strcmp( class2, "WinMap" ) ||
-                                !strcmp( class2, "ZoomMap" ) ||
-                                !strcmp( class2, "ShiftMap" ) ||
-                                !strcmp( class2, "UnitMap" ) ||
-                                diag2 ) ){
-            nclass = class2;
-            i1 = where;
-            i2 = where + 1;
-
-         } else {
-            nclass = NULL;
-         }
-
-/* If the WinMap can merge with one of its neighbours, create the merged
-   Mapping. */
-         if( nclass ){
-
-            if( !strcmp( nclass, "WinMap" ) ){
-               newwm = WinWin( ( *map_list )[ i1 ], ( *map_list )[ i2 ],
-                               ( *invert_list )[ i1 ], ( *invert_list )[ i2 ],
-                               1, status );
-               invert = 0;
-
-            } else if( !strcmp( nclass, "ZoomMap" ) ){
-               if( i1 == where ){
-                  newwm = WinZoom( (AstWinMap *)( *map_list )[ i1 ],
-                                   (AstZoomMap *)( *map_list )[ i2 ],
-                           ( *invert_list )[ i1 ], ( *invert_list )[ i2 ], 1, 1, status );
-               } else {
-                  newwm = WinZoom( (AstWinMap *)( *map_list )[ i2 ],
-                                   (AstZoomMap *)( *map_list )[ i1 ],
-                           ( *invert_list )[ i2 ], ( *invert_list )[ i1 ], 0, 1, status );
-               }
-               invert = 0;
-
-            } else if( !strcmp( nclass, "ShiftMap" ) ){
-               if( i1 == where ){
-                  newwm = WinShift( (AstWinMap *)( *map_list )[ i1 ],
-                                    (AstShiftMap *)( *map_list )[ i2 ],
-                        ( *invert_list )[ i1 ], ( *invert_list )[ i2 ], 1, 1, status );
-               } else {
-                  newwm = WinShift( (AstWinMap *)( *map_list )[ i2 ],
-                                    (AstShiftMap *)( *map_list )[ i1 ],
-                        ( *invert_list )[ i2 ], ( *invert_list )[ i1 ], 0, 1, status );
-               }
-               invert = 0;
-
-            } else if( !strcmp( nclass, "MatrixMap" ) ){
-               if( i1 == where ){
-                  newwm = WinDiagMat( (AstWinMap *)( *map_list )[ i1 ],
-                                      (AstMatrixMap *)( *map_list )[ i2 ],
-                        ( *invert_list )[ i1 ], ( *invert_list )[ i2 ], 1, 1, status );
-               } else {
-                  newwm = WinDiagMat( (AstWinMap *)( *map_list )[ i2 ],
-                                      (AstMatrixMap *)( *map_list )[ i1 ],
-                        ( *invert_list )[ i2 ], ( *invert_list )[ i1 ], 0, 1, status );
-               }
-               invert = 0;
-
-            } else {  /* UnitMap - just clone the WinMap. */
-               newwm = astClone( ( *map_list )[ where ] );
-               invert = ( *invert_list )[ where ];
-            }
-
-/* If succesfull... */
-            if( astOK ){
-
-/* Annul the first of the two Mappings, and replace it with the merged
-   WinMap. Also set the invert flag. */
-               (void) astAnnul( ( *map_list )[ i1 ] );
-               ( *map_list )[ i1 ] = (AstMapping *) newwm;
-               ( *invert_list )[ i1 ] = invert;
-
-/* Annul the second of the two Mappings, and shuffle down the rest of the
-   list to fill the gap. */
-               (void) astAnnul( ( *map_list )[ i2 ] );
-               for ( i = i2 + 1; i < *nmap; i++ ) {
-                  ( *map_list )[ i - 1 ] = ( *map_list )[ i ];
-                  ( *invert_list )[ i - 1 ] = ( *invert_list )[ i ];
-               }
-
-/* Clear the vacated element at the end. */
-               ( *map_list )[ *nmap - 1 ] = NULL;
-               ( *invert_list )[ *nmap - 1 ] = 0;
-
-/* Decrement the Mapping count and return the index of the first
-   modified element. */
-               ( *nmap )--;
-               result = i1;
-            }
+/* We first look to see if the WinMap can be merged with its neighbors,
+   resulting in a reduction in the number of Mappings in the list. WinMaps
+   can only merge directly with another WinMap, a ZoomMap, a ShiftMap or a
+   UnitMap. It can also merge with diagonal MatrixMaps. A series of WinMaps
+   and ShiftMaps is merged in one go (see MergeSeries). */
+         i1 = MergeSeries( where, nmap, map_list, invert_list, status );
+         if( i1 != -1 ){
+            result = i1;
 
 /* If one of the neighbours is a (parallel) CmpMap, we convert the WinMap
    into an equivalent parallel CmpMap, and then merge this parallel
@@ -1328,13 +1315,13 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    is equal to either the number of outputs or inputs of the corresponding
    component of the CmpMap, depending on whether the CmpMap is upper or lower
    neighbour. */
-               nin = cmlow ? astGetNout( mc[ 0 ] ):astGetNin( mc[ 0 ] );
-               newwm = astWinMap( nin, NULL, NULL, NULL, NULL, "", status );
+               nin1 = cmlow ? astGetNout( mc[ 0 ] ):astGetNin( mc[ 0 ] );
+               newwm = astWinMap( nin1, NULL, NULL, NULL, NULL, "", status );
                if( astOK ) {
 
-/* Store the first "nin" scale and zero terms from the nominated WinMap
+/* Store the first "nin1" scale and zero terms from the nominated WinMap
    in the new WinMap. */
-                  for( i = 0; i < nin; i++ ) {
+                  for( i = 0; i < nin1; i++ ) {
                      (newwm->a)[ i ] = a[ i ];
                      (newwm->b)[ i ] = b[ i ];
                   }
@@ -1349,8 +1336,8 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 /* Store the remaining scale and zero terms from the nominated WinMap
    in the new WinMap. */
                   for( i = 0; i < nin2; i++ ) {
-                     (newwm2->a)[ i ] = a[ i + nin ];
-                     (newwm2->b)[ i ] = b[ i + nin ];
+                     (newwm2->a)[ i ] = a[ i + nin1 ];
+                     (newwm2->b)[ i ] = b[ i + nin1 ];
                   }
                }
 
@@ -1469,7 +1456,8 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                       !strcmp( nclass, "ShiftMap" ) ||
                       !strcmp( nclass, "UnitMap" ) ||
                       ( !strcmp( nclass, "MatrixMap" ) &&
-                        astIsDiagonal( ( *map_list )[ i2 ] ) ) ){
+                        IsSquareDiagonal( ( *map_list )[ i2 ],
+                                          ( *invert_list )[ i2 ], status ) ) ){
                      nstep2 = i2 - where - 1;
                      break;
                   }
@@ -1509,7 +1497,8 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                       !strcmp( nclass, "ShiftMap" ) ||
                       !strcmp( nclass, "UnitMap" ) ||
                       ( !strcmp( nclass, "MatrixMap" ) &&
-                        astIsDiagonal( ( *map_list )[ i1 ] ) ) ){
+                        IsSquareDiagonal( ( *map_list )[ i1 ],
+                                          ( *invert_list )[ i1 ], status ) ) ){
                      nstep1 = where - 1 - i1;
                      break;
                   }
@@ -1544,9 +1533,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    WinMap closer to the target Mapping. */
             if( nclass ){
 
-/* Swap the Mappings. */
+/* Swap the Mappings. A MatrixMap cannot always be swapped. */
+               swapped = 1;
                if( !strcmp( nclass, "MatrixMap" ) ){
-                  WinMat( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
+                  swapped = WinMat( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
 
                } else if( !strcmp( nclass, "PermMap" ) ){
                   WinPerm( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
@@ -1555,8 +1545,8 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   WinWcs( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
                }
 
-/* And then merge them if possible. */
-               if( where == i1 && where + 1 < *nmap ) {    /* Merging upwards */
+/* And then merge them if possible, if they were swapped. */
+               if( swapped && where == i1 && where + 1 < *nmap ) { /* Merging upwards */
                   map2 = astClone( (*map_list)[ where + 1 ] );
                   nmapt = *nmap - where - 1;
                   maplt = *map_list + where + 1;
@@ -1566,7 +1556,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   map2 = astAnnul( map2 );
                   *nmap = where + 1 + nmapt;
 
-               } else if( where - 2 >= 0 ) {               /* Merging downwards */
+               } else if( swapped && where - 2 >= 0 ) {    /* Merging downwards */
                   map2 = astClone( (*map_list)[ where - 2 ] );
                   nmapt = *nmap - where + 2;
                   maplt = *map_list + where - 2 ;
@@ -1577,7 +1567,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   *nmap = where - 2 + nmapt;
                }
 
-               result = i1;
+               if( swapped ) result = i1;
 
 /* If there is no Mapping available for merging, it may still be
    advantageous to swap with a neighbour because the swapped Mapping may
@@ -1615,9 +1605,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                      ic[ 0 ] = ( (*invert_list) + i1 )[0];
                      ic[ 1 ] = ( (*invert_list) + i1 )[1];
 
-/* Swap these Mappings. */
+/* Swap these Mappings. A MatrixMap cannot always be swapped. */
+                     swapped = 1;
                      if( !strcmp( nclass, "MatrixMap" ) ){
-                        WinMat( mc, ic, where - i1, status );
+                        swapped = WinMat( mc, ic, where - i1, status );
                      } else if( !strcmp( nclass, "PermMap" ) ){
                         WinPerm( mc, ic, where - i1, status );
                      } else if( !strcmp( nclass, "WcsMap" ) ){
@@ -1681,8 +1672,9 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                         smc0 = astAnnul( smc0 );
                      }
 
-/* If there is some point in swapping the Mappings, swap them in the
-   supplied lists. Otherwise annul the swapped Mappings. */
+/* If the Mappings were swapped and there is some point in swapping them,
+   swap them in the supplied lists. Otherwise annul the copies. */
+                     if( !swapped ) swap = 0;
                      if( swap ) {
                         (*map_list)[ i1 ] = astAnnul( (*map_list)[ i1 ] );
                         (*map_list)[ i2 ] = astAnnul( (*map_list)[ i2 ] );
@@ -1828,10 +1820,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 
 /* If no simplification has taken place, see if the scale terms in the
    WinMap are all 1.0, in which case we can replace it with a ShiftMap. */
-   if( result == -1 ){
+   if( result == -1 && astOK ){
       isshift = 1;
       for( i = 0; i < nin; i++ ){
-         if( !astEQUAL( ( oldwm->b )[ i ], 1.0 ) ){
+         if( !astEQUALREL( ( oldwm->b )[ i ], 1.0 ) ){
             isshift = 0;
             break;
          }
@@ -1848,27 +1840,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 /* Get a copy of the shift terms from the WinMap. */
          astWinTerms( oldwm, 0, &a, NULL );
 
-/* A shift that is zero to the same tolerance the scale terms were just tested
-   against is zero.  The scale test above accepts 1.0 within astEQUAL, so
-   accepting 0.0 within astEQUAL here is the same tolerance, not a new one.
-
-   It matters because these terms can carry a rounding residue.  A shift merged
-   past a full MatrixMap is obtained by transforming it through that MatrixMap
-   (WinMat below), so it is accumulated by the general matrix product in
-   matrixmap.c, and where a row cancels -- (-c)*x + c*x -- the result is exactly
-   zero only if both products round the same way.  A compiler that contracts a
-   multiply and an add computes the second exactly and leaves half an ulp of the
-   operands behind: about 1e-16 against terms of order one.  A ShiftMap writes a
-   Sft card only for a non-zero shift, so that residue decides how many lines its
-   dump has, and the same Mapping serialises differently depending on whether the
-   compiler emitted a fused multiply-add.  Snapping it here keeps the dump a
-   property of the Mapping.
-
-   The transform itself is deliberately left alone: one rounding instead of two is
-   more accurate, and a coordinate is not a defining parameter. */
-         for( i = 0; i < nin; i++ ){
-            if( astEQUAL( a[ i ], 0.0 ) ) a[ i ] = 0.0;
-         }
+/* The shift terms are used as they are. A shift that is zero but for
+   rounding has already been set to zero where it was formed (see
+   MergeSeries), so a shift here is either exactly zero or significant,
+   and a ShiftMap writes an Sft card only for a non-zero shift. */
 
 /* Construct the equivalent ShiftMap. */
          simp1 = (AstMapping *) astShiftMap( nin, a, " ", status );
@@ -2029,6 +2004,473 @@ static int *MapSplit( AstMapping *this_map, int nin, const int *in, AstMapping *
 
 /* Return the list of output indices. */
    return result;
+}
+
+static const char *MergeClass( AstMapping *map, int invert, int *status ){
+/*
+*  Name:
+*     MergeClass
+
+*  Purpose:
+*     See if a Mapping can be merged directly with a WinMap in series.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "winmap.h"
+*     const char *MergeClass( AstMapping *map, int invert, int *status )
+
+*  Class Membership:
+*     WinMap member function
+
+*  Description:
+*     A WinMap that is applied in series with another WinMap, a ZoomMap,
+*     a ShiftMap, a UnitMap or a diagonal MatrixMap can be merged with it
+*     to give a single WinMap. This function says whether the supplied
+*     Mapping is one of these. A diagonal MatrixMap must also be one that
+*     a WinMap can represent (see IsSquareDiagonal).
+
+*  Parameters:
+*     map
+*        Pointer to the Mapping.
+*     invert
+*        The value to assume for the Invert attribute of the Mapping (the
+*        direction in which it is used in the list of Mappings).
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     A pointer to the class name of the Mapping if it can be merged
+*     directly with a WinMap, and NULL otherwise.
+*/
+
+/* Local Variables: */
+   const char *class;    /* Pointer to the Mapping class string */
+   const char *result;   /* Returned pointer */
+
+/* Check the global error status. */
+   if ( !astOK ) return NULL;
+
+/* Initialize. */
+   result = NULL;
+
+/* Check the class of the Mapping. A MatrixMap must also be diagonal and
+   square, with a defined scale factor for every axis. */
+   class = astGetClass( map );
+   if( astOK ) {
+      if( !strcmp( class, "WinMap" ) ||
+          !strcmp( class, "ZoomMap" ) ||
+          !strcmp( class, "ShiftMap" ) ||
+          !strcmp( class, "UnitMap" ) ) {
+         result = class;
+
+      } else if( !strcmp( class, "MatrixMap" ) &&
+                 IsSquareDiagonal( map, invert, status ) ) {
+         result = class;
+      }
+   }
+
+   return result;
+}
+
+static AstWinMap *MergePair( AstMapping **maps, int *inverts, int where,
+                             int i1, int i2, const char *nclass,
+                             int *invert, int *status ){
+/*
+*  Name:
+*     MergePair
+
+*  Purpose:
+*     Merge a WinMap with one of its neighbors in a series.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "winmap.h"
+*     AstWinMap *MergePair( AstMapping **maps, int *inverts, int where,
+*                           int i1, int i2, const char *nclass,
+*                           int *invert, int *status )
+
+*  Class Membership:
+*     WinMap member function
+
+*  Description:
+*     This function creates the WinMap that is equivalent to a WinMap
+*     and one of the Mappings next to it in a list of Mappings that are
+*     applied in series. The list is not changed.
+
+*  Parameters:
+*     maps
+*        Pointer to the array of Mapping pointers.
+*     inverts
+*        Pointer to the array of invert flags to use with the Mappings.
+*     where
+*        The index of the WinMap within "maps".
+*     i1
+*        The index of the first of the two Mappings to merge.
+*     i2
+*        The index of the second of the two Mappings to merge. One of
+*        "i1" and "i2" is equal to "where".
+*     nclass
+*        The class of the other Mapping, as returned by MergeClass.
+*     invert
+*        Address at which to return the invert flag to use with the
+*        returned WinMap.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Pointer to the merged WinMap. A NULL pointer is returned if this
+*     function is invoked with the global error status set, or if it
+*     should fail for any reason.
+*/
+
+/* Local Variables: */
+   AstWinMap *newwm;     /* Pointer to the merged WinMap */
+
+/* Initialize. */
+   *invert = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return NULL;
+
+   if( !strcmp( nclass, "WinMap" ) ){
+      newwm = WinWin( maps[ i1 ], maps[ i2 ], inverts[ i1 ], inverts[ i2 ],
+                      1, status );
+
+   } else if( !strcmp( nclass, "ZoomMap" ) ){
+      if( i1 == where ){
+         newwm = WinZoom( (AstWinMap *) maps[ i1 ], (AstZoomMap *) maps[ i2 ],
+                          inverts[ i1 ], inverts[ i2 ], 1, 1, status );
+      } else {
+         newwm = WinZoom( (AstWinMap *) maps[ i2 ], (AstZoomMap *) maps[ i1 ],
+                          inverts[ i2 ], inverts[ i1 ], 0, 1, status );
+      }
+
+   } else if( !strcmp( nclass, "ShiftMap" ) ){
+      if( i1 == where ){
+         newwm = WinShift( (AstWinMap *) maps[ i1 ], (AstShiftMap *) maps[ i2 ],
+                           inverts[ i1 ], inverts[ i2 ], 1, 1, status );
+      } else {
+         newwm = WinShift( (AstWinMap *) maps[ i2 ], (AstShiftMap *) maps[ i1 ],
+                           inverts[ i2 ], inverts[ i1 ], 0, 1, status );
+      }
+
+   } else if( !strcmp( nclass, "MatrixMap" ) ){
+      if( i1 == where ){
+         newwm = WinDiagMat( (AstWinMap *) maps[ i1 ],
+                             (AstMatrixMap *) maps[ i2 ],
+                             inverts[ i1 ], inverts[ i2 ], 1, 1, status );
+      } else {
+         newwm = WinDiagMat( (AstWinMap *) maps[ i2 ],
+                             (AstMatrixMap *) maps[ i1 ],
+                             inverts[ i2 ], inverts[ i1 ], 0, 1, status );
+      }
+
+   } else {  /* UnitMap - just clone the WinMap. */
+      newwm = astClone( maps[ where ] );
+      *invert = inverts[ where ];
+   }
+
+   return newwm;
+}
+
+static int MergeSeries( int where, int *nmap, AstMapping ***map_list,
+                        int **invert_list, int *status ){
+/*
+*  Name:
+*     MergeSeries
+
+*  Purpose:
+*     Merge a WinMap with the Mappings on either side of it in a series.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "winmap.h"
+*     int MergeSeries( int where, int *nmap, AstMapping ***map_list,
+*                      int **invert_list, int *status )
+
+*  Class Membership:
+*     WinMap member function
+
+*  Description:
+*     This function merges a WinMap in a list of Mappings that are applied
+*     in series with a Mapping next to it, if that is a Mapping that a
+*     WinMap can be merged with directly (see MergeClass). If that is
+*     another WinMap or a ShiftMap, it then merges the result with the
+*     Mapping next to that, for as long as that is also a WinMap or a
+*     ShiftMap.
+*
+*     A shift term of the merged WinMap is the sum of a term from each
+*     of the Mappings merged, each multiplied by the scale terms of the
+*     Mappings that follow it. Where these cancel, the sum is not
+*     exactly zero in general, since each value that went into it is only
+*     known to about one unit in its last place: the terms themselves,
+*     their products with the scale terms, and each sum formed on the
+*     way. What is left then depends on the order of the operations and on
+*     how each was rounded (for instance on whether the compiler contracts
+*     a multiply and an add), and not on the Mappings. So the total of
+*     these uncertainties is found for each shift term, and the term is
+*     set to zero if it is no larger than that.
+*
+*     One unit in the last place is allowed for each value, rather than
+*     the half unit of a correctly rounded value, because the terms of
+*     the Mappings being merged are often the result of an earlier
+*     merger, or have been moved past a MatrixMap, and so are not
+*     correctly rounded themselves. The effect for two Mappings is that
+*     their shifts cancel if they are within two units in the last place
+*     of being equal and opposite, and do not if they are four or more
+*     apart. The allowance grows with the number of values merged, by
+*     about one unit in the last place of the largest for each, so a
+*     residual that a longer series of Mappings leaves deliberately must
+*     be larger than that to survive.
+*
+*     Successive WinMaps and ShiftMaps are merged within one invocation
+*     so that every value that went into a shift term is included. If
+*     they were merged one pair at a time, the test could only look at
+*     the last two values added, and the rounding of a far larger value
+*     that had already canceled would be missed. For instance, shifts of
+*     1023.5, 0.3, -1023.5 and -0.3 leave -4.5E-14, which is a quarter of
+*     the spacing of the values near 1023.8, but two hundred times the
+*     spacing of those near 0.3.
+*
+*     A ZoomMap, UnitMap or diagonal MatrixMap adds nothing to a shift
+*     term, so nothing more is merged in the same invocation as one of
+*     these. Doing so would change the form that a series of Mappings is
+*     simplified to, since a MatrixMap on the other side of the WinMap
+*     may be waiting to be merged with it.
+*
+*     No other test is made for a shift that is negligible. A WinMap's
+*     terms carry the units of its axes, so a shift may be significant
+*     however small it is: one of 1.0E-14 on an axis in meters is not
+*     negligible beside a wavelength of 5.0E-7.
+
+*  Parameters:
+*     where
+*        The index of the WinMap within "map_list".
+*     nmap
+*        Address of an int holding the number of Mappings in the list.
+*        This is reduced by the number of Mappings merged.
+*     map_list
+*        Address of a pointer to the array of Mapping pointers, as
+*        supplied to astMapMerge. The Mappings merged are annulled and
+*        replaced by the merged WinMap, and the Mappings that follow are
+*        moved down the array.
+*     invert_list
+*        Address of a pointer to the array of invert flags, as supplied
+*        to astMapMerge. It is changed to match "map_list".
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     The index within "map_list" of the merged WinMap, or -1 if the
+*     WinMap could not be merged with either of its neighbors (in which
+*     case the lists are not changed), or if an error occurs.
+*/
+
+/* Local Variables: */
+   AstWinMap *newwm;     /* Pointer to the merged WinMap */
+   AstWinMap *wm;        /* Pointer to the WinMap to be merged */
+   const char *nclass;   /* Class of the neighbor to merge with */
+   double *a0;           /* Shift terms before merging */
+   double *a1;           /* Shift terms after merging */
+   double *b0;           /* Scale terms before merging */
+   double *b1;           /* Scale terms after merging */
+   double *unc;          /* Total uncertainty of each shift term */
+   double fac;           /* Factor by which the neighbor scales an axis */
+   double prod;          /* Shift term scaled by the neighbor */
+   double term;          /* Value added to a shift term by the neighbor */
+   int added;            /* Did the last Mapping merged add to the shifts? */
+   int adds;             /* Does the Mapping to merge add to the shifts? */
+   int fresh;            /* Was the WinMap in the list created here? */
+   int i1;               /* Index of first Mapping to merge */
+   int i2;               /* Index of second Mapping to merge */
+   int i;                /* Loop count */
+   int invert;           /* Invert flag for the merged WinMap */
+   int nin;              /* Number of axes */
+   int old_inv;          /* Original Invert attribute of a WinMap */
+   int result;           /* Returned value */
+
+/* Initialize. */
+   result = -1;
+
+/* Check the global error status. */
+   if ( !astOK ) return result;
+
+/* Initialize. */
+   unc = NULL;
+   added = 0;
+   fresh = 0;
+   nin = 0;
+
+/* Loop until the WinMap has no neighbor that is to be merged with it. */
+   while( astOK ) {
+
+/* See which neighbor, if any, the WinMap can be merged with. The lower
+   neighbor is used if both can be. */
+      nclass = ( where > 0 ) ?
+               MergeClass( ( *map_list )[ where - 1 ],
+                           ( *invert_list )[ where - 1 ], status ) : NULL;
+      if( nclass ) {
+         i1 = where - 1;
+         i2 = where;
+
+      } else {
+         nclass = ( where < *nmap - 1 ) ?
+                  MergeClass( ( *map_list )[ where + 1 ],
+                              ( *invert_list )[ where + 1 ], status ) : NULL;
+         if( !nclass ) break;
+         i1 = where;
+         i2 = where + 1;
+      }
+
+/* Only a WinMap or a ShiftMap adds to the shift terms. Once one merger
+   has been done, only go on to do another if both are of that kind. */
+      adds = !strcmp( nclass, "WinMap" ) || !strcmp( nclass, "ShiftMap" );
+      if( result != -1 && !( adds && added ) ) break;
+      added = adds;
+
+/* Get the terms of the WinMap as it is used in the list. */
+      wm = (AstWinMap *) ( *map_list )[ where ];
+      old_inv = astGetInvert( wm );
+      astSetInvert( wm, ( *invert_list )[ where ] );
+      nin = astWinTerms( wm, 0, &a0, &b0 );
+      astSetInvert( wm, old_inv );
+
+/* Create the merged WinMap, and get its terms in the same way. */
+      newwm = MergePair( *map_list, *invert_list, where, i1, i2, nclass,
+                         &invert, status );
+      a1 = NULL;
+      b1 = NULL;
+      if( astOK ) {
+         old_inv = astGetInvert( newwm );
+         astSetInvert( newwm, invert );
+         (void) astWinTerms( newwm, 0, &a1, &b1 );
+         astSetInvert( newwm, old_inv );
+      }
+
+/* The uncertainty of each shift term is held as the sum of the absolute
+   values of everything that went into it, each of which is uncertain by
+   one unit in its last place. To begin with that is the shift term
+   of the WinMap. After that it is also the shift term left by the
+   previous merger, which is a rounded sum. */
+      if( !unc ) {
+         unc = astMalloc( sizeof( double )*(size_t) nin );
+         if( astOK ) {
+            for( i = 0; i < nin; i++ ) unc[ i ] = 0.0;
+         }
+      }
+
+      if( astOK ) {
+         for( i = 0; i < nin; i++ ) {
+
+/* The uncertainty is unknown, and the shift term will be left alone, if
+   any of the terms is undefined. It stays unknown from then on. */
+            if( unc[ i ] == AST__BAD || a0[ i ] == AST__BAD ||
+                b0[ i ] == AST__BAD || a1[ i ] == AST__BAD ||
+                b1[ i ] == AST__BAD ) {
+               unc[ i ] = AST__BAD;
+
+/* If the neighbor is applied after the WinMap, it scales the existing
+   shift term and then adds its own. Its scale term is found from the
+   scale terms before and after, and its shift term from the shift terms
+   in the same way. Everything that went into the existing shift term is
+   scaled too, and the scaled shift term is a further rounded value unless
+   the scale is one, when it is exact. */
+            } else if( i1 == where ) {
+               if( b0[ i ] != 0.0 ) {
+                  fac = b1[ i ]/b0[ i ];
+                  prod = a0[ i ]*fac;
+                  term = a1[ i ] - prod;
+                  unc[ i ] = ( unc[ i ] + fabs( a0[ i ] ) )*fabs( fac ) +
+                             fabs( term );
+                  if( fabs( fac ) != 1.0 ) unc[ i ] += fabs( prod );
+               } else {
+                  unc[ i ] = AST__BAD;
+               }
+
+/* If the neighbor is applied before the WinMap, its shift term is scaled
+   by the WinMap and added to the existing shift term, which is otherwise
+   unchanged. The value added is the product of two values unless the
+   scale is one. */
+            } else {
+               term = a1[ i ] - a0[ i ];
+               unc[ i ] += fabs( a0[ i ] ) + fabs( term );
+               if( fabs( b0[ i ] ) != 1.0 ) unc[ i ] += fabs( term );
+            }
+
+/* A shift term that is exactly zero has no uncertainty: everything that
+   went into it has canceled exactly, or the two Mappings were found to
+   be the inverse of each other. */
+            if( a1[ i ] == 0.0 ) unc[ i ] = 0.0;
+         }
+
+/* Annul the first of the two Mappings, and replace it with the merged
+   WinMap. Also set the invert flag. */
+         (void) astAnnul( ( *map_list )[ i1 ] );
+         ( *map_list )[ i1 ] = (AstMapping *) newwm;
+         ( *invert_list )[ i1 ] = invert;
+
+/* Annul the second of the two Mappings, and shuffle down the rest of the
+   list to fill the gap. */
+         (void) astAnnul( ( *map_list )[ i2 ] );
+         for ( i = i2 + 1; i < *nmap; i++ ) {
+            ( *map_list )[ i - 1 ] = ( *map_list )[ i ];
+            ( *invert_list )[ i - 1 ] = ( *invert_list )[ i ];
+         }
+
+/* Clear the vacated element at the end. */
+         ( *map_list )[ *nmap - 1 ] = NULL;
+         ( *invert_list )[ *nmap - 1 ] = 0;
+
+/* Decrement the Mapping count and note the index of the merged WinMap,
+   which is also the index of the first modified element. */
+         ( *nmap )--;
+         where = i1;
+         result = i1;
+
+/* Merging with a UnitMap gives a clone of the WinMap that was supplied.
+   Any other merger gives a new WinMap, which is used in its forward
+   direction. */
+         if( strcmp( nclass, "UnitMap" ) ) fresh = 1;
+
+/* Annul the merged WinMap if it could not be used. */
+      } else if( newwm ) {
+         newwm = astAnnul( newwm );
+      }
+
+/* Free the copies of the terms. */
+      a0 = astFree( a0 );
+      b0 = astFree( b0 );
+      a1 = astFree( a1 );
+      b1 = astFree( b1 );
+   }
+
+/* Set to zero each shift term of the merged WinMap that is no larger
+   than its uncertainty, unless that is unknown or has overflowed. A
+   WinMap that was not created here has had nothing added to its shift
+   terms. One that was is referred to only by the list, so its terms can
+   be changed in place. */
+   if( astOK && fresh ) {
+      wm = (AstWinMap *) ( *map_list )[ where ];
+      for( i = 0; i < nin; i++ ) {
+         if( unc[ i ] != AST__BAD && unc[ i ] <= DBL_MAX &&
+             wm->a[ i ] != AST__BAD &&
+             fabs( wm->a[ i ] ) <= DBL_EPSILON*unc[ i ] ) {
+            wm->a[ i ] = 0.0;
+         }
+      }
+   }
+
+/* Free resources. */
+   unc = astFree( unc );
+
+/* Return the result. */
+   return astOK ? result : -1;
 }
 
 static void PermGet( AstPermMap *map, int **outperm, int **inperm,
@@ -2586,6 +3028,61 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    return result;
 }
 
+static int IsSquareDiagonal( AstMapping *map, int invert, int *status ){
+/*
+*  Name:
+*     IsSquareDiagonal
+
+*  Purpose:
+*     See if a MatrixMap can be merged with a WinMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "winmap.h"
+*     int IsSquareDiagonal( AstMapping *map, int invert, int *status )
+
+*  Class Membership:
+*     WinMap member function
+
+*  Description:
+*     A WinMap scales and shifts each of its axes separately, and has the
+*     same number of outputs as inputs. So the only MatrixMaps that a
+*     WinMap can absorb are those that scale each axis separately and also
+*     have the same number of outputs as inputs. A MatrixMap with a unit
+*     or diagonal matrix scales each axis separately, but it can have
+*     more inputs than outputs, or fewer, and then it also discards axes
+*     or adds axes that are always zero.
+*
+*     The scale factors applied by the MatrixMap must also be defined. The
+*     inverse of a diagonal matrix has no value for an axis that the
+*     matrix scales by zero, and a WinMap made from it would be undefined
+*     in both directions on that axis, whereas the MatrixMap is not.
+
+*  Parameters:
+*     map
+*        Pointer to the MatrixMap.
+*     invert
+*        The value to assume for the Invert attribute of the MatrixMap
+*        (the direction in which it is used in the list of Mappings).
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the MatrixMap has a unit or diagonal matrix, equal
+*     numbers of inputs and outputs, and a defined scale factor for every
+*     axis in the direction in which it is used. Zero otherwise.
+*/
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+   return astIsDiagonal( (AstMatrixMap *) map ) &&
+          ( astGetNin( map ) == astGetNout( map ) ) &&
+          astMtrUsable( (AstMatrixMap *) map, invert );
+}
+
 static AstWinMap *WinDiagMat( AstWinMap *wm, AstMatrixMap *mm, int winv,
                               int minv, int win1, int series, int *status ){
 /*
@@ -2684,23 +3181,37 @@ static AstWinMap *WinDiagMat( AstWinMap *wm, AstMatrixMap *mm, int winv,
    old_minv = astGetInvert( mm );
    astSetInvert( mm, minv );
 
+/* Initialise the returned pointer. */
+   result = NULL;
+
 /* Get the diagonal elements of the forward matrix. */
    diag = astMtrGet( mm, 1, 0, &form );
 
-/* Report an error if the matrix is not diagonal. */
-   if( form == 0 ) {
+/* A unit matrix has no stored elements. Its diagonal elements are all
+   one, so make an array of them. The WinMap that is returned must still be
+   made as it is for any other diagonal matrix: it has the axes of both
+   Mappings if they are in parallel, and its forward transformation has to
+   allow for the invert flag supplied for the WinMap. */
+   if( form == 2 ) {
+      ninm = astGetNin( mm );
+      diag = astFree( diag );
+      diag = astMalloc( sizeof( double )*(size_t) ninm );
+      if( astOK ) {
+         for( i = 0; i < ninm; i++ ) diag[ i ] = 1.0;
+      }
+   }
+
+/* Report an error if the matrix is not diagonal, or is not square. A
+   WinMap cannot represent either. */
+   if( form == 0 || astGetNin( mm ) != astGetNout( mm ) ) {
       if( astOK ) {
          astError( AST__INTER, "astSimplify(WinMap): supplied MatrixMap is "
-                   "not diagonal (internal AST programming error).", status );
+                   "not diagonal and square (internal AST programming "
+                   "error).", status );
       }
 
-/* If the MatrixMap is a unit matrix, return a clone of the supplied WinMap. */
-   } else if( form == 2 ) {
-      result = astClone( wm );
-
-/* Otherwise, initialise the returned pointer. */
+/* Otherwise, merge the two. */
    } else {
-      result = NULL;
 
 /* Get copies of the scale and shift terms from the WinMap, together with
    the number of inputs. */
@@ -2824,7 +3335,7 @@ static AstWinMap *WinDiagMat( AstWinMap *wm, AstMatrixMap *mm, int winv,
    return result;
 }
 
-static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
+static int WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
 /*
 *  Name:
 *     WinMat
@@ -2837,7 +3348,7 @@ static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
 
 *  Synopsis:
 *     #include "winmap.h"
-*     void WinMat( AstMapping **maps, int *inverts, int iwm, int *status )
+*     int WinMat( AstMapping **maps, int *inverts, int iwm, int *status )
 
 *  Class Membership:
 *     WinMap member function
@@ -2862,6 +3373,22 @@ static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
 *     status
 *        Pointer to the inherited status variable.
 
+*  Returned Value:
+*     Non-zero if the Mappings were swapped. Zero if they cannot be
+*     swapped, in which case the supplied Mappings and invert flags are
+*     left unchanged.
+
+*  Notes:
+*     -  The Mappings cannot be swapped if any term of the WinMap is
+*     undefined, or if the matrix applied by the MatrixMap is undefined
+*     or contains a bad value.
+*     -  If the MatrixMap is applied first, the shift terms of the new
+*     WinMap are found using the inverse of the new MatrixMap, so the
+*     Mappings cannot then be swapped unless the matrix is square and
+*     can be inverted.
+*     -  If the WinMap is applied first, the Mappings cannot be swapped
+*     if the WinMap shifts an axis that the MatrixMap discards, or scales
+*     it by zero, unless the MatrixMap has no inverse transformation.
 */
 
 /* Local Variables: */
@@ -2883,11 +3410,24 @@ static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
    int i;                        /* Axis count */
    int nin;                      /* No. of axes in supplied WinMap */
    int nout;                     /* No. of axes in returned WinMap */
+   int ok;                       /* Can the Mappings be swapped? */
    int old_minv;                 /* Invert value for the supplied MatrixMap */
    int old_winv;                 /* Invert value for the supplied WinMap */
+   int result;                   /* Returned value */
+
+/* Initialise. */
+   result = 0;
 
 /* Check the global error status. */
-   if ( !astOK ) return;
+   if ( !astOK ) return result;
+
+/* Initialise pointers to the objects created here. */
+   m1 = NULL;
+   m2 = NULL;
+   pset1 = NULL;
+   pset2 = NULL;
+   ptr2 = NULL;
+   nout = 0;
 
 /* Store pointers to the supplied WinMap and the MatrixMap. */
    wm = (AstWinMap *) maps[ iwm ];
@@ -2905,47 +3445,94 @@ static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
    also returns the number of axes in the WinMap. */
    nin = astWinTerms( wm, 0, &a, &b );
 
+/* Every one of these terms must have a value. */
+   ok = astOK;
+   for( i = 0; i < nin && ok; i++ ) {
+      if( !astISFINITE( a[ i ] ) || a[ i ] == AST__BAD ||
+          !astISFINITE( b[ i ] ) || b[ i ] == AST__BAD ) ok = 0;
+   }
+
+   if( ok ) {
+
 /* Create a diagonal MatrixMap holding the scale factors from the
    supplied WinMap. */
-   m1 = astMatrixMap( nin, nin, 1, b, "", status );
+      m1 = astMatrixMap( nin, nin, 1, b, "", status );
 
 /* Create a PointSet holding a single position given by the shift terms
    in the supplied WinMap. */
-   pset1 = astPointSet( 1, nin, "", status );
-   ptr1 = astGetPoints( pset1 );
-   if( astOK ){
-      aa = a;
-      for( i = 0; i < nin; i++ ) ptr1[ i ][ 0 ] = *(aa++);
-   }
+      pset1 = astPointSet( 1, nin, "", status );
+      ptr1 = astGetPoints( pset1 );
+      if( astOK ){
+         aa = a;
+         for( i = 0; i < nin; i++ ) ptr1[ i ][ 0 ] = *(aa++);
+      }
 
 /* First deal with cases when the WinMap is applied first, followed by
    the MatrixMap. */
-   if( iwm == 0 ){
+      if( iwm == 0 ){
+
+/* A MatrixMap with fewer outputs than inputs discards its later inputs,
+   and its inverse transformation (if it has one) supplies zero for each
+   of them. The inverse of the WinMap is then applied to those zeros. Once
+   the Mappings are swapped the WinMap is applied to the outputs of the
+   MatrixMap instead, and the discarded inputs are left as zero. So the
+   inverse transformation is only left unchanged if the inverse of the
+   WinMap gives zero for zero on each discarded axis, which needs a zero
+   shift and a non-zero scale. */
+         if( astGetNin( mm ) > astGetNout( mm ) && astGetTranInverse( mm ) ) {
+            for( i = astGetNout( mm ); i < nin; i++ ) {
+               if( a[ i ] != 0.0 || b[ i ] == 0.0 ) ok = 0;
+            }
+         }
 
 /* Multiply the diagonal matrix holding the WinMap scale factors by the
    supplied matrix. The resulting MatrixMap is the one to return in the
-   map list. */
-      m2 = astMtrMult( m1, mm );
+   map list. No MatrixMap is returned if the product is not usable. */
+         if( ok ) m2 = astMtrProduct( m1, mm );
 
 /* Transform the position given by the shift terms from the supplied
    WinMap using the supplied MatrixMap to get the shift terms for
-   the returned WinMap. */
-      pset2 = astTransform( mm, pset1, 1, NULL );
+   the returned WinMap. A shift term that is zero but for rounding is
+   returned as zero. */
+         if( m2 ) pset2 = astMtrTranShift( mm, pset1, 1 );
 
 /* Now deal with cases when the MatrixMap is applied first, followed by
    the WinMap. */
-   } else {
+      } else {
 
 /* Multiply the supplied MatrixMap by the diagonal matrix holding scale
    factors from the supplied WinMap. The resulting MatrixMap is the one to
-   return in the map list. */
-      m2 = astMtrMult( mm, m1 );
+   return in the map list. No MatrixMap is returned if the product is not
+   usable. */
+         m2 = astMtrProduct( mm, m1 );
 
 /* Transform the position given by the shift terms from the supplied
    WinMap using the inverse of the returned MatrixMap to get the shift
-   terms for the returned WinMap. */
-      pset2 = astTransform( m2, pset1, 0, NULL );
+   terms for the returned WinMap. This needs a square matrix that has an
+   inverse. A shift term that is zero but for rounding is returned as
+   zero. */
+         if( m2 && astGetNin( m2 ) == astGetNout( m2 ) &&
+             astGetTranInverse( m2 ) ) {
+            pset2 = astMtrTranShift( m2, pset1, 0 );
+         }
+      }
 
+/* Get pointers to the shift terms for the returned WinMap, and check
+   that every one of them has a value. */
+      if( pset2 ) {
+         ptr2 = astGetPoints( pset2 );
+         nout = astGetNcoord( pset2 );
+         if( astOK ) {
+            for( i = 0; i < nout; i++ ) {
+               if( !astISFINITE( ptr2[ i ][ 0 ] ) ||
+                   ptr2[ i ][ 0 ] == AST__BAD ) ok = 0;
+            }
+         } else {
+            ok = 0;
+         }
+      } else {
+         ok = 0;
+      }
    }
 
 /* Re-instate the original value of the Invert attributes of the supplied
@@ -2953,55 +3540,55 @@ static void WinMat( AstMapping **maps, int *inverts, int iwm, int *status ){
    astSetInvert( wm, old_winv );
    astSetInvert( mm, old_minv );
 
-/* Get pointers to the shift terms for the returned WinMap. */
-   ptr2 = astGetPoints( pset2 );
-
-/* Create the returned WinMap, initially with undefined corners. The number of
-   axes in the WinMap must equal the number of shift terms. */
-   nout = astGetNcoord( pset2 );
-   w1 = astWinMap( nout, NULL, NULL, NULL, NULL, "", status );
+/* If the Mappings can be swapped, create the returned WinMap, initially
+   with undefined corners. The number of axes in the WinMap must equal the
+   number of shift terms. */
+   if( ok ) {
+      w1 = astWinMap( nout, NULL, NULL, NULL, NULL, "", status );
 
 /* If succesful, store the scale and shift terms in the WinMap. The scale
    terms are always unity. */
-   if( astOK ){
-      bb = w1->b;
-      aa = w1->a;
-      for( i = 0; i < nout; i++ ) {
-         *(bb++) = 1.0;
-         *(aa++) = ptr2[ i ][ 0 ];
-      }
+      if( astOK ){
+         bb = w1->b;
+         aa = w1->a;
+         for( i = 0; i < nout; i++ ) {
+            *(bb++) = 1.0;
+            *(aa++) = ptr2[ i ][ 0 ];
+         }
 
 /* Replace the supplied Mappings and invert flags with the ones found
    above. Remember that the order of the Mappings is now swapped */
-      (void) astAnnul( maps[ 0 ] );
-      (void) astAnnul( maps[ 1 ] );
+         (void) astAnnul( maps[ 0 ] );
+         (void) astAnnul( maps[ 1 ] );
 
-      sw1 = astSimplify( w1 );
-      w1 = astAnnul( w1 );
+         sw1 = astSimplify( w1 );
+         w1 = astAnnul( w1 );
 
-      maps[ 1 - iwm ] = (AstMapping *) sw1;
-      inverts[ 1 - iwm  ] = astGetInvert( sw1 );
+         maps[ 1 - iwm ] = (AstMapping *) sw1;
+         inverts[ 1 - iwm  ] = astGetInvert( sw1 );
 
-      sm2 = astSimplify( m2 );
-      m2 = astAnnul( m2 );
+         sm2 = astSimplify( m2 );
+         m2 = astAnnul( m2 );
 
-      maps[ iwm ] = (AstMapping *) sm2;
-      inverts[ iwm  ] = astGetInvert( sm2 );
+         maps[ iwm ] = (AstMapping *) sm2;
+         inverts[ iwm  ] = astGetInvert( sm2 );
 
+         result = 1;
+      }
    }
 
-/* Annul the MatrixMap and PointSet holding the scale and shift terms from the
-   supplied WinMap. */
-   m1 = astAnnul( m1 );
-   pset1 = astAnnul( pset1 );
-   pset2 = astAnnul( pset2 );
+/* Annul the MatrixMaps and PointSets created here. */
+   if( m1 ) m1 = astAnnul( m1 );
+   if( m2 ) m2 = astAnnul( m2 );
+   if( pset1 ) pset1 = astAnnul( pset1 );
+   if( pset2 ) pset2 = astAnnul( pset2 );
 
 /* Free the copies of the scale and shift terms from the supplied WinMap. */
    b = (double *) astFree( (void *) b );
    a = (double *) astFree( (void *) a );
 
 /* Return. */
-   return;
+   return astOK ? result : 0;
 }
 
 static void WinPerm( AstMapping **maps, int *inverts, int iwm, int *status ){
@@ -3987,7 +4574,6 @@ static AstWinMap *WinWin( AstMapping *map1, AstMapping *map2, int inv1,
    double *b0;                   /* Pointer to next scale term from WinMap 1 */
    double *b1;                   /* Pointer to next scale term from WinMap 2 */
    double *br;                   /* Pointer to next scale term in result */
-   double amean;                 /* Geometric mean of the offset terms */
    int cancel;                   /* Do the two WinMaps cancel out? */
    int i;                        /* Axis index */
    int invert[ 2 ];              /* Array of invert flags */
@@ -4030,8 +4616,8 @@ static AstWinMap *WinWin( AstMapping *map1, AstMapping *map2, int inv1,
          if( ( inv1 == 0 ) != ( inv2 == 0 ) ) {
             cancel = 1;
             for( i = 0; i < nin[ 0 ]; i++ ){
-               if( !astEQUAL( (wm1->a)[ i ], (wm2->a)[ i ] ) ||
-                   !astEQUAL( (wm1->b)[ i ], (wm2->b)[ i ] ) ) {
+               if( !astEQUALREL( (wm1->a)[ i ], (wm2->a)[ i ] ) ||
+                   !astEQUALREL( (wm1->b)[ i ], (wm2->b)[ i ] ) ) {
                   cancel = 0;
                   break;
                }
@@ -4052,8 +4638,9 @@ static AstWinMap *WinWin( AstMapping *map1, AstMapping *map2, int inv1,
 /* Otherwise, merge the scale and shift terms for the two WinMaps, overwriting
    the terms for the first WinMap. To be merged in series, both WinMaps must
    have the same number of axes, so it matters not whether we use nin[ 0 ]
-   or nin[ 1 ] to specify the number of axes. Include rounding checks for values
-   close to a unit mapping. */
+   or nin[ 1 ] to specify the number of axes. A scale term that is one but
+   for rounding is set to one. A shift term that is zero but for rounding
+   is left to the caller, which knows what went into it (see MergeSeries). */
          } else {
             a0 = a[ 0 ];
             b0 = b[ 0 ];
@@ -4064,13 +4651,10 @@ static AstWinMap *WinWin( AstMapping *map1, AstMapping *map2, int inv1,
                if( *a0 != AST__BAD && *b0 != AST__BAD &&
                    *a1 != AST__BAD && *b1 != AST__BAD ){
 
-                  amean = sqrt(fabs((*a0)*(*a1)));
-
                   *a0 *= (*b1);
                   *a0 += (*a1);
                   *b0 *= (*b1);
 
-                  if( fabs( *a0 ) < amean*1E-15 ) *a0 = 0.0;
                   if( fabs( *b0 - 1.0 ) < 1E-15 ) *b0 = 1.0;
 
                } else {
@@ -4867,6 +5451,11 @@ AstWinMap *astInitWinMap_( void *mem, size_t size, int init,
 /* Local Variables: */
    AstWinMap *new;              /* Pointer to new WinMap */
    double denom;                /* Denominotor */
+   double diff;                 /* Extent of the output window */
+   double prod;                 /* Scaled corner of the input window */
+   double scale;                /* Scale term */
+   double shift;                /* Shift term */
+   double unc;                  /* Uncertainty of the scale or shift term */
    int axis;                    /* Axis index */
 
 /* Check the global status. */
@@ -4910,8 +5499,38 @@ AstWinMap *astInitWinMap_( void *mem, size_t size, int init,
 
                denom = c2_in[ axis ] - c1_in[ axis ];
                if( denom != 0.0 ){
-                  (new->b)[ axis ] = ( c2_out[ axis ] - c1_out[ axis ] )/denom;
-                  (new->a)[ axis ] = c1_out[ axis ] - (new->b)[ axis ]*c1_in[ axis ];
+                  diff = c2_out[ axis ] - c1_out[ axis ];
+                  scale = diff/denom;
+                  prod = scale*c1_in[ axis ];
+                  shift = c1_out[ axis ] - prod;
+
+/* The shift is the difference of two values that are equal if the two
+   windows differ only in scale. It is then zero but for rounding, and what
+   is left depends on how each operation above was rounded, not on the
+   windows. So find the uncertainty of the shift, taking each corner, and
+   the result of each operation, to be good to one unit in its last
+   place, and set the shift to zero if it is no larger than that. Each
+   uncertainty is held as the absolute value of the value it refers to,
+   and the factor of one unit in the last place is applied at the end.
+   First find the uncertainty of the scale, which comes from the two
+   differences and from their ratio. */
+                  unc = ( fabs( c1_out[ axis ] ) + fabs( c2_out[ axis ] ) +
+                          fabs( diff ) )/fabs( denom ) +
+                        fabs( scale )*( fabs( c1_in[ axis ] ) +
+                                        fabs( c2_in[ axis ] ) +
+                                        fabs( denom ) )/fabs( denom ) +
+                        fabs( scale );
+
+/* Then that of the shift, which comes from the corner of each window, from
+   the scale, and from the product. */
+                  unc = fabs( c1_out[ axis ] ) + 2.0*fabs( prod ) +
+                        unc*fabs( c1_in[ axis ] );
+                  if( unc <= DBL_MAX && fabs( shift ) <= DBL_EPSILON*unc ) {
+                     shift = 0.0;
+                  }
+
+                  (new->b)[ axis ] = scale;
+                  (new->a)[ axis ] = shift;
                } else {
                   (new->b)[ axis ] = AST__BAD;
                   (new->a)[ axis ] = AST__BAD;
@@ -5077,6 +5696,11 @@ AstWinMap *astLoadWinMap_( void *mem, size_t size,
          (new->b)[ axis ] = astReadDouble( channel, buff, 1.0 );
       }
    }
+
+/* A WinMap has the same number of outputs as inputs, and the transformation
+   relies on this. The numbers read from the dump by the parent Mapping
+   loader are not otherwise constrained, so check them. */
+   astCheckLoadedCoords( new, name, astGetNin( new ), astGetNin( new ) );
 
 /* If an error occurred, clean up by deleting the new WinMap. */
    if ( !astOK ) new = astDelete( new );

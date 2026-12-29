@@ -1,0 +1,14 @@
+COMMENT Whole-sky Aitoff image from Starlink/ast issue 114.  An FK5 grid line
+COMMENT that leaves the sky at the seam near the Galactic pole was joined by a
+COMMENT straight line to where it comes back on the other side of the seam.
+NAXIS   =                    2 / Number of pixel axes
+NAXIS1  =                16000 / Length of x axis
+NAXIS2  =                 8000 / Length of y axis
+CRVAL1  =                  0.0 / [deg] Longitude at the reference pixel
+CRVAL2  =                  0.0 / [deg] Latitude at the reference pixel
+CTYPE1  = 'GLON-AIT'           / Galactic longitude, Aitoff projection
+CTYPE2  = 'GLAT-AIT'           / Galactic latitude, Aitoff projection
+CRPIX1  =               8000.5 / Reference pixel on axis 1
+CRPIX2  =               4000.5 / Reference pixel on axis 2
+CDELT1  =              -0.0225 / [deg] Pixel size on axis 1
+CDELT2  =               0.0225 / [deg] Pixel size on axis 2

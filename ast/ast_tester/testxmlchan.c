@@ -13,7 +13,7 @@
 #include <string.h>
 
 #define MXLINE 500
-#define LINELEN 500
+#define LINELEN 2048
 #define NFILES 3
 
 static char files[NFILES][MXLINE][LINELEN];
@@ -83,10 +83,110 @@ static AstObject *xmlread( int ifil, int *status ) {
    return obj;
 }
 
+/* Are files a and b the same, line for line?  Reports the first difference. */
+static int samefiles( int a, int b ) {
+   int i;
+   if( file_len[a] != file_len[b] ) {
+      printf( "Files %d and %d have different lengths (%d, %d)\n",
+              a, b, file_len[a], file_len[b] );
+      return 0;
+   }
+   for( i = 0; i < file_len[a]; i++ ) {
+      if( strcmp( files[a][i], files[b][i] ) != 0 ) {
+         printf( "Line %d differs:\n  '%s'\n  '%s'\n",
+                 i + 1, files[a][i], files[b][i] );
+         return 0;
+      }
+   }
+   return 1;
+}
+
+/* The XmlLength limit.  A ZoomMap wrapped in six series CmpMaps ends, as
+   XML, in seven closing tags: 66 characters with no space or quote in
+   them, longer than a limit of 60.  Written through an XmlChan with
+   XmlLength=60 it must come out as lines of at most 60 characters, none
+   empty, that concatenate to the text an XmlChan without a limit writes,
+   and those lines must read back to the same Object.  The writer used to
+   keep the last space and quote of the line before and break such a run
+   at its own start, for ever. */
+static int testxmllength( int *status ) {
+   AstMapping *m;
+   AstObject *obj2;
+   AstXmlChan *ch;
+   int i, k, ok = 1;
+   size_t len, total = 0;
+
+   if( *status != 0 ) return 0;
+
+   m = (AstMapping *) astZoomMap( 1, 7.0, " " );
+   for( k = 6; k >= 1; k-- ) {
+      m = (AstMapping *) astCmpMap( astZoomMap( 1, (double) k, " " ), m, 1, " " );
+   }
+
+/* The dump to reproduce, and the XML with no limit, which is one line. */
+   chanwrite( (AstObject *) m, 0, status );
+   cur_file = 1;
+   file_len[1] = 0;
+   ch = astXmlChan( NULL, sink, " " );
+   if( astWrite( ch, m ) != 1 || file_len[1] != 1 ) {
+      printf( "XmlLength: writing without a limit gave %d lines, not 1\n",
+              file_len[1] );
+      ok = 0;
+   }
+   astAnnul( ch );
+
+/* The same XML in lines of at most 60 characters. */
+   cur_file = 2;
+   file_len[2] = 0;
+   ch = astXmlChan( NULL, sink, "XmlLength=60" );
+   if( astWrite( ch, m ) != 1 ) {
+      printf( "XmlLength: writing with XmlLength=60 failed\n" );
+      ok = 0;
+   }
+   astAnnul( ch );
+   for( i = 0; i < file_len[2]; i++ ) {
+      len = strlen( files[2][i] );
+      if( len > 60 ) {
+         printf( "XmlLength: line %d has %d characters: '%s'\n", i + 1,
+                 (int) len, files[2][i] );
+         ok = 0;
+      }
+      total += len;
+   }
+   if( ok && total != strlen( files[1][0] ) ) {
+      printf( "XmlLength: the %d lines hold %d characters, the unsplit text "
+              "%d\n", file_len[2], (int) total, (int) strlen( files[1][0] ) );
+      ok = 0;
+   }
+   if( ok ) {
+      total = 0;
+      for( i = 0; i < file_len[2]; i++ ) {
+         len = strlen( files[2][i] );
+         if( strncmp( files[1][0] + total, files[2][i], len ) != 0 ) {
+            printf( "XmlLength: line %d is not the next piece of the unsplit "
+                    "text: '%s'\n", i + 1, files[2][i] );
+            ok = 0;
+            break;
+         }
+         total += len;
+      }
+   }
+
+/* The lines must read back to the Object. */
+   if( ok ) {
+      obj2 = xmlread( 2, status );
+      if( obj2 ) chanwrite( obj2, 1, status );
+      ok = samefiles( 0, 1 );
+   }
+
+   if( !ok ) printf( "Test failed on XmlLength=60\n" );
+   return ok;
+}
+
 int main( void ) {
    int status_value = 0;
    int *status = &status_value;
-   int ifmt, i, ok;
+   int ifmt, ok;
    const char *fmts[2] = { "native", "quoted" };
    AstSkyFrame *sf;
    AstFrame *f;
@@ -123,25 +223,14 @@ int main( void ) {
       if( obj2 ) chanwrite( obj2, 2, status );
 
       /* Compare files 0 and 2 */
-      if( file_len[0] != file_len[2] ) {
-         printf( "Files 0 and 2 have different lengths (%d, %d)\n",
-                 file_len[0], file_len[2] );
-         ok = 0;
-      } else {
-         for( i = 0; i < file_len[0]; i++ ) {
-            if( strcmp( files[0][i], files[2][i] ) != 0 ) {
-               printf( "Line %d differs:\n  '%s'\n  '%s'\n",
-                       i + 1, files[0][i], files[2][i] );
-               ok = 0;
-               break;
-            }
-         }
-      }
+      ok = samefiles( 0, 2 );
 
       if( !ok ) {
          printf( "Test failed on XmlFormat '%s'\n", fmts[ifmt] );
       }
    }
+
+   if( ok ) ok = testxmllength( status );
 
    astEnd;
 

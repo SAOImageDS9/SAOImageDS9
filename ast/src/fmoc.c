@@ -42,6 +42,9 @@
 *  History:
 *     12-OCT-2018 (DSB):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        AST_ADDMOCSTRING: compare the supplied length with the Fortran
+*        string length as unsigned values.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -115,7 +118,7 @@ F77_SUBROUTINE(ast_addmocstring)( INTEGER(THIS),
    size_t len;
    int json;
 
-   if( *LEN > STRING_length ) {
+   if( (size_t) *LEN > STRING_length ) {
       len = STRING_length;
    } else {
       len = *LEN;

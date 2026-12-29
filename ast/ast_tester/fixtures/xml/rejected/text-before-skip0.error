@@ -1,0 +1,2 @@
+AST__XMLCM
+astXmlAddCharData(xml): Illegal attempt to add non-white character data to the prologue or epilogue of an XML document: "hello".

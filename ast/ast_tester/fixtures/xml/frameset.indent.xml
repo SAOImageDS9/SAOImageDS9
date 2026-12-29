@@ -1,0 +1,33 @@
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Set of inter-related coordinate systems-->
+   <_attribute name="Nframe" value="2" desc="Number of Frames in FrameSet"/>
+   <_attribute name="Currnt" value="2" desc="Index of current Frame"/>
+   <_attribute name="Lnk2" value="1" desc="Node 2 is derived from node 1"/>
+   <Frame label="Frm1" desc="Frame number 1">
+      <!--Coordinate system description-->
+      <_attribute name="Title" value="A new title" desc="Title of coordinate system"/>
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <Axis label="Ax1" desc="Axis number 1">
+         <!--Coordinate axis-->
+      </Axis>
+      <Axis label="Ax2" desc="Axis number 2">
+         <!--Coordinate axis-->
+      </Axis>
+   </Frame>
+   <SkyFrame label="Frm2" desc="Frame number 2">
+      <!--Description of celestial coordinate system-->
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <SkyAxis label="Ax1" desc="Axis number 1">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <SkyAxis label="Ax2" desc="Axis number 2">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <_isa class="Frame" desc="Coordinate system description"/>
+   </SkyFrame>
+   <UnitMap label="Map2" desc="Mapping between nodes 1 and 2">
+      <!--Unit (null) Mapping-->
+      <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   </UnitMap>
+</FrameSet>

@@ -113,6 +113,8 @@ typedef struct AstYamlChan {
    char *readbuf;         /* Buffer holding the current input line plus newline */
    size_t readlen;        /* Number of bytes of the current line in readbuf */
    size_t readoff;        /* Number of bytes of readbuf already handed out */
+   char *writebuf;        /* Buffer holding the output line being assembled */
+   size_t writelen;       /* Number of bytes of the line held in writebuf */
 
 #if defined( YAML ) || defined( FYAML )
    AstYamlEmitter emitter_data; /* The body of a yaml emitter */

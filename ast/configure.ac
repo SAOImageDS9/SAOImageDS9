@@ -48,14 +48,19 @@ dnl   Fortran tests against real Starlink libraries vs standalone stubs.
 AC_PATH_PROG([STARCONF], [starconf], [no])
 AM_CONDITIONAL([STARLINK_BUILD], [test "x$STARCONF" != "xno"])
 
-#   Checks for programs
+#   Checks for programs. The C compiler is checked first so that it, not
+#   the Fortran compiler required by STAR_DEFAULTS, determines the object
+#   file suffix.
 AC_PROG_CC
 AC_PROG_CPP
-LT_INIT
-AC_PROG_LN_S
 
 #   Include defaults for Starlink configurations
 STAR_DEFAULTS
+
+#   Libtool comes after STAR_DEFAULTS, which requires the Fortran compiler,
+#   so that libtool configures Fortran once that compiler is known.
+LT_INIT
+AC_PROG_LN_S
 
 #   See if the --without-topinclude option has been provided. This sets the
 #   automake conditional TOPINCLUDE. By default header files are installed
@@ -175,6 +180,13 @@ if test -n "$F77"; then
     FFLAGS=$ast_save_FFLAGS
   done
   AC_LANG_POP([Fortran 77])
+dnl  The F77 tests routinely pass %VAL pointers, array elements and dummy
+dnl  scalars to arguments of other types or ranks.  gfortran still reports
+dnl  every such call under -fallow-argument-mismatch, and -w is the only
+dnl  way to turn those reports off.
+  case " $AST_FFLAGS_EXTRA " in
+    *" -fallow-argument-mismatch "*) AST_FFLAGS_EXTRA="$AST_FFLAGS_EXTRA -w" ;;
+  esac
 fi
 AC_SUBST([AST_FFLAGS_EXTRA])
 fi
@@ -205,6 +217,15 @@ AC_ARG_WITH([pthreads],
 if test "$use_pthreads" = "1"; then
 AC_CHECK_LIB([pthread], [pthread_create], ,[use_pthreads="0"])
 fi
+
+#  A thread-safe libast uses dladdr to keep itself loaded, since it has to be
+#  there when a thread that has used it exits. Some C libraries put dladdr in
+#  a library of its own.
+if test "$use_pthreads" = "1"; then
+AC_SEARCH_LIBS([dladdr], [dl],
+               [AC_DEFINE([HAVE_DLADDR], [1],
+                          [Define to 1 if you have the dladdr function.])])
+fi
 AM_CONDITIONAL(NOTHREADS, test x$use_pthreads = x0)
 AC_SUBST(THREADS, $use_pthreads)
 
@@ -214,6 +235,42 @@ AC_SUBST(THREADS, $use_pthreads)
 #  that need it, and is added to their LIBADD in Makefile.am.
 AC_CHECK_LIB([m], [sin], [LIBM=-lm], [LIBM=])
 AC_SUBST([LIBM])
+
+#  The graphics and error-reporting libraries are link-time plugins: libast
+#  refers to their symbols but does not link against them, so that a program
+#  can supply its own implementation instead. A program therefore has no
+#  direct reference to them, and on Darwin libast is linked with
+#  -undefined dynamic_lookup, which records no undefined symbols at all.
+#  The linker consequently believes the satellite libraries are unused, and
+#  -dead_strip_dylibs -- which several distributions, conda-forge among
+#  them, put in LDFLAGS -- drops them from the program. The symbols then
+#  bind to nothing and the first call through one segfaults, which for
+#  astPutErr means the first error report of the run.
+#
+#  Force a reference to one symbol from each library so that the linker has
+#  to keep it. The libraries are disjoint: each supplies the part of the grf
+#  interface added at the version it is named for, so one symbol each is
+#  needed rather than one between them. Mach-O prefixes C symbols with an
+#  underscore; nothing outside Darwin needs any of this, because there the
+#  undefined symbols of libast are recorded and the linker can see that the
+#  satellite libraries satisfy them.
+#
+#  These reach the C tests only. libtool leaves $wl empty for the Fortran
+#  tag, so it rewrites -Wl,-u,sym to a bare "-u sym", which flang rejects
+#  outright. The Fortran tests are unprotected in consequence, which costs
+#  nothing today: libtool reports no shared library support for flang on
+#  Darwin, so a build with the Fortran interface is static throughout and
+#  has no dylib to strip.
+case $host_os in
+  darwin*)
+    AST_PLUGIN_KEEP="-Wl,-u,_astPutErr_ -Wl,-u,_astGAttr -Wl,-u,_astGCap"
+    AST_PLUGIN_KEEP="$AST_PLUGIN_KEEP -Wl,-u,_astGBBuf -Wl,-u,_astG3DAttr"
+    ;;
+  *)
+    AST_PLUGIN_KEEP=
+    ;;
+esac
+AC_SUBST([AST_PLUGIN_KEEP])
 
 #  star_compat/messgen is compiled and then run during the build, so it has
 #  to be an executable for the build machine and not for the host. Take the
@@ -236,73 +293,10 @@ if test "x$CC_FOR_BUILD" = x; then
    fi
 fi
 
-#  Conditional defining whether we build with YAML support. libyaml is
-#  looked for on the compiler's default search paths, unless it is told
-#  where to look: either --with-yaml=DIR, for an installation with the
-#  usual DIR/include and DIR/lib layout, or the YAML_CFLAGS and YAML_LIBS
-#  variables, for anything more awkward.
-AC_ARG_VAR([YAML_CFLAGS], [C compiler flags for libyaml, e.g. -I/opt/foo/include])
-AC_ARG_VAR([YAML_LIBS], [linker flags for libyaml, e.g. -L/opt/foo/lib -lyaml])
-AC_ARG_WITH([yaml],
-            [AS_HELP_STRING([--with-yaml@<:@=DIR@:>@],
-                            [Build package with YAML support, taking libyaml
-                             from DIR/include and DIR/lib if DIR is given
-                             @<:@default=yes@:>@])],
-        [yaml_explicit="1"],
-        [with_yaml="yes"; yaml_explicit="0"])
-
-#  Setting either variable by hand is as much a request for YAML support as
-#  --with-yaml is, so treat it the same when the search comes up empty.
-if test -n "$YAML_CFLAGS" || test -n "$YAML_LIBS"; then
-    yaml_explicit="1"
-fi
-
-use_yaml="1"
-case $with_yaml in
-    no)
-        use_yaml="0" ;;
-    yes) ;;
-    *)
-        test -z "$YAML_CFLAGS" && YAML_CFLAGS="-I$with_yaml/include"
-        test -z "$YAML_LIBS" && YAML_LIBS="-L$with_yaml/lib -lyaml" ;;
-esac
-
-if test "$use_yaml" = "1"; then
-    test -z "$YAML_LIBS" && YAML_LIBS="-lyaml"
-
-#  Both the header and the library have to be usable with these flags in
-#  place, so probe with them applied. They are left applied afterwards on
-#  success, since the whole package is then built against libyaml.
-    yaml_save_CPPFLAGS="$CPPFLAGS"
-    yaml_save_LIBS="$LIBS"
-    CPPFLAGS="$CPPFLAGS $YAML_CFLAGS"
-    LIBS="$YAML_LIBS $LIBS"
-
-    AC_CHECK_HEADER([yaml.h], [], [use_yaml="0"])
-    if test "$use_yaml" = "1"; then
-        AC_MSG_CHECKING([for yaml_parser_initialize in libyaml])
-        AC_LINK_IFELSE([AC_LANG_CALL([], [yaml_parser_initialize])],
-                       [AC_MSG_RESULT([yes])],
-                       [AC_MSG_RESULT([no]); use_yaml="0"])
-    fi
-
-    if test "$use_yaml" = "0"; then
-        CPPFLAGS="$yaml_save_CPPFLAGS"
-        LIBS="$yaml_save_LIBS"
-        YAML_CFLAGS=""
-        YAML_LIBS=""
-
-#  Having been told explicitly to build with libyaml, quietly building
-#  without it is never what the user wanted.
-        if test "$yaml_explicit" = "1"; then
-            AC_MSG_ERROR([libyaml could not be found, but YAML support was
-requested via --with-yaml, YAML_CFLAGS or YAML_LIBS. Use --without-yaml to
-build without YAML support.])
-        fi
-    fi
-fi
-AM_CONDITIONAL(NOYAML, test x$use_yaml = x0)
-AC_SUBST(YAML, $use_yaml)
+#  Detect a YAML backend (libyaml or libfyaml) for YamlChan support.  All the
+#  logic lives in the AST_CHECK_YAML macro (m4/ast_yaml.m4); see there for the
+#  --with-yaml / YAML_CFLAGS / FYAML_CFLAGS interface and the outputs it sets.
+AST_CHECK_YAML
 
 # See which variadic function API to use
 AC_CHECK_HEADERS(stdarg.h varargs.h, break)
@@ -327,6 +321,72 @@ AC_CHECK_TYPES([int64_t, uint64_t])
 AC_CHECK_SIZEOF(long)
 AC_CHECK_SIZEOF(long long)
 
+
+# The kernels in src/vmath.c, src/vpoly.c and src/vspline.c need the compiler to
+# follow their arithmetic exactly as written, without fusing or rearranging it,
+# and to be free to vectorise it. Use each of these options that the compiler
+# accepts.
+# -fno-fast-math comes first because it resets the others in Clang.
+# -mprefer-vector-width=512 is for x86-64 processors with AVX-512, for some of
+# which compilers otherwise use vectors of 256 bits. The last two are for
+# GCC, whose -O2 otherwise vectorises only the simplest loops, and whose jump
+# threading turns the selections in the kernels back into branches.
+# Makefile.am puts these after the options in the user's CFLAGS, so that they
+# override them.
+VMATH_CFLAGS=
+ast_vmath_save_CFLAGS="$CFLAGS"
+for ast_flag in -fno-fast-math -fno-math-errno -fno-trapping-math \
+                -ffp-contract=off -ftree-vectorize \
+                -mprefer-vector-width=512 \
+                -fvect-cost-model=dynamic -fno-thread-jumps; do
+  AC_MSG_CHECKING([whether $CC accepts $ast_flag])
+  CFLAGS="-Werror $ast_flag"
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [])],
+    [AC_MSG_RESULT([yes])
+     VMATH_CFLAGS="$VMATH_CFLAGS $ast_flag"],
+    [AC_MSG_RESULT([no])])
+done
+CFLAGS="$ast_vmath_save_CFLAGS"
+AC_SUBST([VMATH_CFLAGS])
+
+# Can a function be compiled for AVX2 and FMA, and the processor asked whether
+# it has them? If so, vmath.c holds a second build of its loops for x86-64
+# processors that do.
+AC_MSG_CHECKING([whether $CC can choose AVX2 and FMA at run time])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#if !defined( __x86_64__ )
+#error not x86-64
+#endif
+static __attribute__((target("avx2,fma"))) double f( double a ) {
+  return __builtin_fma( a, a, a );
+}]], [[
+  if( __builtin_cpu_supports( "avx2" ) && __builtin_cpu_supports( "fma" ) )
+    return f( 2.0 ) < 0.0;]])],
+  [AC_MSG_RESULT([yes])
+   AC_DEFINE([HAVE_VMATH_AVX2], [1],
+             [Define if functions can be compiled for AVX2 and FMA, and
+              chosen at run time])],
+  [AC_MSG_RESULT([no])])
+
+# The same for AVX-512, with the target that vmath.c uses.
+AC_MSG_CHECKING([whether $CC can choose AVX-512 at run time])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#if !defined( __x86_64__ )
+#error not x86-64
+#endif
+__attribute__((target("avx2,fma,avx512f,avx512dq,avx512vl")))
+static double f( double a ) {
+  return __builtin_fma( a, a, a );
+}]], [[
+  if( __builtin_cpu_supports( "avx512f" ) &&
+      __builtin_cpu_supports( "avx512dq" ) &&
+      __builtin_cpu_supports( "avx512vl" ) )
+    return f( 2.0 ) < 0.0;]])],
+  [AC_MSG_RESULT([yes])
+   AC_DEFINE([HAVE_VMATH_AVX512], [1],
+             [Define if functions can be compiled for AVX-512, and chosen at
+              run time])],
+  [AC_MSG_RESULT([no])])
 
 # Decide how to get the name of the curently executing function.
 # -------------------------------------------------------------
@@ -480,7 +540,7 @@ fi
 
 AC_CONFIG_HEADERS(config.h)
 
-AC_CONFIG_FILES(Makefile ast_link ast_link_adam ast_tester/Makefile src/object.h)
+AC_CONFIG_FILES(Makefile ast_link ast_link_adam ast_tester/Makefile perf/Makefile src/object.h)
 if test "$use_fortran" = "1"; then
 AC_CONFIG_FILES(src/f77.h)
 fi
@@ -489,7 +549,6 @@ if test "x$STARCONF" != "xno"; then
 AC_CONFIG_FILES(component.xml)
 fi
 
-AC_CONFIG_FILES([ast_cpp], [chmod +x ast_cpp])
 #   Following are files which are substituted by the Makefile at
 #   distribution time, rather than by configure.  They are not distributed.
 STAR_PREDIST_SOURCES(src/version.h.in builddocs.in addversion.in)

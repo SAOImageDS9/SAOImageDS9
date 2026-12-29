@@ -1,0 +1,26 @@
+SIMPLE  =                    T / Longitude is the last of three axes
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    3
+NAXIS1  =                   80
+NAXIS2  =                   16
+NAXIS3  =                  100
+CTYPE1  = 'DEC--SFL'
+CRPIX1  =                 30.0
+CDELT1  =                  0.2
+CRVAL1  =                 50.0
+CTYPE2  = 'FREQ    '
+CRPIX2  =                  1.0
+CDELT2  =            1000000.0
+CRVAL2  =         1400000000.0
+CUNIT2  = 'Hz      '
+CTYPE3  = 'RA---SFL'
+CRPIX3  =                 40.0
+CDELT3  =                 -0.2
+CRVAL3  =                 10.0
+RADESYS = 'ICRS    '
+PV3_0   =                  1.0 / Put the fiducial point at the origin
+PV3_1   =                 20.0 / Native longitude of the fiducial point
+PV3_2   =                 35.0 / Native latitude of the fiducial point
+LONPOLE =                 20.0 / Native longitude of the celestial pole
+SPECSYS = 'TOPOCENT'
+END

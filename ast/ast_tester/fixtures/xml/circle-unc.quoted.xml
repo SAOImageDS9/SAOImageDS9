@@ -1,0 +1,39 @@
+<Circle xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Circular or spherical region-->
+   <_attribute name="Adapt" value="1" desc="Region adapts to coord sys changes"/>
+   <SkyFrame label="Frm" desc="Coordinate system">
+      <!--Description of celestial coordinate system-->
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <SkyAxis label="Ax1" desc="Axis number 1">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <SkyAxis label="Ax2" desc="Axis number 2">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <_isa class="Frame" desc="Coordinate system description"/>
+   </SkyFrame>
+   <PointSet label="Points" desc="Points defining the shape">
+      <!--Container for a set of points-->
+      <_attribute name="Npoint" value="2" desc="Number of points"/>
+      <_attribute name="Ncoord" value="2" desc="Number of coordinates per point"/>
+      <_attribute name="X1" value="1" desc="Coordinate values..."/>
+      <_attribute name="X2" value="0.5"/>
+      <_attribute name="X3" value="1.1139525142004254"/>
+      <_attribute name="X4" value="0.49966523541129981"/>
+   </PointSet>
+   <Circle label="Unc" desc="Region defining positional uncertainties.">
+      <!--Circular or spherical region-->
+      <_attribute name="Adapt" value="1" desc="Region adapts to coord sys changes"/>
+      <PointSet label="Points" desc="Points defining the shape">
+         <!--Container for a set of points-->
+         <_attribute name="Npoint" value="2" desc="Number of points"/>
+         <_attribute name="Ncoord" value="2" desc="Number of coordinates per point"/>
+         <_attribute name="X1" value="1" desc="Coordinate values..."/>
+         <_attribute name="X2" value="0.5"/>
+         <_attribute name="X3" value="1.0001139493927356"/>
+         <_attribute name="X4" value="0.49999999966561526"/>
+      </PointSet>
+      <_isa class="Region" desc="An area within a coordinate system"/>
+   </Circle>
+   <_isa class="Region" desc="An area within a coordinate system"/>
+</Circle>

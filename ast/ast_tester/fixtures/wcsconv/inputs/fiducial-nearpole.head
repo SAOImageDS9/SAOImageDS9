@@ -1,0 +1,19 @@
+SIMPLE  =                    T / Fiducial point close to a native pole
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                  100 / Length of axis 1
+NAXIS2  =                   80 / Length of axis 2
+CTYPE1  = 'RA---ARC'           / Axis type
+CTYPE2  = 'DEC--ARC'           / Axis type
+CRPIX1  =                 50.0 / Reference pixel
+CRPIX2  =                 40.0 / Reference pixel
+CRVAL1  =                 80.0 / Value at the fiducial point
+CRVAL2  =                 45.0 / Value at the fiducial point
+CDELT1  =                -0.25 / Pixel size
+CDELT2  =                 0.25 / Pixel size
+PV1_0   =                  1.0 / Fiducial point is at CRPIX
+PV1_1   =                  0.0 / Native longitude of the fiducial point
+PV1_2   =              89.9998 / Native latitude of the fiducial point
+LONPOLE =                 60.0 / Native longitude of celestial pole
+RADESYS = 'ICRS    '           / Reference frame
+END

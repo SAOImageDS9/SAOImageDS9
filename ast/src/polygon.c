@@ -139,7 +139,30 @@ f     - AST_OUTLINE<X>: Create a Polygon outlining values in a pixel array
 *     8-SEP-2026 (TIMJ):
 *        Simplify: check the second axis of each transformed vertex for
 *        AST__BAD, as the first axis has always been checked.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadPolygon, check that the dump supplied the points that
+*        define the Polygon, and the right number of them.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     19-NOV-2026 (TIMJ):
+*        Cache: use the first vertex as the position inside the Polygon if
+*        no edge has any length. The position was not set in that case.
+*     19-NOV-2026 (TIMJ):
+*        In astLoadPolygon, check that every vertex has a value on both
+*        axes, as astInitPolygon does. Cache: report an error for an edge
+*        that has no description, rather than using it, and leave the
+*        cached values marked as stale if they cannot be found.
+*     19-NOV-2026 (TIMJ):
+*        Polywidth: stop looking for a line across the Polygon when its
+*        length can be halved no further, or an error occurs, and begin
+*        with the largest finite length if five times the length of the
+*        edge is not finite. The search otherwise had no end.
 
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -248,13 +271,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Polygon)
+astMAKE_INITGLOBALS(Polygon) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Polygon,Class_Init)
@@ -615,6 +636,7 @@ static void Cache( AstPolygon *this, int *status ){
    double polwid;       /* Polygon width perpendicular to current edge */
    double start[ 2 ];   /* Start position for edge */
    int i;               /* Axis index */
+   int j;               /* Index of an edge with no description */
    int nv;              /* Number of vertices in Polygon */
 
 /* Check the global error status. */
@@ -657,6 +679,19 @@ static void Cache( AstPolygon *this, int *status ){
             end[ 0 ] = ptr[ 0 ][ i ];
             end[ 1 ] = ptr[ 1 ][ i ];
             this->edges[ i ] = astLineDef( frm, start, end );
+
+/* No description is returned for an edge that ends at an undefined
+   position. Report an error, and record that the remaining edges have no
+   description either. */
+            if( !this->edges[ i ] ) {
+               if( astOK ) astError( AST__BADIN, "astPolygon(%s): Vertex "
+                                     "number %d or its neighbour has an "
+                                     "undefined axis value.", status,
+                                     astGetClass( this ), i + 1 );
+               for( j = i + 1; j < nv; j++ ) this->edges[ j ] = NULL;
+               break;
+            }
+
             start[ 0 ] = end[ 0 ];
             start[ 1 ] = end[ 1 ];
 
@@ -667,9 +702,12 @@ static void Cache( AstPolygon *this, int *status ){
 /* We now look for a point that is inside the polygon. We want a point
    that is well within the polygon, since points that are only just inside
    the polygon can give numerical problems. Loop round each edge with
-   non-zero length. */
+   non-zero length. The first vertex is used to begin with, so that there
+   is a position to use even if no edge has any length. */
          maxwid = -1.0;
-         for( i = 0; i < nv; i++ ) {
+         polcen[ 0 ] = ptr[ 0 ][ 0 ];
+         polcen[ 1 ] = ptr[ 1 ][ 0 ];
+         for( i = 0; astOK && i < nv; i++ ) {
             if( this->edges[ i ]->length > 0.0 ) {
 
 /* We define another line perpendicular to the current edge, passing
@@ -709,8 +747,9 @@ static void Cache( AstPolygon *this, int *status ){
 /* Free resources */
       frm = astAnnul( frm );
 
-/* Indicate cached information is up to date. */
-      this->stale = 0;
+/* Indicate cached information is up to date, unless it could not be
+   found. */
+      if( astOK ) this->stale = 0;
    }
 }
 
@@ -2902,25 +2941,25 @@ void astInitPolygonVtab_(  AstPolygonVtab *vtab, const char *name, int *status )
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
-   parent_setregfs = region->SetRegFS;
+   astSaveParent( parent_setregfs, region->SetRegFS );
    region->SetRegFS = SetRegFS;
 
-   parent_resetcache = region->ResetCache;
+   astSaveParent( parent_resetcache, region->ResetCache );
    region->ResetCache = ResetCache;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
    region->RegPins = RegPins;
@@ -4109,6 +4148,7 @@ static double Polywidth( AstFrame *frm, AstLineDef **edges, int i, int nv,
    double result;
    double start[ 2 ];
    int j;
+   int usable;
 
 /* Check the global error status. */
    result = AST__BAD;
@@ -4129,20 +4169,34 @@ static double Polywidth( AstFrame *frm, AstLineDef **edges, int i, int nv,
    point is the requested distance from the start point, and if not, we
    halve the length of the line and try again. */
    l2 = 10.0*l1;
-   while( 1 ) {
+   if( l2 > DBL_MAX ) l2 = DBL_MAX;
+   usable = 0;
+   while( astOK && l2 > 0.0 ) {
       astLineOffset( frm, edges[ i ], l1, l2, end );
       d = astDistance( frm, start, end );
-      if( d != AST__BAD && fabs( d - l2 ) < 1.0E-6*l2 ) break;
+      if( d != AST__BAD && fabs( d - l2 ) < 1.0E-6*l2 ) {
+         usable = 1;
+         break;
+      }
       l2 *= 0.5;
+   }
+
+/* If no line of any length passed the above check, the width cannot be
+   determined. Return the mid point of the edge as the representative
+   position. */
+   if( !usable ) {
+      cen[ 0 ] = start[ 0 ];
+      cen[ 1 ] = start[ 1 ];
+      return result;
    }
 
 /* Create a description of the required line, indicating that it extends
    from the start for an infinite distance. */
    line = astLineDef( frm, start, end );
-   line->infinite = 1;
+   if( line ) line->infinite = 1;
 
 /* Loop round every edge, except for the supplied edge. */
-   for( j = 0; j < nv; j++ ) {
+   for( j = 0; line && j < nv; j++ ) {
       if( j != i ) {
 
 /* Find the position at which the line created above crosses the current
@@ -6398,7 +6452,7 @@ static AstPointSet *Transform( AstMapping *this_mapping, AstPointSet *in,
             pos = UNKNOWN;
 
 /* Loop rouind all edges of the polygon. */
-            for( i = 0; i < nv; i++ ) {
+            for( i = 0; astOK && i < nv; i++ ) {
                b = this->edges[ i ];
 
 /* If this point is on the current edge, then we need do no more checks
@@ -6462,8 +6516,13 @@ static AstPointSet *Transform( AstMapping *this_mapping, AstPointSet *in,
    in_base = astAnnul( in_base );
    frm = astAnnul( frm );
 
-/* Annul the result if an error has occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -7253,6 +7312,10 @@ AstPolygon *astLoadPolygon_( void *mem, size_t size, AstPolygonVtab *vtab,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstPolygon *new;              /* Pointer to the new Polygon */
+   double **ptr;                 /* Pointers to the vertex axis values */
+   int i;                        /* Axis index */
+   int j;                        /* Vertex index */
+   int nv;                       /* Number of vertices */
    int order;                    /* Is the new (STC) order convention used? */
 
 /* Initialise. */
@@ -7293,6 +7356,25 @@ AstPolygon *astLoadPolygon_( void *mem, size_t size, AstPolygonVtab *vtab,
 /* Request the input Channel to read all the input data appropriate to
    this class into the internal "values list". */
       astReadClassData( channel, "Polygon" );
+
+/* Check that the parent Region supplied the points that a Polygon needs. */
+      astCheckLoadedPoints( new, name, 1, -1, 2 );
+
+/* Check that every vertex is defined, as astInitPolygon does. */
+      if( astOK ) {
+         ptr = astGetPoints( ((AstRegion *) new)->points );
+         nv = astGetNpoint( ((AstRegion *) new)->points );
+         for( i = 0; i < 2 && astOK; i++ ) {
+            for( j = 0; j < nv; j++ ) {
+               if( ptr[ i ][ j ] == AST__BAD ) {
+                  astError( AST__LDERR, "astLoad(%s): Vertex number %d of "
+                            "the %s read has an undefined value on axis "
+                            "%d.", status, name, j + 1, name, i + 1 );
+                  break;
+               }
+            }
+         }
+      }
 
 /* Now read each individual data item from this list and use it to
    initialise the appropriate instance variable(s) for this class. */

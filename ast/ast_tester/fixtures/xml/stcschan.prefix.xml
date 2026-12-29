@@ -1,0 +1,4 @@
+<ast:StcsChan xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="StcsArea" value="0"/>
+   <ast:_attribute name="StcsLen" value="40"/>
+</ast:StcsChan>

@@ -1,0 +1,9 @@
+astRead(XmlChan): Warning whilst reading a CatalogEntryLocation element: contains two or more AstroCoords elements. Only the first one will be used
+astRead(XmlChan): Warning whilst reading a TimeScale element: TT will be used in place of ET
+astRead(XmlChan): Warning whilst reading a Position2D element: contains the following which is being ignored: "<crd:Value2Ref>Column3</crd:Va"
+astRead(XmlChan): Warning whilst reading a Position2D element: contains the following which is being ignored: "<crd:Error2Ref>Column4</crd:Er"
+astRead(XmlChan): Warning whilst reading a Position2D element: contains the following which is being ignored: "<crd:Size2Ref>Column5</crd:Siz"
+astRead(XmlChan): Warning whilst reading a Redshift element: contains the following which is being ignored: "<crd:ValueRef>Column6</crd:Val"
+astRead(XmlChan): Warning whilst reading a Redshift element: contains the following which is being ignored: "<crd:ErrorRef>Column7</crd:Err"
+astRead(XmlChan): Warning whilst reading a TimeScale element: TT will be used in place of ET
+astRead(XmlChan): Warning whilst reading a TimeScale element: TT will be used in place of ET

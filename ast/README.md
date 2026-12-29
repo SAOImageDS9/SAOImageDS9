@@ -84,6 +84,7 @@ A command can also be supplied explicitly, including a direct invocation through
 ```
 
 To publish a release, update `version.number` (the canonical version used to generate `src/version.h` from `src/version.h.in`), commit it, and push a matching `vX.Y.Z` tag.
+The full procedure, including how the release notes in `ast.news` and `sun_master.tex` are assembled, is in `RELEASING.md`.
 The Autotools workflow builds and tests the PDF-only distribution and publishes it to GitHub Releases after both platform jobs pass.
 The full test-fixture archive is checked in CI but is not published.
 
@@ -125,6 +126,19 @@ cmake -B build-dev \
 cmake --build build-dev
 ctest --test-dir build-dev --output-on-failure
 ```
+
+To check the tests that use several threads for data races:
+
+```shell
+cmake -B build-tsan \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DAST_ENABLE_THREAD_SANITIZER=ON
+cmake --build build-tsan --target ast_thread_tests
+ctest --test-dir build-tsan -L threads --output-on-failure
+```
+
+If you run a program that uses AST with the thread sanitizer yourself, set `TSAN_OPTIONS=detect_deadlocks=0`.
+Otherwise the program can hang on Linux once a thread has locked more than 128 Objects, which is a limit of the sanitizer.
 
 To limit or increase parallelism explicitly, use:
 
@@ -222,6 +236,7 @@ good fit for sanitizer builds or routine CI runs.
 | `AST_WITH_MEMDEBUG` | `OFF` | Enable memory leak debugging |
 | `AST_ENABLE_WARNINGS` | `OFF` | Enable compiler-specific development warnings |
 | `AST_ENABLE_SANITIZERS` | `OFF` | Enable address and undefined-behavior sanitizers on supported compilers |
+| `AST_ENABLE_THREAD_SANITIZER` | `OFF` | Enable the thread sanitizer on supported compilers (cannot be combined with `AST_ENABLE_SANITIZERS`) |
 | `AST_ENABLE_COVERAGE` | `OFF` | Enable coverage instrumentation for supported compilers |
 | `AST_ENABLE_HUGE_TEST` | `OFF` | Build the manual `testhuge_c` stress test |
 

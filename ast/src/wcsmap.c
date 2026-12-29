@@ -237,6 +237,69 @@ f     The WcsMap class does not define any new routines beyond those
 *        limits and at the lower longitude limit, so that the validity of a
 *        WCS does not depend on whether the compiler contracts a multiply
 *        and an add into a single FMA instruction.
+*     7-OCT-2026 (TIMJ):
+*        Equal compares each projection parameter, unset in both or set in
+*        both to equal values. It compared none when only one WcsMap had
+*        any stored, so a WcsMap with projection parameters equalled one
+*        without, and compared the lengths of the stored arrays, so a
+*        parameter set and then cleared made two WcsMaps differ.
+*     27-OCT-2026 (TIMJ):
+*        In function Map, accept native coordinates past a limit by up to
+*        wcslib's tolerance for the projection (1e-13 to 1e-11 degrees),
+*        setting them to the limit, in place of the one-ULP allowance.
+*        Rounding left 8-22% of the reverse projections of points on the
+*        -180 meridian of PAR, MOL and PCO, and points just past the
+*        antipode of ARC, rejected where wcslib accepts them.
+*     11-NOV-2026 (TIMJ):
+*        astLoadWcsMap now validates the longitude and latitude axis indices
+*        read from a dump, using the checks applied by the constructor (so
+*        none are made for a WcsMap of type AST__WCSBAD). Otherwise an index
+*        outside the range of WcsMap axes made the projection parameter code
+*        access its per-axis arrays out of bounds. It also requires the
+*        numbers of inputs and outputs to be equal.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadWcsMap, do not use the projection type string if it
+*        could not be read because of an earlier error.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadWcsMap, avoid an integer overflow when converting an
+*        axis index of INT_MIN to a zero-based index.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not delete an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     14-NOV-2026 (TIMJ):
+*        - CanMerge: compare the numbers of projection parameters of the
+*        two WcsMaps. The first was compared with itself, so a WcsMap was
+*        cancelled against the inverse of one that had more parameters.
+*        - WcsPerm: when the supplied PermMap is returned, return the
+*        invert flag that was supplied for it rather than the value of
+*        its Invert attribute. The PermMap was otherwise used in the
+*        wrong direction after being swapped with a WcsMap.
+*     16-NOV-2026 (TIMJ):
+*        LongRange: only compare the two positions used to see if a
+*        projection is cyclic if both could be projected, and give the
+*        latitude at which they are projected a value if no test position
+*        could be deprojected. The values were used without having been
+*        set if the projection functions failed, as they do every time for
+*        unusable projection parameters now that the WCSLIB set-up
+*        functions no longer record a failed set-up as done.
+*     16-NOV-2026 (TIMJ):
+*        Dump: use snprintf to format the comment that names the
+*        projection.
+*     24-DEC-2026 (TIMJ):
+*        CanMerge: ignore the projection parameters for the longitude axis
+*        (except in a TPN projection), since they have no effect on the
+*        WcsMap, and use the default value for any other parameter that has
+*        not been set. A WcsMap was not cancelled by the inverse of an
+*        equivalent one if only one of them had been given explicit values,
+*        such as that of the LONPOLE keyword.
+*     24-DEC-2026 (TIMJ):
+*        IsZenithal: use projection parameter 3 to see if an SZP projection
+*        is zenithal. Parameter 2 was used, so one with a slant towards a
+*        native longitude of 90 degrees was taken to be zenithal.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -673,6 +736,7 @@ typedef struct PrjData {
    int (* WcsRev)(double, double, struct AstPrjPrm *, double *, double *);
                                 /* Pointer to reverse projection function */
    double theta0;               /* Default native latitude of fiducial point */
+   double tol;                  /* Tolerance on native coords at a limit (deg) */
 } PrjData;
 
 /* Module Variables. */
@@ -695,49 +759,47 @@ static int *(* parent_mapsplit)( AstMapping *, int, const int *, AstMapping **, 
    projections. The last entry in the list should be for the AST__WCSBAD
    projection. This marks the end of the list. */
 static PrjData PrjInfo[] = {
-   { AST__AZP,  2, 4, "zenithal perspective", "-AZP", astAZPfwd, astAZPrev, AST__DPIBY2 },
-   { AST__SZP,  3, 4, "slant zenithal perspective", "-SZP", astSZPfwd, astSZPrev, AST__DPIBY2 },
-   { AST__TAN,  0, 4, "gnomonic", "-TAN",  astTANfwd, astTANrev, AST__DPIBY2 },
-   { AST__STG,  0, 4, "stereographic", "-STG",  astSTGfwd, astSTGrev, AST__DPIBY2 },
-   { AST__SIN,  2, 4, "orthographic", "-SIN",  astSINfwd, astSINrev, AST__DPIBY2 },
-   { AST__ARC,  0, 4, "zenithal equidistant", "-ARC",  astARCfwd, astARCrev, AST__DPIBY2 },
-   { AST__ZPN,  WCSLIB_MXPAR, 4, "zenithal polynomial", "-ZPN",  astZPNfwd, astZPNrev, AST__DPIBY2 },
-   { AST__ZEA,  0, 4, "zenithal equal area", "-ZEA",  astZEAfwd, astZEArev, AST__DPIBY2 },
-   { AST__AIR,  1, 4, "Airy", "-AIR",  astAIRfwd, astAIRrev, AST__DPIBY2 },
-   { AST__CYP,  2, 4, "cylindrical perspective", "-CYP",  astCYPfwd, astCYPrev, 0.0 },
-   { AST__CEA,  1, 4, "cylindrical equal area", "-CEA",  astCEAfwd, astCEArev, 0.0 },
-   { AST__CAR,  0, 4, "Cartesian", "-CAR",  astCARfwd, astCARrev, 0.0 },
-   { AST__MER,  0, 4, "Mercator", "-MER",  astMERfwd, astMERrev, 0.0 },
-   { AST__SFL,  0, 4, "Sanson-Flamsteed", "-SFL",  astSFLfwd, astSFLrev, 0.0 },
-   { AST__PAR,  0, 4, "parabolic", "-PAR",  astPARfwd, astPARrev, 0.0 },
-   { AST__MOL,  0, 4, "Mollweide", "-MOL",  astMOLfwd, astMOLrev, 0.0 },
-   { AST__AIT,  0, 4, "Hammer-Aitoff", "-AIT",  astAITfwd, astAITrev, 0.0 },
-   { AST__COP,  2, 4, "conical perspective", "-COP",  astCOPfwd, astCOPrev, AST__BAD },
-   { AST__COE,  2, 4, "conical equal area", "-COE",  astCOEfwd, astCOErev, AST__BAD },
-   { AST__COD,  2, 4, "conical equidistant", "-COD",  astCODfwd, astCODrev, AST__BAD },
-   { AST__COO,  2, 4, "conical orthomorphic", "-COO",  astCOOfwd, astCOOrev, AST__BAD },
-   { AST__BON,  1, 4, "Bonne's equal area", "-BON",  astBONfwd, astBONrev, 0.0 },
-   { AST__PCO,  0, 4, "polyconic", "-PCO",  astPCOfwd, astPCOrev, 0.0 },
-   { AST__TSC,  0, 4, "tangential spherical cube", "-TSC",  astTSCfwd, astTSCrev, 0.0 },
-   { AST__CSC,  0, 4, "cobe quadrilateralized spherical cube", "-CSC", astCSCfwd, astCSCrev, 0.0 },
-   { AST__QSC,  0, 4, "quadrilateralized spherical cube", "-QSC",  astQSCfwd, astQSCrev, 0.0 },
-   { AST__NCP,  2, 4, "AIPS north celestial pole", "-NCP",  NULL,   NULL, 0.0 },
-   { AST__GLS,  0, 4, "sinusoidal", "-GLS",  astSFLfwd, astSFLrev, 0.0 },
-   { AST__HPX,  2, 4, "HEALPix", "-HPX",  astHPXfwd, astHPXrev, 0.0 },
-   { AST__XPH,  0, 4, "polar HEALPix", "-XPH",  astXPHfwd, astXPHrev, AST__DPIBY2 },
-   { AST__TPN,  WCSLIB_MXPAR, WCSLIB_MXPAR, "gnomonic polynomial", "-TPN",  astTPNfwd, astTPNrev, AST__DPIBY2 },
-   { AST__WCSBAD, 0, 4, "<null>",   "    ",  NULL,   NULL, 0.0 } };
+   { AST__AZP,  2, 4, "zenithal perspective", "-AZP", astAZPfwd, astAZPrev, AST__DPIBY2, 1.0E-13 },
+   { AST__SZP,  3, 4, "slant zenithal perspective", "-SZP", astSZPfwd, astSZPrev, AST__DPIBY2, 2.0E-13 },
+   { AST__TAN,  0, 4, "gnomonic", "-TAN",  astTANfwd, astTANrev, AST__DPIBY2, 1.0E-13 },
+   { AST__STG,  0, 4, "stereographic", "-STG",  astSTGfwd, astSTGrev, AST__DPIBY2, 1.0E-13 },
+   { AST__SIN,  2, 4, "orthographic", "-SIN",  astSINfwd, astSINrev, AST__DPIBY2, 1.0E-13 },
+   { AST__ARC,  0, 4, "zenithal equidistant", "-ARC",  astARCfwd, astARCrev, AST__DPIBY2, 1.0E-13 },
+   { AST__ZPN,  WCSLIB_MXPAR, 4, "zenithal polynomial", "-ZPN",  astZPNfwd, astZPNrev, AST__DPIBY2, 1.0E-13 },
+   { AST__ZEA,  0, 4, "zenithal equal area", "-ZEA",  astZEAfwd, astZEArev, AST__DPIBY2, 1.0E-13 },
+   { AST__AIR,  1, 4, "Airy", "-AIR",  astAIRfwd, astAIRrev, AST__DPIBY2, 1.0E-13 },
+   { AST__CYP,  2, 4, "cylindrical perspective", "-CYP",  astCYPfwd, astCYPrev, 0.0, 1.0E-13 },
+   { AST__CEA,  1, 4, "cylindrical equal area", "-CEA",  astCEAfwd, astCEArev, 0.0, 1.0E-13 },
+   { AST__CAR,  0, 4, "Cartesian", "-CAR",  astCARfwd, astCARrev, 0.0, 1.0E-13 },
+   { AST__MER,  0, 4, "Mercator", "-MER",  astMERfwd, astMERrev, 0.0, 1.0E-13 },
+   { AST__SFL,  0, 4, "Sanson-Flamsteed", "-SFL",  astSFLfwd, astSFLrev, 0.0, 1.0E-12 },
+   { AST__PAR,  0, 4, "parabolic", "-PAR",  astPARfwd, astPARrev, 0.0, 1.0E-12 },
+   { AST__MOL,  0, 4, "Mollweide", "-MOL",  astMOLfwd, astMOLrev, 0.0, 1.0E-11 },
+   { AST__AIT,  0, 4, "Hammer-Aitoff", "-AIT",  astAITfwd, astAITrev, 0.0, 1.0E-13 },
+   { AST__COP,  2, 4, "conical perspective", "-COP",  astCOPfwd, astCOPrev, AST__BAD, 1.0E-13 },
+   { AST__COE,  2, 4, "conical equal area", "-COE",  astCOEfwd, astCOErev, AST__BAD, 1.0E-13 },
+   { AST__COD,  2, 4, "conical equidistant", "-COD",  astCODfwd, astCODrev, AST__BAD, 1.0E-13 },
+   { AST__COO,  2, 4, "conical orthomorphic", "-COO",  astCOOfwd, astCOOrev, AST__BAD, 1.0E-13 },
+   { AST__BON,  1, 4, "Bonne's equal area", "-BON",  astBONfwd, astBONrev, 0.0, 1.0E-11 },
+   { AST__PCO,  0, 4, "polyconic", "-PCO",  astPCOfwd, astPCOrev, 0.0, 1.0E-12 },
+   { AST__TSC,  0, 4, "tangential spherical cube", "-TSC",  astTSCfwd, astTSCrev, 0.0, 1.0E-13 },
+   { AST__CSC,  0, 4, "cobe quadrilateralized spherical cube", "-CSC", astCSCfwd, astCSCrev, 0.0, 1.0E-13 },
+   { AST__QSC,  0, 4, "quadrilateralized spherical cube", "-QSC",  astQSCfwd, astQSCrev, 0.0, 1.0E-13 },
+   { AST__NCP,  2, 4, "AIPS north celestial pole", "-NCP",  NULL,   NULL, 0.0, 0.0 },
+   { AST__GLS,  0, 4, "sinusoidal", "-GLS",  astSFLfwd, astSFLrev, 0.0, 1.0E-12 },
+   { AST__HPX,  2, 4, "HEALPix", "-HPX",  astHPXfwd, astHPXrev, 0.0, 1.0E-12 },
+   { AST__XPH,  0, 4, "polar HEALPix", "-XPH",  astXPHfwd, astXPHrev, AST__DPIBY2, 1.0E-12 },
+   { AST__TPN,  WCSLIB_MXPAR, WCSLIB_MXPAR, "gnomonic polynomial", "-TPN",  astTPNfwd, astTPNrev, AST__DPIBY2, 1.0E-13 },
+   { AST__WCSBAD, 0, 4, "<null>",   "    ",  NULL,   NULL, 0.0, 0.0 } };
 
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(WcsMap)
+astMAKE_INITGLOBALS(WcsMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(WcsMap,Class_Init)
@@ -808,6 +870,7 @@ static int LongRange( const PrjData *, struct AstPrjPrm *, double *, double *, i
 static int Map( AstWcsMap *, int, int, double *, double *, double *, double *, int * );
 static int MapMerge( AstMapping *, int, int, int *, AstMapping ***, int **, int * );
 static int TestAttrib( AstObject *, const char *, int * );
+static void CheckAxes( const char *, const char *, int, int, int, int, int * );
 static void ClearAttrib( AstObject *, const char *, int * );
 static void Copy( const AstObject *, AstObject *, int * );
 static void CopyPV( AstWcsMap *, AstWcsMap *, int * );
@@ -867,6 +930,8 @@ static int CanMerge( AstMapping *map1, int inv1, AstMapping *map2, int inv2, int
    AstWcsMap *wcs1;               /* Pointer to first WcsMap */
    AstWcsMap *wcs2;               /* Pointer to second WcsMap */
    int m;                         /* Projection parameter index */
+   int np;                        /* Number of parameters to compare */
+   int np2;                       /* Number of parameters in second WcsMap */
    int ret;                       /* Can the Mappings be merged? */
    int i;                         /* Axis index */
 
@@ -897,30 +962,33 @@ static int CanMerge( AstMapping *map1, int inv1, AstMapping *map2, int inv2, int
             if( astGetWcsAxis( wcs1, 0 ) == astGetWcsAxis( wcs2, 0 ) &&
                 astGetWcsAxis( wcs1, 1 ) == astGetWcsAxis( wcs2, 1 ) ){
 
-/* We nopw check the projection parameters are equal. Assume they are for
+/* We now check the projection parameters are equal. Assume they are for
    the moment. */
                ret = 1;
 
-/* Check the parameters for each axis in turn. */
-               for( i = 0; i < astGetNin( wcs1 ); i++ ){
+/* Check the parameters for each axis in turn. Those for the longitude axis
+   have no effect on the WcsMap, except in a TPN projection. They describe
+   how the native spherical coordinates are related to the sky (for instance,
+   parameter 3 is the value of LONPOLE), which is not part of the
+   projection. */
+               for( i = 0; i < astGetNin( wcs1 ) && ret; i++ ){
+                  if( i != astGetWcsAxis( wcs1, 0 ) ||
+                      astGetWcsType( wcs1 ) == AST__TPN ) {
 
-/* If the two WcsMaps have a different number of parameters for this axes,
-   they cannot merge. */
-                  if( GetNP( wcs1, i, status ) != GetNP( wcs1, i, status ) ){
-                     ret = 0;
-                     break;
-
-/* Otherwise, check each parameter value in turn. If any are found which
-   are not equal, the WcsMaps cannot merge. */
-                  } else {
-                     for( m = 0; m < GetNP( wcs1, i, status ); m++ ){
+/* Check each parameter value in turn. If any are found which are not equal,
+   the WcsMaps cannot merge. One WcsMap may have values for more parameters
+   than the other. The default value is used for a parameter that has not been
+   set, and this is AST__BAD if it has no default. */
+                     np = GetNP( wcs1, i, status );
+                     np2 = GetNP( wcs2, i, status );
+                     if( np2 > np ) np = np2;
+                     for( m = 0; m < np; m++ ){
                         if( !EQUAL( astGetPV( wcs1, i, m ),
                                     astGetPV( wcs2, i, m ) ) ){
                            ret = 0;
                            break;
                         }
                      }
-                     if( !ret ) break;
                   }
                }
             }
@@ -1155,6 +1223,83 @@ static int CanSwap( AstMapping *map1, AstMapping *map2, int inv1, int inv2,
 
 /* Return the answer. */
    return astOK ? ret : 0;
+}
+
+static void CheckAxes( const char *method, const char *name, int type,
+                       int ncoord, int lonax, int latax, int *status ) {
+/*
+*  Name:
+*     CheckAxes
+
+*  Purpose:
+*     Check the longitude and latitude axis indices of a WcsMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "wcsmap.h"
+*     void CheckAxes( const char *method, const char *name, int type,
+*                     int ncoord, int lonax, int latax, int *status )
+
+*  Class Membership:
+*     WcsMap member function.
+
+*  Description:
+*     This function reports an error if the supplied longitude and
+*     latitude axis indices cannot be used by a WcsMap with the supplied
+*     projection type and number of axes. It is used both when a WcsMap is
+*     constructed and when one is loaded, so that the two apply the same
+*     rules.
+*
+*     No checks are made if the projection type is AST__WCSBAD, since such
+*     a WcsMap performs no projection and so does not use the axis indices.
+
+*  Parameters:
+*     method
+*        The name of the calling function, for use in error messages.
+*     name
+*        The class name, for use in error messages.
+*     type
+*        The projection type.
+*     ncoord
+*        The number of axes in the WcsMap.
+*     lonax
+*        The zero-based index of the longitude axis.
+*     latax
+*        The zero-based index of the latitude axis.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Check the global error status. There is nothing to check unless a
+   genuine FITS-WCS projection has been specified. */
+   if ( !astOK || type == AST__WCSBAD ) return;
+
+/* Check that at least two dimensions are to be mapped. */
+   if ( ncoord < 2 ){
+      astError( AST__WCSNC, "%s(%s): Too few axes (%d) "
+                "specified. Must be at least 2.", status, method, name,
+                ncoord );
+
+/* Report an error if either the longitude or latitude axes are out of
+   bounds. */
+   } else if ( lonax < 0 || lonax >= ncoord ){
+      astError( AST__WCSAX, "%s(%s): Specified longitude axis (%d) "
+                "does not exist within a %d dimensional coordinate system. ",
+                status, method, name, lonax + 1, ncoord );
+
+   } else if ( latax < 0 || latax >= ncoord ){
+      astError( AST__WCSAX, "%s(%s): Specified latitude axis (%d) "
+                "does not exist within a %d dimensional coordinate system. ",
+                status, method, name, latax + 1, ncoord );
+
+/* Report an error if the longitude or latitude axes are the same. */
+   } else if ( lonax == latax ){
+      astError( AST__WCSAX, "%s(%s): The same axis (%d) has been "
+                "given for both the longitude and the latitude axis.", status,
+                method, name, lonax + 1 );
+   }
 }
 
 static void ClearAttrib( AstObject *this_object, const char *attrib, int *status ) {
@@ -1494,9 +1639,13 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 /* Local Variables: */
    AstWcsMap *that;
    AstWcsMap *this;
+   double vthat;
+   double vthis;
    int i, j;
    int nin;
    int nout;
+   int nthat;
+   int nthis;
    int result;
 
 /* Initialise. */
@@ -1531,34 +1680,23 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 
                result = 1;
 
-               if( this->np && that->np ){
-
-                  for( i = 0; i < nout && result; i++ ) {
-
-                     if( (this->np)[ i ] != (that->np)[ i ] ) {
+/* Compare the projection parameters on each axis. A parameter is
+   unset (AST__BAD) beyond the end of an axis's stored values, or on
+   every axis of a WcsMap that has stored none, so how far each
+   WcsMap's arrays have grown does not matter, and an unset parameter
+   differs from one set to zero. */
+               for( i = 0; i < nout && result; i++ ) {
+                  nthis = ( this->np && (this->p)[ i ] ) ? (this->np)[ i ] : 0;
+                  nthat = ( that->np && (that->p)[ i ] ) ? (that->np)[ i ] : 0;
+                  for( j = 0; j < nthis || j < nthat; j++ ) {
+                     vthis = ( j < nthis ) ? (this->p)[ i ][ j ] : AST__BAD;
+                     vthat = ( j < nthat ) ? (that->p)[ i ][ j ] : AST__BAD;
+                     if( !astEQUAL( vthis, vthat ) ) {
                         result = 0;
-
-                     } else if( (this->p)[ i ] && !(this->p)[ i ] ) {
-                        result = 0;
-
-                     } else if( !(this->p)[ i ] && (this->p)[ i ] ) {
-                        result = 0;
-
-                     } else if( (this->p)[ i ] && (this->p)[ i ] ) {
-
-                        for( j = 0; j < (this->np)[ i ]; j++ ) {
-                           if( !astEQUAL( (this->p)[ i ][ j ],
-                                          (that->p)[ i ][ j ] ) ) {
-                              result = 0;
-                              break;
-                           }
-                        }
+                        break;
                      }
                   }
                }
-
-            } else if( this->np || that->np ){
-               result = 0;
             }
 
 /* If the Invert flags for the two WcsMaps differ, the attributes of the two
@@ -2481,22 +2619,22 @@ void astInitWcsMapVtab_(  AstWcsMapVtab *vtab, const char *name, int *status ) {
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_mapsplit = mapping->MapSplit;
+   astSaveParent( parent_mapsplit, mapping->MapSplit );
    mapping->MapSplit = MapSplit;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -2598,7 +2736,7 @@ static int IsZenithal( AstWcsMap *this, int *status ){
       if( p1 == 0.0 && p2 == 0.0 ) ret = 1;
 
    } else if( type == AST__SZP ) {
-      p3 = astGetPV( this, latax, 2 );
+      p3 = astGetPV( this, latax, 3 );
       if( p3 == AST__BAD ) p3 = 90.0;
       if( p3 == 90.0 || p3 == -90.0 ) ret = 1;
 
@@ -2671,6 +2809,10 @@ static int LongRange( const PrjData *prjdata, struct AstPrjPrm *params,
 /* Check the global error status. */
    if ( !astOK ) return 0;
 
+/* The latitude used below is that of the last point that can be
+   projected. Use zero if none of them can. */
+   bb = 0.0;
+
 /* Project each of the points. If any longitude value is found which is
    greater than 180 degrees, return [0,360] as the longitude range. */
    for( point = 0; point < 4; point++ ){
@@ -2684,11 +2826,14 @@ static int LongRange( const PrjData *prjdata, struct AstPrjPrm *params,
    }
 
 /* See if the projection is cyclic. Transform the sky positions [90,bb] and
-   [450,bb] into cartesian positions and see if they are the same. */
-   prjdata->WcsFwd( 90.0, bb, params, xxx, yyy );
-   prjdata->WcsFwd( 450.0, bb, params, xxx + 1, yyy + 1 );
-   cyclic = ( fabs( xxx[ 0 ] - xxx[ 1 ] ) < 1.0E-10 &&
-              fabs( yyy[ 0 ] - yyy[ 1 ] ) < 1.0E-10 );
+   [450,bb] into cartesian positions and see if they are the same. The
+   projection is not cyclic if either position cannot be transformed. */
+   cyclic = 0;
+   if( !prjdata->WcsFwd( 90.0, bb, params, xxx, yyy ) &&
+       !prjdata->WcsFwd( 450.0, bb, params, xxx + 1, yyy + 1 ) ) {
+      cyclic = ( fabs( xxx[ 0 ] - xxx[ 1 ] ) < 1.0E-10 &&
+                 fabs( yyy[ 0 ] - yyy[ 1 ] ) < 1.0E-10 );
+   }
 
 /* Return. */
    return cyclic;
@@ -2892,41 +3037,33 @@ static int Map( AstWcsMap *this, int forward, int npoint, double *in0,
             if( wcs_status == 0 ){
                abslat = fabs( latitude );
 
-/* Absorb a one-ULP rounding error at a limit of the accepted range.  For
-   instance, a WinMap used by a FITS CAR mapping may evaluate the expression
-
-      -0.5 degree + 181*0.5 degree
-
-   as exactly 90 degrees when the compiler emits a fused multiply-add, but
-   as 90.00000000000001 degrees in older compiler modes that do not enable
-   FMA.  Thus arm64 and x86-64-v3 builds can accept the header while a
-   baseline x86-64 build rejects it.  The latter value is one representable
-   double above 90 and describes the same valid pole, rather than a point
-   outside the projection.  Clamp such values so that the validity of a WCS
-   does not depend on the compiler's contraction or target architecture.  Do
-   not admit the next representable value, which differs by more than
-   90*DBL_EPSILON.
+/* A longitude or latitude a little past a limit of the accepted range is
+   set to the limit, and one further past is rejected below.  This is
+   wcslib's rule (prjbchk): rounding in a reverse projection can land a
+   point on the boundary, such as the antipode of a zenithal projection or
+   the -180 meridian of a pseudo-cylindrical one, slightly outside it, and
+   how far depends on the projection's arithmetic.  The tolerance is
+   wcslib's for each projection, in degrees.  It also absorbs the one-ULP
+   difference that a fused multiply-add makes, for instance a WinMap used
+   by a FITS CAR mapping that evaluates -0.5 + 181*0.5 degrees as exactly
+   90 when the compiler contracts it and 90.00000000000001 when it does
+   not, so the validity of a WCS does not depend on the target
+   architecture.
 
    Both latitude limits need this, because the accepted latitude range is
    closed and so both -90 and +90 are inside it. */
-               if( abslat > 90.0 &&
-                   abslat - 90.0 <= 90.0*DBL_EPSILON ) {
+               if( abslat > 90.0 && abslat - 90.0 <= prjdata->tol ) {
                   latitude = latitude < 0.0 ? -90.0 : 90.0;
                   abslat = 90.0;
                }
 
 /* The accepted longitude range is half-open, [longlo,longhi), so only its
-   lower limit needs the same treatment.  Perturbing a longitude strictly
-   below longhi by one ULP leaves it strictly below longhi, so the upper
-   limit does not decide acceptance differently on the two builds; a value
-   at or above longhi is the wrap of longlo and is clipped deliberately, to
-   stop a whole-sky grid mapping two pixels to the same meridian.
-
-   LongRange returns either [-180,180) or [0,360), so the width of the
-   range is the scale at which a longitude computed anywhere within it
-   rounds. */
+   lower limit is treated in the same way.  Unlike wcslib, a value at or
+   above longhi is not set to longhi: it is the wrap of longlo and is
+   clipped deliberately, to stop a whole-sky grid mapping two pixels to the
+   same meridian. */
                if( docheck && !cyclic && longitude < longlo &&
-                   longlo - longitude <= ( longhi - longlo )*DBL_EPSILON ) {
+                   longlo - longitude <= prjdata->tol ) {
                   longitude = longlo;
                }
 
@@ -4356,8 +4493,13 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
       }
    }
 
-/* If an error has occurred, attempt to delete the results PointSet. */
-   if ( !astOK ) result = astDelete( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astDelete( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -4571,6 +4713,7 @@ static void WcsPerm( AstMapping **maps, int *inverts, int iwm, int *status ){
    int npout;                    /* No. of output axes in supplied PermMap */
    int old_pinv;                 /* Invert value for the supplied PermMap */
    int old_winv;                 /* Invert value for the supplied WcsMap */
+   int pinv;                     /* Invert flag for the returned PermMap */
    int type;                     /* Projection type */
    int done;                     /* Have Mappings been swapped? */
    int i;                        /* AXis index */
@@ -4584,6 +4727,7 @@ static void WcsPerm( AstMapping **maps, int *inverts, int iwm, int *status ){
    messages from dumb compilers. */
    newpm = NULL;
    newwm = NULL;
+   done = 0;
 
 /* Store pointers to the supplied WcsMap and the PermMap. */
    wm = (AstWcsMap *) maps[ iwm ];
@@ -4741,9 +4885,12 @@ static void WcsPerm( AstMapping **maps, int *inverts, int iwm, int *status ){
    pm = astAnnul( pm );
    wm = astAnnul( wm );
 
-/* Store the returned Mappings. */
+/* Store the returned Mappings. If the returned PermMap is the supplied
+   PermMap, it is to be used in the direction that was supplied for it,
+   which need not be the one given by its own Invert attribute. */
+   pinv = done ? astGetInvert( newpm ) : inverts[ 1 - iwm ];
    maps[ iwm ] = (AstMapping *) newpm;
-   inverts[ iwm ] = astGetInvert( newpm );
+   inverts[ iwm ] = pinv;
    maps[ 1 - iwm ] = newwm;
    inverts[ 1 - iwm ] = astGetInvert( newwm );
 
@@ -5380,7 +5527,8 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 /* -------- */
    ival = GetWcsType( this, status );
    prjdata = FindPrjData( ival, status );
-   (void) sprintf( comment_buff, "%s projection", prjdata->desc );
+   (void) snprintf( comment_buff, sizeof( comment_buff ),
+                    "%s projection", prjdata->desc );
    comment_buff[ 0 ] = toupper( comment_buff[ 0 ] );
    astWriteString( channel, "Type", 1, 1, prjdata->ctype + 1, comment_buff );
 
@@ -5846,36 +5994,15 @@ AstWcsMap *astInitWcsMap_( void *mem, size_t size, int init,
 /* If a genuine FITS-WCS projection has been specified, check the initialisation
    value(s) for validity, reporting an error if necessary. Prefix the error
    report with the name of the function and the class of object being
-   processed. First check that at least two dimensions are to be mapped. */
-   if( type != AST__WCSBAD ){
-      if ( ncin < 2 ){
-         astError( AST__WCSNC, "astInitWcsMap(%s): Too few axes (%d) "
-                   "specified. Must be at least 2.", status, name, ncin );
-
-/* Report an error if either the longitude or latitude axes are out of
-   bounds. */
-      } else if ( lonax < 0 || lonax >= ncin ){
-         astError( AST__WCSAX, "astInitWcsMap(%s): Specified longitude axis (%d) "
-                   "does not exist within a %d dimensional coordinate system. ", status,
-                   name, lonax + 1, ncin );
-
-      } else if ( latax < 0 || latax >= ncin ){
-         astError( AST__WCSAX, "astInitWcsMap(%s): Specified latitude axis (%d) "
-                   "does not exist within a %d dimensional coordinate system. ", status,
-                   name, latax + 1, ncin );
-
-/* Report an error if the longitude or latitude axes are the same. */
-      } else if ( lonax == latax ){
-         astError( AST__WCSAX, "astInitWcsMap(%s): The same axis (%d) has been "
-                   "given for both the longitude and the latitude axis.", status, name,
-                   lonax + 1 );
+   processed. First check the number of axes and the longitude and latitude
+   axis indices. */
+   CheckAxes( "astInitWcsMap", name, type, ncin, lonax, latax, status );
 
 /* Report an error if projection type is unknown. */
-      } else if ( type < 1 || type >= AST__WCSBAD ){
-         astError( AST__WCSTY, "astInitWcsMap(%s): Projection type %d is "
-                   "undefined. Projection types must be in the range 1 to %d.", status,
-                   name, type, AST__WCSBAD - 1 );
-      }
+   if ( astOK && type != AST__WCSBAD && ( type < 1 || type >= AST__WCSBAD ) ){
+      astError( AST__WCSTY, "astInitWcsMap(%s): Projection type %d is "
+                "undefined. Projection types must be in the range 1 to %d.", status,
+                name, type, AST__WCSBAD - 1 );
    }
 
 /* Get a description of the requeste dprojection type. */
@@ -6021,6 +6148,8 @@ AstWcsMap *astLoadWcsMap_( void *mem, size_t size,
    int i;                       /* Axis index */
    int m;                       /* Parameter index */
    int mxpar;                   /* Maximum number of PVi_m values */
+   int nin;                     /* Number of WcsMap input axes */
+   int nout;                    /* Number of WcsMap output axes */
 
 /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(channel);
@@ -6094,7 +6223,7 @@ AstWcsMap *astLoadWcsMap_( void *mem, size_t size,
 /* WcsType */
 /* ------- */
       text = astReadString( channel, "type", " " );
-      if( strcmp( text, " " ) ){
+      if( text && strcmp( text, " " ) ){
          char tmp[ 10 ];
          (void) sprintf( tmp, "-%.8s", text );
          new->type = astWcsPrjType( tmp );
@@ -6108,8 +6237,33 @@ AstWcsMap *astLoadWcsMap_( void *mem, size_t size,
 /* -------------- */
       for( axis = 0; axis < 2; axis++ ){
          (void) sprintf( buff, "wcsax%d", axis + 1 );
-         new->wcsaxis[ axis ] = astReadInt( channel, buff, axis + 1 ) - 1;
+
+/* Convert to a zero-based index. Every value that is not a valid
+   one-based index becomes -1, which is rejected below, so that the
+   subtraction cannot overflow. */
+         i = astReadInt( channel, buff, axis + 1 );
+         new->wcsaxis[ axis ] = ( i > 0 ) ? i - 1 : -1;
       }
+
+/* A WcsMap always has the same number of inputs and outputs, and the
+   transformation relies on this when it copies each input axis to the
+   corresponding output axis. The numbers read from the dump by the parent
+   Mapping loader are not otherwise constrained, so check them here. */
+      nin = astGetNin( new );
+      nout = astGetNout( new );
+      if( astOK && nin != nout ) {
+         astError( AST__LDERR, "astLoadWcsMap(%s): The number of inputs (%d) "
+                   "and outputs (%d) read for a %s differ.", status, name,
+                   nin, nout, name );
+      }
+
+/* Validate the longitude and latitude axis indices read from the dump,
+   using the checks applied by the constructor. The transformation and the
+   projection parameter code index per-axis arrays using these values, so
+   an index outside the range of WcsMap axes would otherwise cause an
+   out-of-bounds access. */
+      CheckAxes( "astLoadWcsMap", name, new->type, nin, new->wcsaxis[ 0 ],
+                 new->wcsaxis[ 1 ], status );
 
 /* Initialise the pointers to the projection parameter information. */
       new->p = NULL;

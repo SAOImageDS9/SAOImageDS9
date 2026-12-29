@@ -203,6 +203,75 @@ f     The CmpFrame class does not define any new routines beyond those
 *        forward transformation put the second component's position on the
 *        first component's axes. Record in the prologue that a CmpFrame does
 *        not extend a box for a component's singularity.
+*     6-OCT-2026 (TIMJ):
+*        FrameGrid: store each grid point by index. The loop advanced the
+*        data pointers astGetPoints returns, which belong to the PointSet,
+*        and advanced the second component's by npoint2*sizeof(double)
+*        elements, so the grid held garbage and was written out of bounds.
+*     8-NOV-2026 (TIMJ):
+*        Validate the axis permutation array read by astLoadCmpFrame. The
+*        values were stored from the dump with no range check, so a dump
+*        holding an out-of-range or repeated index could make a later
+*        operation such as astResolve or astAngle use it as an index past
+*        the end of an array sized to the number of axes. The component
+*        Frames are read before the permutation, so the axis count is
+*        available directly and is passed to the shared astCheckPermArray
+*        function.
+*     13-NOV-2026 (TIMJ):
+*        Limit a CmpFrame to AST__MXAXES axes, in the constructor and in
+*        astLoadCmpFrame.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadCmpFrame, check that the two components are Frames, and
+*        avoid an integer overflow when converting a permutation index of
+*        INT_MIN to a zero-based index.
+*     13-NOV-2026 (TIMJ):
+*        NormalPoints and ResolvePoints: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     13-NOV-2026 (TIMJ):
+*        GetDomain: do not write beyond the end of the buffer that holds
+*        the default Domain, which is made from the Domains of the two
+*        component Frames and so can be any length. A CmpFrame of twenty
+*        Frames read from a FITS header was enough to overflow it.
+*     16-NOV-2026 (TIMJ):
+*        Cast: initialise the virtual function table of the CmpFrame class
+*        before comparing it with that of another class. It is not set up
+*        until a CmpFrame is created, so casting an object of a sub-class
+*        such as SpecFluxFrame before then used a table full of zeros.
+*     16-NOV-2026 (TIMJ):
+*        ClearAttrib, GetAttrib, SetAttrib and TestAttrib: limit the length
+*        of the attribute name read from a name or setting that has an axis
+*        index to the size of the buffer that receives it.
+*     19-NOV-2026 (TIMJ):
+*        FrameGrid: report an error if the grids of the two component
+*        Frames together need more points than a PointSet can hold.
+*     19-NOV-2026 (TIMJ):
+*        NormBox: give the PermMap that puts a position into external axis
+*        order the inverse permutation as well. Its inverse transformation,
+*        which is used to put the position back into internal axis order,
+*        otherwise left the order of the axes unchanged, so that each
+*        component Frame tested the wrong axes of a permuted CmpFrame.
+*     19-NOV-2026 (TIMJ):
+*        GenAxisSelection: return at once if no axes are to be selected. A
+*        component Frame that is itself a CmpFrame can be matched with none
+*        of the axes of a target, and the search for the next selection
+*        then read an element of the array of selected axes that had not
+*        been set, or that lay beyond the end of the array.
+*     19-NOV-2026 (TIMJ):
+*        Cast: only cast into a sub-class of CmpFrame if the CmpFrame is an
+*        instance of that sub-class. A plain CmpFrame was copied as if it
+*        were a SpecFluxFrame.
+*     26-NOV-2026 (TIMJ):
+*        Added Equal. A CmpFrame with a Region component compared unequal
+*        to a copy of itself, because the Frame method tests whether the
+*        conversion between the two Frames is a UnitMap and a Region acting
+*        as a Mapping never is.
+*     10-DEC-2026 (TIMJ):
+*        NormalPoints: initialise the returned PointSet pointer, so that an
+*        error reported before it is set does not annul an invalid pointer.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -603,6 +672,7 @@ static AstSystemType (* parent_getalignsystem)( AstFrame *, int * );
 static AstSystemType (* parent_getsystem)( AstFrame *, int * );
 static const char *(* parent_getattrib)( AstObject *, const char *, int * );
 static const char *(* parent_getdomain)( AstFrame *, int * );
+static int (* parent_equal)( AstObject *, AstObject *, int * );
 static const char *(* parent_gettitle)( AstFrame *, int * );
 static double (* parent_angle)( AstFrame *, const double[], const double[], const double[], int * );
 static double (* parent_getdtai)( AstFrame *, int * );
@@ -644,16 +714,14 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->Label_Buff[ 0 ] = 0; \
-   globals->Symbol_Buff[ 0 ] = 0; \
-   globals->GetDomain_Buff[ 0 ] = 0; \
-   globals->GetTitle_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(CmpFrame)
+astMAKE_INITGLOBALS(CmpFrame) {
+   globals->Class_Init = 0;
+   globals->Label_Buff[ 0 ] = 0;
+   globals->Symbol_Buff[ 0 ] = 0;
+   globals->GetDomain_Buff[ 0 ] = 0;
+   globals->GetTitle_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(CmpFrame,Class_Init)
@@ -739,6 +807,7 @@ static int GetNaxes( AstFrame *, int * );
 static size_t GetObjSize( AstObject *, int * );
 static int GetUseDefs( AstObject *, int * );
 static int GoodPerm( int, const int [], int, const int [], int * );
+static int Equal( AstObject *, AstObject *, int * );
 static int IsUnitFrame( AstFrame *, int * );
 static int Match( AstFrame *, AstFrame *, int, int **, int **, AstMapping **, AstFrame **, int * );
 static int PartMatch( AstCmpFrame *, AstFrame *, int, int, const int [], int, const int [], int **, int **, AstMapping **, AstFrame **, int * );
@@ -1314,6 +1383,14 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
 /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(NULL);
 
+/* The virtual function table for this class is compared with that of
+   "obj" below. It has not yet been initialised if the only objects
+   created so far belong to sub-classes of CmpFrame, so do it now. */
+   if( !class_init ) {
+      astInitCmpFrameVtab( &class_vtab, "CmpFrame" );
+      class_init = 1;
+   }
+
 /* See how many steps up the class inheritance ladder it is from "obj"
    to this class (CmpFrame). A positive value is returned if CmpFrame
    is a sub-class of "obj". A negative value is returned if "obj" is
@@ -1323,11 +1400,19 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
    generation_gap = astClassCompare( (AstObjectVtab *) &class_vtab,
                                      astVTAB( obj ) );
 
-/* If "obj" is a CmpFrame or a sub-class of CmpFrame, we can cast by
+/* If "obj" is a CmpFrame or a sub-class of CmpFrame, a cast is
+   possible only if "this" is an instance of the class of "obj" (that is,
+   it is of that class or of a sub-class of it). If so, we can cast by
    truncating the vtab for "this" so that it matches the vtab of "obJ",
-   and then taking a deep copy of "this". */
+   and then taking a deep copy of "this". Otherwise "this" does not hold
+   the components that the class of "obj" needs, and a NULL pointer is
+   returned. */
    if( generation_gap <= 0 && generation_gap != AST__COUSIN ) {
-      new = astCastCopy( this_object, obj );
+      generation_gap = astClassCompare( astVTAB( this_object ),
+                                        astVTAB( obj ) );
+      if( generation_gap >= 0 && generation_gap != AST__COUSIN ) {
+         new = astCastCopy( this_object, obj );
+      }
 
 /* If "obj" is not a CmpFrame or a sub-class of CmpFrame (e.g. it's a
    Frame), we create a basic Frame containing the same axes and attributes
@@ -1608,7 +1693,7 @@ static void ClearAttrib( AstObject *this_object, const char *attrib, int *status
 /* If the attribute is qualified by an axis index, try accessing it as an
    attribute of the primary Frame containing the specified index. */
          if ( nc = 0,
-             ( 2 == astSscanf( attrib, "%[^(](%d)%n", buf1, &axis, &nc ) )
+             ( 2 == astSscanf( attrib, "%99[^(](%d)%n", buf1, &axis, &nc ) )
              && ( nc >= len ) ) {
 
 /* Find the primary Frame containing the specified axis. */
@@ -1624,7 +1709,7 @@ static void ClearAttrib( AstObject *this_object, const char *attrib, int *status
 
 /* Create a new attribute with the same name but with the axis index
    appropriate to the primary Frame. */
-               sprintf( buf2, "%s(%d)", buf1, paxis + 1 );
+               snprintf( buf2, sizeof( buf2 ), "%s(%d)", buf1, paxis + 1 );
 
 /* Attempt to access the attribute. */
                astClearAttrib( pfrm, buf2 );
@@ -2828,16 +2913,15 @@ static AstPointSet *FrameGrid( AstFrame *this_object, int size, const double *lb
    double **ptr;
    double *lbnd1;
    double *lbnd2;
-   double *p;
    double *ubnd1;
    double *ubnd2;
-   double v;
    int axis;
    int iax1;
    int iax2;
    int iaxis;
    int ip1;
    int ip2;
+   int ip;
    int nax1;
    int nax2;
    int naxes;
@@ -2910,26 +2994,33 @@ static AstPointSet *FrameGrid( AstFrame *this_object, int size, const double *lb
       npoint2 = astGetNpoint( ps2 );
 
 /* Get the number of points in the returned FrameSet, and then create a
-   PointSet large enough to hold them. */
-      npoint = npoint1*npoint2;
+   PointSet large enough to hold them. Report an error if there are more
+   than a PointSet can hold. */
+      if( astOK && (double) npoint1*(double) npoint2 > (double) INT_MAX ) {
+         npoint = 0;
+         astError( AST__ATTIN, "astFrameGrid(%s): The supplied bounds "
+                   "and grid size (%d) need a grid of more points than "
+                   "can be created.", status, astGetClass( this ), size );
+      } else {
+         npoint = npoint1*npoint2;
+      }
       result = astPointSet( npoint, naxes, " ", status );
       ptr = astGetPoints( result );
       if( astOK ) {
 
 /* For every point in the first Frame's PointSet, duplicate the second
-   Frame's entire PointSet, using the first Frame's axis values. */
+   Frame's entire PointSet, using the first Frame's axis values. The
+   points are stored by index rather than by advancing the PointSet's own
+   data pointers, which astGetPoints returns for the PointSet's use. */
+         ip = 0;
          for( ip1 = 0; ip1 < npoint1; ip1++ ) {
-            for( iax1 = 0; iax1 < nax1; iax1++ ) {
-               p = ptr[ iax1 ];
-               v = ptr1[ iax1 ][ ip1 ];
-               for( ip2 = 0; ip2 < npoint2; ip2++ ) {
-                  *(p++) = v;
+            for( ip2 = 0; ip2 < npoint2; ip2++, ip++ ) {
+               for( iax1 = 0; iax1 < nax1; iax1++ ) {
+                  ptr[ iax1 ][ ip ] = ptr1[ iax1 ][ ip1 ];
                }
-               ptr[ iax1 ] = p;
-            }
-            for( iax2 = 0; iax2 < nax2; iax2++ ) {
-               memcpy( ptr[ iax2 + nax1 ], ptr2[ iax2 ], npoint2*sizeof( double ) );
-               ptr[ iax2 + nax1 ] += npoint2*sizeof( double );
+               for( iax2 = 0; iax2 < nax2; iax2++ ) {
+                  ptr[ iax2 + nax1 ][ ip ] = ptr2[ iax2 ][ ip2 ];
+               }
             }
          }
 
@@ -3285,7 +3376,7 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 /* If the attribute is qualified by an axis index, try accessing it as an
    attribute of the primary Frame containing the specified index. */
       if ( nc = 0,
-          ( 2 == astSscanf( attrib, "%[^(](%d)%n", buf1, &axis, &nc ) )
+          ( 2 == astSscanf( attrib, "%99[^(](%d)%n", buf1, &axis, &nc ) )
           && ( nc >= len ) ) {
 
 /* Find the primary Frame containing the specified axis. */
@@ -3301,7 +3392,7 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 /* Create a new attribute with the same name but with the axis index
    appropriate to the primary Frame. */
-            sprintf( buf2, "%s(%d)", buf1, paxis + 1 );
+            snprintf( buf2, sizeof( buf2 ), "%s(%d)", buf1, paxis + 1 );
 
 /* Attempt to access the attribute. */
             result = astGetAttrib( pfrm, buf2 );
@@ -3441,6 +3532,10 @@ static int GenAxisSelection( int naxes, int nselect, int axes[], int *status ) {
 
 /* Check the global error status. */
    if ( !astOK ) return 0;
+
+/* There is only one way to select no axes, so there is no further
+   selection to return, and the array has no elements to update. */
+   if ( nselect < 1 ) return 0;
 
 /* Start with the first axis index and loop until the selection has
    been updated. */
@@ -3620,7 +3715,8 @@ static const char *GetDomain( AstFrame *this_frame, int *status ) {
    copies of them. This is necessary because the component Frames may
    themselves be CmpFrames, resulting in this function being called
    recursively and so causing the static "getdomain_buff" array to be used in
-   multiple contexts. */
+   multiple contexts. The two values can be any length, so the default
+   value is truncated if it does not fit in the array. */
       t = astGetDomain( this->frame1 );
       dom1 = t ? astStore( NULL, t, strlen(t) + 1 ) : NULL;
       t = astGetDomain( this->frame2 );
@@ -3628,7 +3724,8 @@ static const char *GetDomain( AstFrame *this_frame, int *status ) {
 
       if( dom2 ) {
          if( strlen( dom1 ) > 0 || strlen( dom2 ) > 0 ) {
-            sprintf( (char *) getdomain_buff, "%s-%s", dom1, dom2 );
+            snprintf( (char *) getdomain_buff, sizeof( getdomain_buff ),
+                      "%s-%s", dom1, dom2 );
             result = getdomain_buff;
          } else {
             result = "CMP";
@@ -4728,24 +4825,24 @@ void astInitCmpFrameVtab_(  AstCmpFrameVtab *vtab, const char *name, int *status
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    frame = (AstFrameVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_getusedefs = object->GetUseDefs;
+   astSaveParent( parent_getusedefs, object->GetUseDefs );
    object->GetUseDefs = GetUseDefs;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
@@ -4753,94 +4850,97 @@ void astInitCmpFrameVtab_(  AstCmpFrameVtab *vtab, const char *name, int *status
    mapping->Simplify = Simplify;
    mapping->Transform = Transform;
 
-   parent_getdomain = frame->GetDomain;
+   astSaveParent( parent_equal, object->Equal );
+   object->Equal = Equal;
+
+   astSaveParent( parent_getdomain, frame->GetDomain );
    frame->GetDomain = GetDomain;
 
-   parent_gettitle = frame->GetTitle;
+   astSaveParent( parent_gettitle, frame->GetTitle );
    frame->GetTitle = GetTitle;
 
-   parent_getepoch = frame->GetEpoch;
+   astSaveParent( parent_getepoch, frame->GetEpoch );
    frame->GetEpoch = GetEpoch;
 
-   parent_setepoch = frame->SetEpoch;
+   astSaveParent( parent_setepoch, frame->SetEpoch );
    frame->SetEpoch = SetEpoch;
 
-   parent_clearepoch = frame->ClearEpoch;
+   astSaveParent( parent_clearepoch, frame->ClearEpoch );
    frame->ClearEpoch = ClearEpoch;
 
-   parent_getdtai = frame->GetDtai;
+   astSaveParent( parent_getdtai, frame->GetDtai );
    frame->GetDtai = GetDtai;
 
-   parent_setdtai = frame->SetDtai;
+   astSaveParent( parent_setdtai, frame->SetDtai );
    frame->SetDtai = SetDtai;
 
-   parent_cleardtai = frame->ClearDtai;
+   astSaveParent( parent_cleardtai, frame->ClearDtai );
    frame->ClearDtai = ClearDtai;
 
-   parent_getdut1 = frame->GetDut1;
+   astSaveParent( parent_getdut1, frame->GetDut1 );
    frame->GetDut1 = GetDut1;
 
-   parent_setdut1 = frame->SetDut1;
+   astSaveParent( parent_setdut1, frame->SetDut1 );
    frame->SetDut1 = SetDut1;
 
-   parent_cleardut1 = frame->ClearDut1;
+   astSaveParent( parent_cleardut1, frame->ClearDut1 );
    frame->ClearDut1 = ClearDut1;
 
-   parent_getobslon = frame->GetObsLon;
+   astSaveParent( parent_getobslon, frame->GetObsLon );
    frame->GetObsLon = GetObsLon;
 
-   parent_setobslon = frame->SetObsLon;
+   astSaveParent( parent_setobslon, frame->SetObsLon );
    frame->SetObsLon = SetObsLon;
 
-   parent_clearobslon = frame->ClearObsLon;
+   astSaveParent( parent_clearobslon, frame->ClearObsLon );
    frame->ClearObsLon = ClearObsLon;
 
-   parent_getobslat = frame->GetObsLat;
+   astSaveParent( parent_getobslat, frame->GetObsLat );
    frame->GetObsLat = GetObsLat;
 
-   parent_setobslat = frame->SetObsLat;
+   astSaveParent( parent_setobslat, frame->SetObsLat );
    frame->SetObsLat = SetObsLat;
 
-   parent_clearobslat = frame->ClearObsLat;
+   astSaveParent( parent_clearobslat, frame->ClearObsLat );
    frame->ClearObsLat = ClearObsLat;
 
-   parent_getobsalt = frame->GetObsAlt;
+   astSaveParent( parent_getobsalt, frame->GetObsAlt );
    frame->GetObsAlt = GetObsAlt;
 
-   parent_setobsalt = frame->SetObsAlt;
+   astSaveParent( parent_setobsalt, frame->SetObsAlt );
    frame->SetObsAlt = SetObsAlt;
 
-   parent_clearobsalt = frame->ClearObsAlt;
+   astSaveParent( parent_clearobsalt, frame->ClearObsAlt );
    frame->ClearObsAlt = ClearObsAlt;
 
-   parent_angle = frame->Angle;
+   astSaveParent( parent_angle, frame->Angle );
    frame->Angle = Angle;
 
-   parent_getsystem = frame->GetSystem;
+   astSaveParent( parent_getsystem, frame->GetSystem );
    frame->GetSystem = GetSystem;
 
-   parent_getalignsystem = frame->GetAlignSystem;
+   astSaveParent( parent_getalignsystem, frame->GetAlignSystem );
    frame->GetAlignSystem = GetAlignSystem;
 
-   parent_clearalignsystem = frame->ClearAlignSystem;
+   astSaveParent( parent_clearalignsystem, frame->ClearAlignSystem );
    frame->ClearAlignSystem = ClearAlignSystem;
 
-   parent_overlay = frame->Overlay;
+   astSaveParent( parent_overlay, frame->Overlay );
    frame->Overlay = Overlay;
 
-   parent_setactiveunit = frame->SetActiveUnit;
+   astSaveParent( parent_setactiveunit, frame->SetActiveUnit );
    frame->SetActiveUnit = SetActiveUnit;
 
-   parent_getactiveunit = frame->GetActiveUnit;
+   astSaveParent( parent_getactiveunit, frame->GetActiveUnit );
    frame->GetActiveUnit = GetActiveUnit;
 
-   parent_setframeflags = frame->SetFrameFlags;
+   astSaveParent( parent_setframeflags, frame->SetFrameFlags );
    frame->SetFrameFlags = SetFrameFlags;
 
-   parent_getmaxaxes = frame->GetMaxAxes;
+   astSaveParent( parent_getmaxaxes, frame->GetMaxAxes );
    frame->GetMaxAxes = GetMaxAxes;
 
-   parent_getminaxes = frame->GetMinAxes;
+   astSaveParent( parent_getminaxes, frame->GetMinAxes );
    frame->GetMinAxes = GetMinAxes;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -4909,6 +5009,106 @@ void astInitCmpFrameVtab_(  AstCmpFrameVtab *vtab, const char *name, int *status
       class_init = 1;
       astSetVtabClassIdentifier( vtab, &(vtab->id) );
    }
+}
+
+static int Equal( AstObject *this_object, AstObject *that_object, int *status ) {
+/*
+*  Name:
+*     Equal
+
+*  Purpose:
+*     Test if two CmpFrames are equivalent.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "cmpframe.h"
+*     int Equal( AstObject *this, AstObject *that, int *status )
+
+*  Class Membership:
+*     CmpFrame member function (over-rides the astEqual protected
+*     method inherited from the Frame class).
+
+*  Description:
+*     This function returns a boolean result (0 or 1) to indicate whether
+*     two CmpFrames are equivalent.
+*
+*     The Frame class decides equivalence by converting between the two
+*     Frames and testing whether the Mapping simplifies to a UnitMap.
+*     That test cannot succeed when a component Frame is a Region: a
+*     Region used as a Mapping masks positions outside it, so the
+*     conversion is never a UnitMap even between a CmpFrame and a copy of
+*     itself (see the IsUnitFrame method). A CmpFrame that is equivalent
+*     to a UnitMap is therefore compared by the Frame method as before,
+*     and any other CmpFrame is compared component by component.
+
+*  Parameters:
+*     this
+*        Pointer to the first Object (a CmpFrame).
+*     that
+*        Pointer to the second Object.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     One if the CmpFrames are equivalent, zero otherwise.
+
+*  Notes:
+*     - A value of zero will be returned if this function is invoked
+*     with the global status set, or if it should fail for any reason.
+*/
+
+/* Local Variables: */
+   AstCmpFrame *that;         /* Pointer to the second CmpFrame structure */
+   AstCmpFrame *this;         /* Pointer to the first CmpFrame structure */
+   const char *dom1;          /* Domain of the first CmpFrame */
+   const char *dom2;          /* Domain of the second CmpFrame */
+   int axis;                  /* Axis index */
+   int naxes;                 /* Number of axes */
+   int result;                /* Result value to return */
+
+/* Initialise. */
+   result = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return result;
+
+/* Obtain pointers to the two CmpFrame structures. */
+   this = (AstCmpFrame *) this_object;
+   that = (AstCmpFrame *) that_object;
+
+/* A CmpFrame that is equivalent to a UnitMap when used as a Mapping is
+   compared as any other Frame. */
+   if( astIsUnitFrame( this ) ) {
+      result = (*parent_equal)( this_object, that_object, status );
+
+/* Otherwise both must be CmpFrames of the same class with equivalent
+   component Frames in the same order, the same axis permutation, and
+   the same Domain (which the Frame method would have tested through
+   the conversion). */
+   } else if( astIsACmpFrame( that ) &&
+              !strcmp( astGetClass( this ), astGetClass( that ) ) &&
+              astEqual( this->frame1, that->frame1 ) &&
+              astEqual( this->frame2, that->frame2 ) ) {
+      naxes = astGetNaxes( this );
+      result = ( naxes == astGetNaxes( that ) );
+      for( axis = 0; result && axis < naxes; axis++ ) {
+         if( this->perm[ axis ] != that->perm[ axis ] ) result = 0;
+      }
+      if( result ) {
+         dom1 = astGetDomain( this );
+         dom2 = astGetDomain( that );
+         if( ( dom1 == NULL ) != ( dom2 == NULL ) ||
+             ( dom1 && strcmp( dom1, dom2 ) ) ) result = 0;
+      }
+   }
+
+/* If an error occurred, clear the result value. */
+   if ( !astOK ) result = 0;
+
+/* Return the result, */
+   return result;
 }
 
 static int IsUnitFrame( AstFrame *this_frame, int *status ){
@@ -5700,7 +5900,7 @@ static AstPointSet *NormalPoints( AstFrame *this_frame, AstPointSet *in, int con
    AstPointSet *in2;             /* Pointer to input PointSet for frame2 */
    AstPointSet *out1;            /* Pointer to output PointSet for frame1 */
    AstPointSet *out2;            /* Pointer to output PointSet for frame2 */
-   AstPointSet *result;          /* Pointer to returned PointSet */
+   AstPointSet *result = NULL;   /* Pointer to returned PointSet */
    const int *perm;              /* Pointer to axis permutation array */
    int nax;                      /* Number of Frame axes */
    int naxes1;                   /* Number of axes in frame1 */
@@ -5828,8 +6028,13 @@ static AstPointSet *NormalPoints( AstFrame *this_frame, AstPointSet *in, int con
    in1 = astAnnul( in1 );
    in2 = astAnnul( in2 );
 
-/* Annul the returned PointSet if an error occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -5950,8 +6155,12 @@ static void NormBox( AstFrame *this_frame, double lbnd[], double ubnd[],
 
 /* Create a PermMap with a forward transformation which reorders a position
    which uses internal axis ordering into a position which uses external axis
-   ordering. */
-      pm1 = astPermMap( naxes, NULL, naxes, perm, NULL, "", status );
+   ordering. Its inverse transformation is used below to put a position
+   back into internal axis ordering, so it is given the inverse permutation
+   as well. Without one the inverse transformation would leave the order of
+   the axes unchanged. */
+      for ( axis = 0; axis < naxes; axis++ ) inperm[ perm[ axis ] ] = axis;
+      pm1 = astPermMap( naxes, inperm, naxes, perm, NULL, "", status );
 
 /* Put it in front of the supplied Mapping. The combination transforms an
    input internal position into an output external position.  */
@@ -8238,12 +8447,19 @@ static AstPointSet *ResolvePoints( AstFrame *this_frame, const double point1[],
             if( *d1_1 != AST__BAD && *d1_2 != AST__BAD ) {
                *d1 = ( b1*(*d1_1) + b2*(*d1_2) )/b;
 
-/*  Offset this distance away from point 1 towards point 2 to get point 4. */
-               astOffset( this, p1, p2, *d1, p4 );
+/*  Offset this distance away from point 1 towards point 2 to get point 4.
+    astOffset and astDistance work on the CmpFrame's external axes, so
+    use the supplied point1 and point2 rather than their un-permuted
+    copies, and put point 3 back into external order (the input PointSet
+    is un-permuted, so external axis "axis" is in its element
+    perm[axis]). */
+               astOffset( this, point1, point2, *d1, p4 );
 
 /* Now find the perpendicular distance (the distance between point4 and
    point3). */
-               for( axis = 0; axis < nax; axis++ ) p3[ axis ] = ptr_in[ axis ][ ipoint ];
+               for( axis = 0; axis < nax; axis++ ) {
+                  p3[ axis ] = ptr_in[ perm[ axis ] ][ ipoint ];
+               }
                *d2 = astDistance( this, p4, p3 );
 
             } else {
@@ -8270,8 +8486,13 @@ static AstPointSet *ResolvePoints( AstFrame *this_frame, const double point1[],
    supplied PointSet. */
    astPermPoints( in, 1, perm );
 
-/* Annul the returned PointSet if an error occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -8533,7 +8754,7 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 /* If the attribute is qualified by an axis index, try accessing it as an
    attribute of the primary Frame containing the specified index. */
          if ( nc = 0,
-             ( 2 == astSscanf( setting, "%[^(=](%d)= %n%*s %n", buf1, &axis,
+             ( 2 == astSscanf( setting, "%1033[^(=](%d)= %n%*s %n", buf1, &axis,
                                &value, &nc ) ) && ( nc >= len ) ) {
 
 /* Find the primary Frame containing the specified axis. */
@@ -8563,7 +8784,8 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 /* Otherwise clear the status value, and try again without any axis index. */
                   } else {
                      astClearStatus;
-                     sprintf( buf2, "%s=%s", buf1, setting+value );
+                     snprintf( buf2, sizeof( buf2 ),
+                               "%s=%s", buf1, setting+value );
                      astSetAttrib( pfrm, buf2 );
 
 /* Indicate success, or clear the status value. */
@@ -9839,7 +10061,7 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 /* If the attribute is qualified by an axis index, try accessing it as an
    attribute of the primary Frame containing the specified index. */
          if ( nc = 0,
-             ( 2 == astSscanf( attrib, "%[^(](%d)%n", buf1, &axis, &nc ) )
+             ( 2 == astSscanf( attrib, "%79[^(](%d)%n", buf1, &axis, &nc ) )
              && ( nc >= len ) ) {
 
 /* Find the primary Frame containing the specified axis. */
@@ -9855,7 +10077,7 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 
 /* Create a new attribute with the same name but with the axis index
    appropriate to the primary Frame. */
-               sprintf( buf2, "%s(%d)", buf1, paxis + 1 );
+               snprintf( buf2, sizeof( buf2 ), "%s(%d)", buf1, paxis + 1 );
 
 /* Attempt to access the attribute. */
                result = astTestAttrib( pfrm, buf2 );
@@ -10884,8 +11106,15 @@ AstCmpFrame *astInitCmpFrame_( void *mem, size_t size, int init,
       new->frame1 = astClone( frame1 );
       new->frame2 = astClone( frame2 );
 
-/* Determine the number of CmpFrame axes. */
+/* Determine the number of CmpFrame axes. Neither component can have more
+   than AST__MXAXES axes, so the sum cannot overflow. */
       naxes = astGetNaxes( frame1 ) + astGetNaxes( frame2 );
+      if ( astOK && naxes > AST__MXAXES ) {
+         astError( AST__NAXIN, "astInitCmpFrame(%s): Number of axes (%d) is "
+                   "invalid - this number should not exceed %d.", status,
+                   name, naxes, AST__MXAXES );
+         naxes = 0;
+      }
 
 /* Allocate memory to hold the axis permutation array and initialise
    this array. */
@@ -10981,6 +11210,7 @@ AstCmpFrame *astLoadCmpFrame_( void *mem, size_t size,
    AstCmpFrame *new;             /* Pointer to the new CmpFrame */
    char key[ KEY_LEN + 1 ];      /* Buffer for keywords */
    int axis;                     /* Loop counter for axes */
+   int ival;                     /* Integer value read from the dump */
    int naxes;                    /* Number of CmpFrame axes */
 
 /* Get a pointer to the thread specific global data structure. */
@@ -11035,16 +11265,25 @@ AstCmpFrame *astLoadCmpFrame_( void *mem, size_t size,
 /* Read both component Frames, supplying a default 1-dimensional Frame
    if necessary. */
       new->frame1 = astReadObject( channel, "framea", NULL );
+      astCheckLoaded( new->frame1, Frame, 0, name, "first component Frame" );
       if ( !new->frame1 ) new->frame1 = astFrame( 1, "", status );
 
       new->frame2 = astReadObject( channel, "frameb", NULL );
+      astCheckLoaded( new->frame2, Frame, 0, name, "second component Frame" );
       if ( !new->frame2 ) new->frame2 = astFrame( 1, "", status );
 
 /* Axis permutation array. */
 /* ----------------------- */
 /* Obtain the number of CmpFrame axes and allocate memory to hold the
-   axis permutation array. */
+   axis permutation array. Neither component can have more than
+   AST__MXAXES axes, but the two together can. */
       naxes = GetNaxes( (AstFrame *) new, status );
+      if ( astOK && naxes > AST__MXAXES ) {
+         astError( AST__NAXIN, "astLoadCmpFrame(%s): Number of axes (%d) "
+                   "read from the dump is invalid - this number should not "
+                   "exceed %d.", status, name, naxes, AST__MXAXES );
+         naxes = 0;
+      }
       new->perm = astMalloc( sizeof( int ) * (size_t) naxes );
 
 /* If OK, loop to read the array value for each axis. */
@@ -11052,14 +11291,26 @@ AstCmpFrame *astLoadCmpFrame_( void *mem, size_t size,
          for ( axis = 0; axis < naxes; axis++ ) {
 
 /* Convert from 1-based to zero-based axis numbering at this
-   point. The default is the "un-permuted" value. */
+   point. The default is the "un-permuted" value. Every value that is not
+   a valid 1-based index becomes -1, which is rejected below, so that the
+   subtraction cannot overflow. */
             sprintf( key, "axp%d", axis + 1 );
-            new->perm[ axis ] = astReadInt( channel, key, axis + 1 ) - 1;
+            ival = astReadInt( channel, key, axis + 1 );
+            new->perm[ axis ] = ( ival > 0 ) ? ival - 1 : -1;
 
 /* Quit looping if an error occurs. */
             if ( !astOK ) break;
          }
       }
+
+/* Validate the loaded axis permutation array before it can be used as an
+   index into an array sized to the number of axes. Many CmpFrame methods
+   (for example Resolve and Angle) scatter values using "perm" as a write
+   index, and MatchAxes reads through it. astReadInt applies no range check,
+   so an invalid dump could otherwise leave an out-of-range or repeated entry
+   here. The component Frames have already been read above, so the axis count
+   is passed explicitly rather than relying on astGetNaxes. */
+      astCheckPermArray( (AstFrame *) new, new->perm, naxes, "astLoadCmpFrame" );
 
 /* If an error occurred, clean up by deleting the new CmpFrame. */
       if ( !astOK ) new = astDelete( new );

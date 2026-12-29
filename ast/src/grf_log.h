@@ -37,6 +37,14 @@
 
 void astGrfLogInit( FILE *logfile );
 void astGrfLogSetSvg( FILE *svgfile, int width, int height );
+
+/* Whether each later text drawn into the SVG first blanks its bounding
+   box with a black polygon, as the PGPLOT backend erases the box under
+   its text.  On by default and after astGrfLogInit; pass zero to draw
+   text over whatever is there.  While blanking, a zero-length up vector
+   is an error (AST__GRFER) and astGText returns 0, since the box cannot
+   be found. */
+void astGrfLogSetSvgErase( int erase );
 void astGrfLogClose( void );
 
 #endif

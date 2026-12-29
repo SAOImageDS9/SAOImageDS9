@@ -1,0 +1,74 @@
+<SpecFrame xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Description of spectral coordinate system-->
+   <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+   <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+   <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+   <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+   <_attribute name="Nobj" value="1" desc="Count of active Objects in same class" default="true"/>
+   <_isa class="Object" desc="AST Object"/>
+   <_attribute name="Nin" value="1" desc="Number of input coordinates" default="true"/>
+   <_attribute name="Nout" value="1" desc="Number of output coordinates" default="true"/>
+   <_attribute name="IsSimp" value="0" desc="Mapping has not been simplified" default="true"/>
+   <_attribute name="ReSimp" value="0" desc="Simplify uses all Mappings" default="true"/>
+   <_attribute name="AlSimp" value="0" desc="Will not be used by restricted Simplify" default="true"/>
+   <_attribute name="Invert" value="0" desc="Mapping not inverted" default="true"/>
+   <_attribute name="Fwd" value="1" desc="Forward transformation defined" default="true"/>
+   <_attribute name="Inv" value="1" desc="Inverse transformation defined" default="true"/>
+   <_attribute name="Report" value="0" desc="Don&apos;t report coordinate transformations" default="true"/>
+   <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   <_attribute name="Title" value="Frequency (LSRK)" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="1" desc="Number of coordinate axes"/>
+   <_attribute name="Domain" value="SPECTRUM" desc="Coordinate system domain" default="true"/>
+   <_attribute name="Epoch" value="2000" desc="Julian epoch of observation" default="true"/>
+   <_attribute name="Lbl1" value="Frequency" desc="Label for axis 1" default="true"/>
+   <_attribute name="Sym1" value="FREQ" desc="Symbol for axis 1" default="true"/>
+   <_attribute name="System" value="FREQ" desc="Coordinate system type"/>
+   <_attribute name="AlSys" value="WAVE" desc="Alignment coordinate system" default="true"/>
+   <_attribute name="Uni1" value="GHz" desc="Units for axis 1" default="true"/>
+   <_attribute name="Dig1" value="7" desc="Individual precision for axis 1" default="true"/>
+   <_attribute name="Digits" value="7" desc="Default formatting precision" default="true"/>
+   <_attribute name="Fmt1" value="%1.7G" desc="Format specifier for axis 1" default="true"/>
+   <_attribute name="Dir1" value="1" desc="Plot axis 1 in conventional direction" default="true"/>
+   <_attribute name="Bot1" value="&lt;bad&gt;" desc="Lowest legal axis value" default="true"/>
+   <_attribute name="Top1" value="1.7976931348623157e+308" desc="Highest legal axis value" default="true"/>
+   <_attribute name="Presrv" value="0" desc="Don&apos;t preserve target axes" default="true"/>
+   <_attribute name="Permut" value="1" desc="Axes may be permuted to match" default="true"/>
+   <_attribute name="MinAx" value="1" desc="Minimum number of axes to match" default="true"/>
+   <_attribute name="MaxAx" value="1" desc="Maximum number of axes to match" default="true"/>
+   <_attribute name="MchEnd" value="0" desc="Match initial target axes" default="true"/>
+   <_attribute name="ObsLat" value="0" desc="Observers geodetic latitude (rads)" default="true"/>
+   <_attribute name="ObsLon" value="0" desc="Observers geodetic longitude (rads)" default="true"/>
+   <_attribute name="ObsAlt" value="0" desc="Observers geodetic altitude (metres)" default="true"/>
+   <_attribute name="Dtai" value="&lt;bad&gt;" desc="TAI-UTC in seconds" default="true"/>
+   <_attribute name="Dut1" value="0" desc="UT1-UTC in seconds" default="true"/>
+   <_attribute name="Prm1" value="1" desc="Axis 1 not permuted" default="true"/>
+   <Axis label="Ax1" desc="Axis number 1">
+      <!--Coordinate axis-->
+      <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+      <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+      <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+      <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+      <_attribute name="Nobj" value="1" desc="Count of active Objects in same class" default="true"/>
+      <_isa class="Object" desc="AST Object"/>
+      <_attribute name="Label" value="Coordinate axis" desc="Axis Label" default="true"/>
+      <_attribute name="Symbol" value="x" desc="Axis symbol" default="true"/>
+      <_attribute name="Unit" value="GHz" desc="Axis units"/>
+      <_attribute name="Digits" value="7" desc="Default formatting precision" default="true"/>
+      <_attribute name="Format" value="%1.7G" desc="Format specifier" default="true"/>
+      <_attribute name="Dirn" value="1" desc="Plot in conventional direction (hint)" default="true"/>
+      <_attribute name="Top" value="1.7976931348623157e+308" desc="Maximum legal axis value" default="true"/>
+      <_attribute name="Bottom" value="&lt;bad&gt;" desc="Minimum legal axis value" default="true"/>
+   </Axis>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="SoR" value="LSRK" desc="Standard of rest"/>
+   <_attribute name="AlSoR" value="Heliocentric" desc="Alignment standard of rest" default="true"/>
+   <_attribute name="RefRA" value="0" desc="Reference RA (rads, FK5 J2000)" default="true"/>
+   <_attribute name="RefDec" value="0" desc="Reference Dec (rads, FK5 J2000)" default="true"/>
+   <_attribute name="RstFrq" value="345800000000" desc="Rest frequency (Hz)"/>
+   <_attribute name="SrcVel" value="0" desc="Source velocity (m/s)" default="true"/>
+   <_attribute name="SrcVRF" value="Heliocentric" desc="Source velocity rest frame" default="true"/>
+   <_attribute name="SrcSys" value="VELO" desc="Source velocity spectral system" default="true"/>
+   <_attribute name="AlSpOf" value="0" desc="Align in system coords" default="true"/>
+   <_attribute name="UFreq" value="GHz" desc="Preferred units for frequency"/>
+   <_attribute name="SpOrg" value="0" desc="Spec offset" default="true"/>
+</SpecFrame>

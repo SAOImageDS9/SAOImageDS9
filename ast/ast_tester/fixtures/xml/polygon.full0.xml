@@ -1,0 +1,39 @@
+<Polygon xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Polygonal region-->
+   <_attribute name="Title" value="2-d coordinate system" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="2" desc="Number of coordinate axes" default="true"/>
+   <_attribute name="Epoch" value="2000" desc="Julian epoch of observation" default="true"/>
+   <_attribute name="Lbl1" value="Axis 1" desc="Label for axis 1" default="true"/>
+   <_attribute name="Lbl2" value="Axis 2" desc="Label for axis 2" default="true"/>
+   <_attribute name="System" value="Cartesian" desc="Coordinate system type" default="true"/>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="Adapt" value="1" desc="Region adapts to coord sys changes"/>
+   <Frame label="Frm" desc="Coordinate system">
+      <!--Coordinate system description-->
+      <_attribute name="Title" value="2-d coordinate system" desc="Title of coordinate system" default="true"/>
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <_attribute name="Lbl1" value="Axis 1" desc="Label for axis 1" default="true"/>
+      <_attribute name="Lbl2" value="Axis 2" desc="Label for axis 2" default="true"/>
+      <Axis label="Ax1" desc="Axis number 1">
+         <!--Coordinate axis-->
+      </Axis>
+      <Axis label="Ax2" desc="Axis number 2">
+         <!--Coordinate axis-->
+      </Axis>
+   </Frame>
+   <PointSet label="Points" desc="Points defining the shape">
+      <!--Container for a set of points-->
+      <_attribute name="Npoint" value="4" desc="Number of points"/>
+      <_attribute name="Ncoord" value="2" desc="Number of coordinates per point"/>
+      <_attribute name="X1" value="0" desc="Coordinate values..."/>
+      <_attribute name="X2" value="0"/>
+      <_attribute name="X3" value="1"/>
+      <_attribute name="X4" value="0"/>
+      <_attribute name="X5" value="1"/>
+      <_attribute name="X6" value="1"/>
+      <_attribute name="X7" value="0"/>
+      <_attribute name="X8" value="1"/>
+   </PointSet>
+   <_isa class="Region" desc="An area within a coordinate system"/>
+   <_attribute name="Order" value="1" desc="Polygon uses STC vertex order convention"/>
+</Polygon>

@@ -1,0 +1,43 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "SPACE_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          KyErr = 0 	# Report non-existant keys?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 4 	# Total member count
+          Key1 = "FRAME" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "ICRS" 	# Item value
+          Key2 = "ID" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "AllSky" 	# Item value
+       End KeyMap
+    Key2 = "TIME_PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 12 	# Total member count
+          Key1 = "ID" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "TimeInterval" 	# Item value
+          Key2 = "MJDSTART" 	# Item name
+          Typ2 = 2 	# Item data type (double)
+          Val2 = 50083 	# Item value
+          Key3 = "MJDSTOP" 	# Item name
+          Typ3 = 2 	# Item data type (double)
+          Val3 = 50083.020833333336 	# Item value
+          Key4 = "START" 	# Item name
+          Typ4 = 3 	# Item data type (string)
+          Val4 = "1996-01-01T00:00:00" 	# Item value
+          Key5 = "STOP" 	# Item name
+          Typ5 = 3 	# Item data type (string)
+          Val5 = "1996-01-01T00:30:00" 	# Item value
+          Key6 = "TIMESCALE" 	# Item name
+          Typ6 = 3 	# Item data type (string)
+          Val6 = "TT" 	# Item value
+       End KeyMap
+ End KeyMap

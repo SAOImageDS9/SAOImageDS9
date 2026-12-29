@@ -1,0 +1,50 @@
+<doc xmlns:a="http://www.starlink.ac.uk/ast/xml/">
+   <a:ZoomMap>
+      <a:_attribute name="Nin" value="2"/>
+      <a:_isa class="Mapping"/>
+      <a:_attribute name="Zoom" value="1.5"/>
+   </a:ZoomMap>
+   <a:FrameSet>
+      <a:_attribute name="Nframe" value="2"/>
+      <a:_attribute name="Currnt" value="2"/>
+      <a:_attribute name="Lnk2" value="1"/>
+      <a:Frame label="Frm1">
+         <a:_attribute name="Title" value="A new title"/>
+         <a:_attribute name="Naxes" value="2"/>
+         <a:Axis label="Ax1"/>
+         <a:Axis label="Ax2"/>
+      </a:Frame>
+      <a:SkyFrame label="Frm2">
+         <a:_attribute name="Naxes" value="2"/>
+         <a:SkyAxis label="Ax1"/>
+         <a:SkyAxis label="Ax2"/>
+         <a:_isa class="Frame"/>
+      </a:SkyFrame>
+      <a:UnitMap label="Map2">
+         <a:_attribute name="Nin" value="2"/>
+         <a:_isa class="Mapping"/>
+      </a:UnitMap>
+   </a:FrameSet>
+   <a:Polygon>
+      <a:_attribute name="Adapt" value="1"/>
+      <a:Frame label="Frm">
+         <a:_attribute name="Naxes" value="2"/>
+         <a:Axis label="Ax1"/>
+         <a:Axis label="Ax2"/>
+      </a:Frame>
+      <a:PointSet label="Points">
+         <a:_attribute name="Npoint" value="4"/>
+         <a:_attribute name="Ncoord" value="2"/>
+         <a:_attribute name="X1" value="0"/>
+         <a:_attribute name="X2" value="0"/>
+         <a:_attribute name="X3" value="1"/>
+         <a:_attribute name="X4" value="0"/>
+         <a:_attribute name="X5" value="1"/>
+         <a:_attribute name="X6" value="1"/>
+         <a:_attribute name="X7" value="0"/>
+         <a:_attribute name="X8" value="1"/>
+      </a:PointSet>
+      <a:_isa class="Region"/>
+      <a:_attribute name="Order" value="1"/>
+   </a:Polygon>
+</doc>

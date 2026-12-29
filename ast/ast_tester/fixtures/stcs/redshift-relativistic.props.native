@@ -1,0 +1,33 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "REDSHIFT_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 14 	# Total member count
+          Key1 = "DERROR" 	# Item name
+          Typ1 = 2 	# Item data type (double)
+          Nel1 = 1 	# Vector length
+          V1_1 = 0.01 	# Item values
+          Key2 = "DOPPLERDEF" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "RELATIVISTIC" 	# Item value
+          Key3 = "ERROR" 	# Item name
+          Typ3 = 3 	# Item data type (string)
+          Val3 = "0.01" 	# Item value
+          Key4 = "HILIMIT" 	# Item name
+          Typ4 = 3 	# Item data type (string)
+          Val4 = "0.2" 	# Item value
+          Key5 = "ID" 	# Item name
+          Typ5 = 3 	# Item data type (string)
+          Val5 = "RedshiftInterval" 	# Item value
+          Key6 = "LOLIMIT" 	# Item name
+          Typ6 = 3 	# Item data type (string)
+          Val6 = "0.1" 	# Item value
+          Key7 = "REDSHIFT" 	# Item name
+          Typ7 = 3 	# Item data type (string)
+          Val7 = "0.15" 	# Item value
+       End KeyMap
+ End KeyMap

@@ -50,7 +50,6 @@
 *        in other modules imported as part of other software systems (e.g.
 *        SkyCat).
 *     -  astZPNfwd: Loop from prj->n to zero, not from MAXPAR to zero.
-*     -  astZPNfwd: Only return "2" if prj->n is larger than 2.
 *     -  Lots of variables are initialised to null values in order to
 *        avoid "use of uninitialised variable" messages from compilers which
 *        are not clever enough to work out that the uninitialised variable is
@@ -58,12 +57,29 @@
 *     -  Use dynamic rather than static memory for the parameter arrays in
 *        the AstPrjPrm structure.Override astGetObjSize. This is to
 *        reduce the in-memory size of a WcsMap.
+*     -  The CSC projection uses single precision only for the COBE
+*        polynomials, and double precision for the spherical geometry around
+*        them, as in WCSLIB 8.10. WCSLIB 2.9 uses single precision for both.
 *     -  HPX and XPH projections included from a more recent version of WCSLIB,
 *        and modified to use scalar instead of vector positions
 *     -  The expressions for xc in astHPXrev and phic in astHPXfwd have
 *        been conditioned differently to the WCSLIB code in order to improve
 *        accuracy of the floor function for arguments very slightly below an
 *        integer value.
+*     -  astHPXrev: Take y within 1e-12 degrees of the pole's as the pole,
+*        not only y exactly at it.
+*     -  astXPHfwd: Put the largest native longitude below 180 degrees on the
+*        far edge of the last facet, not on the near edge. Use the same
+*        accurate expression for sigma near both poles.
+*     -  astXPHrev: Do not divide by zero close to the north pole, or at the
+*        south pole. Take a point within 1e-12 degrees of the south pole as the
+*        pole.
+*     -  The set-up functions for the AZP, SZP, ZPN, AIR, CYP, CEA, COP, COE,
+*        COD and COO projections now record that the set-up has been done
+*        only once the projection parameters have been found to be usable.
+*        Previously this was recorded before the parameters were checked, so
+*        that after a failed set-up later calls used values that had never
+*        been calculated.
 
 *=============================================================================
 *
@@ -349,7 +365,9 @@ const char *astPRJrev_errmsg[] = {
 
 /*==========================================================================*/
 
-int astPRJset(const char pcode[4], struct AstPrjPrm *prj)
+/* Differs from upstream wcslib 2.9, which declares the bound as pcode[4]
+   here but pcode[] in proj.h. */
+int astPRJset(const char pcode[], struct AstPrjPrm *prj)
 
 {
    /* Set pointers to the forward and reverse projection routines. */
@@ -464,7 +482,6 @@ int astAZPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "AZP");
-   prj->flag   = icopysign(WCS__AZP, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -495,6 +512,8 @@ int astAZPset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astAZPfwd;
    prj->astPRJrev = astAZPrev;
+
+   prj->flag = icopysign(WCS__AZP, prj->flag);
 
    return 0;
 }
@@ -636,7 +655,6 @@ int astSZPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "SZP");
-   prj->flag   = icopysign(WCS__SZP, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -664,6 +682,8 @@ int astSZPset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astSZPfwd;
    prj->astPRJrev = astSZPrev;
+
+   prj->flag = icopysign(WCS__SZP, prj->flag);
 
    return 0;
 }
@@ -1252,7 +1272,6 @@ int astZPNset(struct AstPrjPrm *prj)
    const double tol = 1.0e-13;
 
    strcpy(prj->code, "ZPN");
-   prj->flag   = icopysign(WCS__ZPN, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -1327,6 +1346,8 @@ int astZPNset(struct AstPrjPrm *prj)
    prj->astPRJfwd = astZPNfwd;
    prj->astPRJrev = astZPNrev;
 
+   prj->flag = icopysign(WCS__ZPN, prj->flag);
+
    return 0;
 }
 
@@ -1353,7 +1374,7 @@ int astZPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
    *x =  r*astSind(phi);
    *y = -r*astCosd(phi);
 
-   if (prj->flag > 0 && s > prj->w[0] && prj->n > 2 ) {
+   if (prj->flag > 0 && s > prj->w[0]) {
       return 2;
    }
 
@@ -1595,7 +1616,6 @@ int astAIRset(struct AstPrjPrm *prj)
    double cxi;
 
    strcpy(prj->code, "AIR");
-   prj->flag   =  WCS__AIR;
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -1620,6 +1640,8 @@ int astAIRset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astAIRfwd;
    prj->astPRJrev = astAIRrev;
+
+   prj->flag = WCS__AIR;
 
    return 0;
 }
@@ -1757,7 +1779,6 @@ int astCYPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CYP");
-   prj->flag   = WCS__CYP;
    prj->phi0   = 0.0;
    prj->theta0 = 0.0;
 
@@ -1795,6 +1816,8 @@ int astCYPset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astCYPfwd;
    prj->astPRJrev = astCYPrev;
+
+   prj->flag = WCS__CYP;
 
    return 0;
 }
@@ -1882,7 +1905,6 @@ int astCEAset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CEA");
-   prj->flag   = WCS__CEA;
    prj->phi0   = 0.0;
    prj->theta0 = 0.0;
 
@@ -1907,6 +1929,8 @@ int astCEAset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astCEAfwd;
    prj->astPRJrev = astCEArev;
+
+   prj->flag = WCS__CEA;
 
    return 0;
 }
@@ -2536,7 +2560,6 @@ int astCOPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "COP");
-   prj->flag   = icopysign(WCS__COP, prj->flag);
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2562,6 +2585,8 @@ int astCOPset(struct AstPrjPrm *prj)
    prj->astPRJfwd = astCOPfwd;
    prj->astPRJrev = astCOPrev;
 
+   prj->flag = icopysign(WCS__COP, prj->flag);
+
    return 0;
 }
 
@@ -2571,6 +2596,7 @@ int astCOPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
 
 {
    double a, r, s, t;
+   int bad;
 
    if (abs(prj->flag) != WCS__COP) {
       if (astCOPset(prj)) return 1;
@@ -2582,13 +2608,23 @@ int astCOPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
       return 2;
    }
 
+   if (fabs(theta) == 90.0) {
+      /* Return an exact value at the poles (upstream 4.22): the pole on
+         the same side as the standard parallels is the apex of the cone,
+         and the other is on the far side. */
+      r = 0.0;
+      bad = (theta < 0.0) != (prj->p[1] < 0.0);
+   } else {
+      r = prj->w[2] - prj->w[3]*astSind(t)/s;
+      bad = r*prj->w[0] < 0.0;
+   }
+
    a = prj->w[0]*phi;
-   r = prj->w[2] - prj->w[3]*astSind(t)/s;
 
    *x =             r*astSind(a);
    *y = prj->w[2] - r*astCosd(a);
 
-   if (prj->flag > 0 && r*prj->w[0] < 0.0) {
+   if (prj->flag > 0 && bad) {
       return 2;
    }
 
@@ -2657,7 +2693,6 @@ int astCOEset(struct AstPrjPrm *prj)
    double theta1, theta2;
 
    strcpy(prj->code, "COE");
-   prj->flag   = WCS__COE;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2684,6 +2719,8 @@ int astCOEset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astCOEfwd;
    prj->astPRJrev = astCOErev;
+
+   prj->flag = WCS__COE;
 
    return 0;
 }
@@ -2783,7 +2820,6 @@ int astCODset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "COD");
-   prj->flag   = WCS__COD;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2805,6 +2841,8 @@ int astCODset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astCODfwd;
    prj->astPRJrev = astCODrev;
+
+   prj->flag = WCS__COD;
 
    return 0;
 }
@@ -2889,7 +2927,6 @@ int astCOOset(struct AstPrjPrm *prj)
    double cos1, cos2, tan1, tan2, theta1, theta2;
 
    strcpy(prj->code, "COO");
-   prj->flag   = WCS__COO;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2923,6 +2960,8 @@ int astCOOset(struct AstPrjPrm *prj)
 
    prj->astPRJfwd = astCOOfwd;
    prj->astPRJrev = astCOOrev;
+
+   prj->flag = WCS__COO;
 
    return 0;
 }
@@ -3109,6 +3148,7 @@ int astBONrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
 *      prj->w[0]    r0*(pi/180)
 *      prj->w[1]    1/r0
 *      prj->w[2]    2*r0
+*      prj->w[3]    (pi/180)/(2*r0)
 *      prj->astPRJfwd  Pointer to astPCOfwd().
 *      prj->astPRJrev  Pointer to astPCOrev().
 *===========================================================================*/
@@ -3131,6 +3171,7 @@ int astPCOset(struct AstPrjPrm *prj)
       prj->w[1] = 1.0/prj->w[0];
       prj->w[2] = 2.0*prj->r0;
    }
+   prj->w[3] = D2R/prj->w[2];
 
    prj->astPRJfwd = astPCOfwd;
    prj->astPRJrev = astPCOrev;
@@ -3156,6 +3197,10 @@ int astPCOfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
    if (sthe == 0.0) {
       *x = prj->w[0]*phi;
       *y = 0.0;
+   } else if (fabs(theta) < 1.0e-4) {
+      /* To avoid cot(theta) blowing up near theta == 0 (upstream 4.22). */
+      *x = prj->w[0]*phi*cthe;
+      *y = (prj->w[0] + prj->w[3]*(*x)*(*x))*theta;
    } else {
       cotthe = cthe/sthe;
       *x = prj->r0*cotthe*astSind(a);
@@ -3501,27 +3546,27 @@ int astCSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
 
 {
    int   face;
-   float cthe, eta, l, m, n, rho, xi;
-   const float tol = 1.0e-7;
+   double cthe, eta, l, m, n, rho, xi;
+   const double tol = 1.0e-7;
 
    float a, a2, a2b2, a4, ab, b, b2, b4, ca2, cb2, x0, xf, y0, yf;
-   const float gstar  =  1.37484847732;
-   const float mm     =  0.004869491981;
-   const float gamma  = -0.13161671474;
-   const float omega1 = -0.159596235474;
-   const float d0  =  0.0759196200467;
-   const float d1  = -0.0217762490699;
-   const float c00 =  0.141189631152;
-   const float c10 =  0.0809701286525;
-   const float c01 = -0.281528535557;
-   const float c11 =  0.15384112876;
-   const float c20 = -0.178251207466;
-   const float c02 =  0.106959469314;
+   const float gstar  =  1.37484847732f;
+   const float mm     =  0.004869491981f;
+   const float gamma  = -0.13161671474f;
+   const float omega1 = -0.159596235474f;
+   const float d0  =  0.0759196200467f;
+   const float d1  = -0.0217762490699f;
+   const float c00 =  0.141189631152f;
+   const float c10 =  0.0809701286525f;
+   const float c01 = -0.281528535557f;
+   const float c11 =  0.15384112876f;
+   const float c20 = -0.178251207466f;
+   const float c02 =  0.106959469314f;
 
    eta = 0.0;
    xi = 0.0;
-   x0 = 0.0;
-   y0 = 0.0;
+   x0 =  0.0f;
+   y0 =  0.0f;
 
    if (prj->flag != WCS__CSC) {
       if (astCSCset(prj)) return 1;
@@ -3558,48 +3603,48 @@ int astCSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
    if (face == 0) {
       xi  =  m;
       eta = -l;
-      x0  =  0.0;
-      y0  =  2.0;
+      x0  =  0.0f;
+      y0  =  2.0f;
    } else if (face == 1) {
       xi  =  m;
       eta =  n;
-      x0  =  0.0;
-      y0  =  0.0;
+      x0  =  0.0f;
+      y0  =  0.0f;
    } else if (face == 2) {
       xi  = -l;
       eta =  n;
-      x0  =  2.0;
-      y0  =  0.0;
+      x0  =  2.0f;
+      y0  =  0.0f;
    } else if (face == 3) {
       xi  = -m;
       eta =  n;
-      x0  =  4.0;
-      y0  =  0.0;
+      x0  =  4.0f;
+      y0  =  0.0f;
    } else if (face == 4) {
       xi  =  l;
       eta =  n;
-      x0  =  6.0;
-      y0  =  0.0;
+      x0  =  6.0f;
+      y0  =  0.0f;
    } else if (face == 5) {
       xi  =  m;
       eta =  l;
-      x0  =  0.0;
-      y0  = -2.0;
+      x0  =  0.0f;
+      y0  = -2.0f;
    }
 
-   a =  xi/rho;
-   b = eta/rho;
+   a = (float)( xi/rho);
+   b = (float)(eta/rho);
 
    a2 = a*a;
    b2 = b*b;
-   ca2 = 1.0 - a2;
-   cb2 = 1.0 - b2;
+   ca2 = 1.0f - a2;
+   cb2 = 1.0f - b2;
 
    /* Avoid floating underflows. */
-   ab   = fabs(a*b);
-   a4   = (a2 > 1.0e-16) ? a2*a2 : 0.0;
-   b4   = (b2 > 1.0e-16) ? b2*b2 : 0.0;
-   a2b2 = (ab > 1.0e-16) ? a2*b2 : 0.0;
+   ab   = (float)fabs((double)(a*b));
+   a4   = (a2 > 1.0e-16f) ? a2*a2 : 0.0f;
+   b4   = (b2 > 1.0e-16f) ? b2*b2 : 0.0f;
+   a2b2 = (ab > 1.0e-16f) ? a2*b2 : 0.0f;
 
    xf = a*(a2 + ca2*(gstar + b2*(gamma*ca2 + mm*a2 +
           cb2*(c00 + c10*a2 + c01*b2 + c11*a2b2 + c20*a4 + c02*b4)) +
@@ -3608,17 +3653,17 @@ int astCSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
           ca2*(c00 + c10*b2 + c01*a2 + c11*a2b2 + c20*b4 + c02*a4)) +
           b2*(omega1 - cb2*(d0 + d1*b2))));
 
-   if (fabs(xf) > 1.0) {
-      if (fabs(xf) > 1.0+tol) {
+   if (fabs((double)xf) > 1.0) {
+      if (fabs((double)xf) > 1.0+tol) {
          return 2;
       }
-      xf = copysign(1.0,xf);
+      xf = (float)copysign(1.0,(double)xf);
    }
-   if (fabs(yf) > 1.0) {
-      if (fabs(yf) > 1.0+tol) {
+   if (fabs((double)yf) > 1.0) {
+      if (fabs((double)yf) > 1.0+tol) {
          return 2;
       }
-      yf = copysign(1.0,yf);
+      yf = (float)copysign(1.0,(double)yf);
    }
 
    *x = prj->w[0]*(x0 + xf);
@@ -3633,37 +3678,37 @@ int astCSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
 
 {
    int   face;
-   float l, m, n;
+   double l, m, n, t;
 
    float     a, b, xf, xx, yf, yy, z0, z1, z2, z3, z4, z5, z6;
-   const float p00 = -0.27292696;
-   const float p10 = -0.07629969;
-   const float p20 = -0.22797056;
-   const float p30 =  0.54852384;
-   const float p40 = -0.62930065;
-   const float p50 =  0.25795794;
-   const float p60 =  0.02584375;
-   const float p01 = -0.02819452;
-   const float p11 = -0.01471565;
-   const float p21 =  0.48051509;
-   const float p31 = -1.74114454;
-   const float p41 =  1.71547508;
-   const float p51 = -0.53022337;
-   const float p02 =  0.27058160;
-   const float p12 = -0.56800938;
-   const float p22 =  0.30803317;
-   const float p32 =  0.98938102;
-   const float p42 = -0.83180469;
-   const float p03 = -0.60441560;
-   const float p13 =  1.50880086;
-   const float p23 = -0.93678576;
-   const float p33 =  0.08693841;
-   const float p04 =  0.93412077;
-   const float p14 = -1.41601920;
-   const float p24 =  0.33887446;
-   const float p05 = -0.63915306;
-   const float p15 =  0.52032238;
-   const float p06 =  0.14381585;
+   const float p00 = -0.27292696f;
+   const float p10 = -0.07629969f;
+   const float p20 = -0.22797056f;
+   const float p30 =  0.54852384f;
+   const float p40 = -0.62930065f;
+   const float p50 =  0.25795794f;
+   const float p60 =  0.02584375f;
+   const float p01 = -0.02819452f;
+   const float p11 = -0.01471565f;
+   const float p21 =  0.48051509f;
+   const float p31 = -1.74114454f;
+   const float p41 =  1.71547508f;
+   const float p51 = -0.53022337f;
+   const float p02 =  0.27058160f;
+   const float p12 = -0.56800938f;
+   const float p22 =  0.30803317f;
+   const float p32 =  0.98938102f;
+   const float p42 = -0.83180469f;
+   const float p03 = -0.60441560f;
+   const float p13 =  1.50880086f;
+   const float p23 = -0.93678576f;
+   const float p33 =  0.08693841f;
+   const float p04 =  0.93412077f;
+   const float p14 = -1.41601920f;
+   const float p24 =  0.33887446f;
+   const float p05 = -0.63915306f;
+   const float p15 =  0.52032238f;
+   const float p06 =  0.14381585f;
 
    l = 0.0;
    m = 0.0;
@@ -3673,36 +3718,36 @@ int astCSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
       if (astCSCset(prj)) return 1;
    }
 
-   xf = x*prj->w[1];
-   yf = y*prj->w[1];
+   xf = (float)(x*prj->w[1]);
+   yf = (float)(y*prj->w[1]);
 
    /* Check bounds. */
-   if (fabs(xf) <= 1.0) {
-      if (fabs(yf) > 3.0) return 2;
+   if (fabs((double)xf) <= 1.0) {
+      if (fabs((double)yf) > 3.0) return 2;
    } else {
-      if (fabs(xf) > 7.0) return 2;
-      if (fabs(yf) > 1.0) return 2;
+      if (fabs((double)xf) > 7.0) return 2;
+      if (fabs((double)yf) > 1.0) return 2;
    }
 
    /* Map negative faces to the other side. */
-   if (xf < -1.0) xf += 8.0;
+   if (xf < -1.0f) xf += 8.0f;
 
    /* Determine the face. */
-   if (xf > 5.0) {
+   if (xf > 5.0f) {
       face = 4;
-      xf = xf - 6.0;
-   } else if (xf > 3.0) {
+      xf = xf - 6.0f;
+   } else if (xf > 3.0f) {
       face = 3;
-      xf = xf - 4.0;
-   } else if (xf > 1.0) {
+      xf = xf - 4.0f;
+   } else if (xf > 1.0f) {
       face = 2;
-      xf = xf - 2.0;
-   } else if (yf > 1.0) {
+      xf = xf - 2.0f;
+   } else if (yf > 1.0f) {
       face = 0;
-      yf = yf - 2.0;
-   } else if (yf < -1.0) {
+      yf = yf - 2.0f;
+   } else if (yf < -1.0f) {
       face = 5;
-      yf = yf + 2.0;
+      yf = yf + 2.0f;
    } else {
       face = 1;
    }
@@ -3719,7 +3764,7 @@ int astCSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
    z6 = p06;
 
    a = z0 + yy*(z1 + yy*(z2 + yy*(z3 + yy*(z4 + yy*(z5 + yy*z6)))));
-   a = xf + xf*(1.0 - xx)*a;
+   a = xf + xf*(1.0f - xx)*a;
 
    z0 = p00 + yy*(p10 + yy*(p20 + yy*(p30 + yy*(p40 + yy*(p50 + yy*(p60))))));
    z1 = p01 + yy*(p11 + yy*(p21 + yy*(p31 + yy*(p41 + yy*(p51)))));
@@ -3730,30 +3775,31 @@ int astCSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
    z6 = p06;
 
    b = z0 + xx*(z1 + xx*(z2 + xx*(z3 + xx*(z4 + xx*(z5 + xx*z6)))));
-   b = yf + yf*(1.0 - yy)*b;
+   b = yf + yf*(1.0f - yy)*b;
 
+   t = 1.0/sqrt((double)(a*a + b*b) + 1.0);
    if (face == 0) {
-      n =  1.0/sqrt(a*a + b*b + 1.0);
+      n =  t;
       l = -b*n;
       m =  a*n;
    } else if (face == 1) {
-      l =  1.0/sqrt(a*a + b*b + 1.0);
+      l =  t;
       m =  a*l;
       n =  b*l;
    } else if (face == 2) {
-      m =  1.0/sqrt(a*a + b*b + 1.0);
+      m =  t;
       l = -a*m;
       n =  b*m;
    } else if (face == 3) {
-      l = -1.0/sqrt(a*a + b*b + 1.0);
+      l = -t;
       m =  a*l;
       n = -b*l;
    } else if (face == 4) {
-      m = -1.0/sqrt(a*a + b*b + 1.0);
+      m = -t;
       l = -a*m;
       n = -b*m;
    } else if (face == 5) {
-      n = -1.0/sqrt(a*a + b*b + 1.0);
+      n = -t;
       l = -b*n;
       m = -a*n;
    }
@@ -3922,7 +3968,7 @@ int astQSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
          t = theta*D2R;
          p = fmod(phi,360.0);
          if (p > 180.0) p -= 360.0;
-         p *= (90.0 + p)*D2R;
+         p = (90.0 + p)*D2R;
          rhu = (p*p + t*t)/2.0;
       }
       x0  =  6;
@@ -4249,7 +4295,7 @@ int astHPXfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
       hodd =  ((int)prj->p[1]) % 2;
       if( !prj->n && theta <= 0.0 ) hodd = 1 - hodd;
       if( hodd ) {
-         phic = -180.0 + (2.0*floor( prj->w[7] * phi + 1/2 ) + prj->p[1] ) * prj->w[6];
+         phic = -180.0 + (2.0*floor( prj->w[7] * phi + 0.5 ) + prj->p[1] ) * prj->w[6];
       } else {
          phic = -180.0 + (2.0*floor( prj->w[7] * phi ) +  prj->p[1] + 1 ) * prj->w[6];
       }
@@ -4260,6 +4306,9 @@ int astHPXfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
 
       *y = prj->w[9] * ( prj->w[4] - sigma );
       if( theta < 0 ) *y = -*y;
+
+/* Put the phi = 180 meridian in the expected place (upstream 4.7). */
+      if( 180.0 < *x ) *x = 360.0 - *x;
 
    }
 
@@ -4272,7 +4321,7 @@ int astHPXrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
 
 {
    double absy, sigma, t, yr, xc;
-   int hodd;
+   int hodd, pole;
 
    if (prj->flag != WCS__HPX) {
       if (astHPXset(prj)) return 1;
@@ -4292,7 +4341,9 @@ int astHPXrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
       }
 
 /* Polar zone */
-   } else if( absy <= 90 ){
+/* The polar zone extends to (K+1)/2 facets of 180/H degrees (upstream
+   wcslib 4.7). */
+   } else if( absy <= prj->w[4]*prj->w[6] + 1.0e-12 ){
 
 
 /* DSB - The expression for xc is conditioned differently to the
@@ -4301,32 +4352,47 @@ int astHPXrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
       hodd =  ((int)prj->p[1]) % 2;
       if( !prj->n && yr <= 0.0 ) hodd = 1 - hodd;
       if( hodd ) {
-         xc = -180.0 + (2.0*floor( prj->w[7] * x + 1/2 ) + prj->p[1] ) * prj->w[6];
+         xc = -180.0 + (2.0*floor( prj->w[7] * x + 0.5 ) + prj->p[1] ) * prj->w[6];
       } else {
          xc = -180.0 + (2.0*floor( prj->w[7] * x ) +  prj->p[1] + 1 ) * prj->w[6];
       }
 
       sigma = prj->w[4] - absy / prj->w[6];
 
-      if( sigma == 0.0 ) {
-         return 2;
-      } else {
+/* At the pole sigma is zero and only the apex of the facet, x = xc, is
+   on the sphere: upstream wcslib (4.3) divides by 1e-9 in place of sigma
+   there, so x within 1e-9 of a facet half-width of xc is accepted.  A
+   point is on the facet if (x - xc)/sigma is less than a facet half-width,
+   with a margin of 1e-12 degrees for rounding (upstream 4.7 and 4.20).
 
+   Upstream takes only sigma == 0 as the pole.  Here y within 1e-12
+   degrees of the pole's, on either side, is the pole, since converting
+   x and y to radians and back, as a WcsMap does, moves the pole's y by a
+   few ULP for some H and K, and dividing by the resulting sigma of about
+   1e-16 rejects it. */
+      pole = fabs( sigma )*prj->w[6] <= 1.0e-12;
+      if( pole ) {
+         t = ( x - xc )*1.0e9;
+      } else {
          t = ( x - xc )/sigma;
-         if( fabs( t ) <= prj->w[6] ) {
-            *phi = prj->w[1] *( xc + t );
-         } else {
+      }
+      if( fabs( t ) < prj->w[6] + 1.0e-12 ) {
+         *phi = prj->w[1] *( xc + t );
+      } else {
+         return 2;
+      }
+
+      if( pole ) {
+         *theta = 90.0;
+      } else {
+         t = 1.0 - sigma*sigma/prj->p[2];
+         if( t < -1.0 || t > 1.0 ) {
             return 2;
+         } else {
+            *theta = astASind( t );
          }
       }
-
-      t = 1.0 - sigma*sigma/prj->p[2];
-      if( t < -1.0 || t > 1.0 ) {
-         return 2;
-      } else {
-         *theta = astASind( t );
-         if( y < 0 ) *theta = -*theta;
-      }
+      if( y < 0 ) *theta = -*theta;
 
    } else {
       return 2;
@@ -4408,9 +4474,11 @@ int astXPHfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
     }
   }
 
-  /* phi is also recomputed from chi to avoid rounding problems. */
+  /* phi is also recomputed from chi to avoid rounding problems. The largest
+     value below 180 gives a sum that rounds to 360, which is the far edge of
+     the last facet. */
   chi += 180.0;
-  psi = fmod(chi, 90.0);
+  psi = (chi < 360.0) ? fmod(chi, 90.0) : 90.0;
 
   /* y is used to hold phi (rounded). */
   *x = psi;
@@ -4427,10 +4495,10 @@ int astXPHfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double
 
   } else {
     /* Polar regime. */
-    if (theta < prj->w[5]) {
+    if (fabs(theta) < prj->w[5]) {
       sigma = sqrt(3.0*(1.0 - abssin));
     } else {
-      sigma = (90.0 - theta)*prj->w[6];
+      sigma = (90.0 - fabs(theta))*prj->w[6];
     }
 
     xi  = 45.0 + (*x - 45.0)*sigma;
@@ -4500,7 +4568,7 @@ int astXPHrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
   eta = eta1 + 90.0;
   abseta = fabs(eta);
 
-  if (abseta <= 90.0) {
+  if (abseta <= 90.0+tol) {
     if (abseta <= 45.0) {
       /* Equatorial regime. */
       *phi  += xi;
@@ -4510,10 +4578,12 @@ int astXPHrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
       if (45.0+tol < fabs(xi1)) return 2;
 
     } else {
-      /* Polar regime. */
-      sigma = (90.0 - abseta) / 45.0;
+      /* Polar regime. In the north use eta1, because eta is rounded and so
+         gives a sigma of zero for points that are very close to the pole. */
+      sigma = ((eta > 0.0) ? -eta1 : 90.0 - abseta) / 45.0;
 
-      /* Ensure an exact result for points on the boundary. */
+      /* Ensure an exact result for points on the boundary. The south pole is
+         the tip of each facet, and is given the longitude of its centre. */
       if (xr == 0.0) {
         if (yr <= 0.0) {
           *phi = 0.0;
@@ -4526,6 +4596,9 @@ int astXPHrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
         } else {
           *phi =  90.0;
         }
+      } else if (eta < 0.0 && sigma*45.0 <= tol) {
+        *phi += 45.0;
+        sigma = 0.0;
       } else {
         *phi += 45.0 + xi1/sigma;
       }

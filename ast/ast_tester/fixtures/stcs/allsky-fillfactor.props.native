@@ -1,0 +1,21 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "SPACE_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          KyErr = 0 	# Report non-existant keys?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 6 	# Total member count
+          Key1 = "FILLFACTOR" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "0.5" 	# Item value
+          Key2 = "FRAME" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "ICRS" 	# Item value
+          Key3 = "ID" 	# Item name
+          Typ3 = 3 	# Item data type (string)
+          Val3 = "AllSky" 	# Item value
+       End KeyMap
+ End KeyMap

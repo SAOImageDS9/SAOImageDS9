@@ -79,6 +79,19 @@ f     The ZoomMap class does not define any new routines beyond those
 *        UnitMap without reference to any neighbour, so a ZoomMap simplified
 *        before Zoom was changed could report that there was nothing left to
 *        do.
+*     11-NOV-2026 (TIMJ):
+*        astLoadZoomMap now checks that the numbers of inputs and outputs read
+*        from a dump are equal. The transformation read or wrote beyond the
+*        coordinate arrays otherwise.
+*     21-NOV-2026 (TIMJ):
+*        In astEqual, compare the zoom factors with astEQUALREL. A factor
+*        carries the units of its axes, so it may be far smaller than the
+*        absolute floor of 1.0E-12 used by astEQUAL, which found factors of
+*        1.0E-26 and 3.0E-26 equal.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -138,13 +151,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(ZoomMap)
+astMAKE_INITGLOBALS(ZoomMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(ZoomMap,Class_Init)
@@ -321,12 +332,12 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
    flags are the same. In this case all the attributes of the two ZoomMaps
    must be identical. */
          if( astGetInvert( this ) == astGetInvert( that ) ) {
-            result = ( astEQUAL( this->zoom, that->zoom ) );
+            result = ( astEQUALREL( this->zoom, that->zoom ) );
 
 /* If the Invert flags for the two ZoomMaps differ, the attributes of the two
    ZoomMaps must be inversely related to each other. */
          } else {
-            result = ( astEQUAL( this->zoom, 1.0/that->zoom ) );
+            result = ( astEQUALREL( this->zoom, 1.0/that->zoom ) );
 
          }
       }
@@ -534,16 +545,16 @@ void astInitZoomMapVtab_(  AstZoomMapVtab *vtab, const char *name, int *status )
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -2237,6 +2248,11 @@ AstZoomMap *astLoadZoomMap_( void *mem, size_t size,
 /* ----- */
       new->zoom = astReadDouble( channel, "zoom", 0.0 );
       if ( TestZoom( new, status ) ) SetZoom( new, new->zoom, status );
+
+/* A ZoomMap has the same number of outputs as inputs, and the transformation
+   relies on this. The numbers read from the dump by the parent Mapping
+   loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, astGetNin( new ), astGetNin( new ) );
 
 /* If an error occurred, clean up by deleting the new ZoomMap. */
       if ( !astOK ) new = astDelete( new );

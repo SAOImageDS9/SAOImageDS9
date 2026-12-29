@@ -85,6 +85,8 @@
 *        Added AST_REMOVEREGIONS.
 *     4-MAY-2010 (DSB):
 *        Add support for AST__VARWGT flag to AST_REBINSEQ<X>.
+*     10-DEC-2026 (TIMJ):
+*        Give the interpolation function pointers full prototypes.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -108,7 +110,7 @@
 /* ================= */
 /* Pointer to user-supplied (FORTRAN 77) interpolation function for
    use by AST_RESAMPLE<X> and AST_RESAMPLE8<X>. */
-static void (* ast_resample_FINTERP)();
+static void (* ast_resample_FINTERP)( void );
 
 
 
@@ -238,7 +240,7 @@ static void ast_resample_uinterp##X( int ndim, \
                               DOUBLE_ARRAY_ARG(coords[ 0 ]), \
                               DOUBLE_ARRAY_ARG(params), \
                               INTEGER_ARG(&flags), \
-                              Ftype##_ARG(&badval), \
+                              Ftype##_ARG((F77_##Ftype##_TYPE *) &badval), \
                               Ftype##_ARRAY_ARG(out), \
                               Ftype##_ARRAY_ARG(out_var), \
                               INTEGER_ARG(&nbad4), \
@@ -439,7 +441,7 @@ F77_INTEGER_FUNCTION(ast_resample##f)( INTEGER(THIS), \
                                        Ftype##_ARRAY(IN), \
                                        Ftype##_ARRAY(IN_VAR), \
                                        INTEGER(INTERP), \
-                                       void (* FINTERP)(), \
+                                       void (* FINTERP)( void ), \
                                        DOUBLE_ARRAY(PARAMS), \
                                        INTEGER(FLAGS), \
                                        DOUBLE(TOL), \
@@ -477,7 +479,7 @@ F77_INTEGER_FUNCTION(ast_resample##f)( INTEGER(THIS), \
    F77_INTEGER_TYPE RESULT; \
    Xtype *out_var; \
    const Xtype *in_var; \
-   void (* finterp)(); \
+   void (* finterp)( void ); \
 \
    astAt( "AST_RESAMPLE"#F, NULL, 0 ); \
    astWatchSTATUS( \
@@ -488,10 +490,10 @@ F77_INTEGER_FUNCTION(ast_resample##f)( INTEGER(THIS), \
    wrapper function (defined above) to invoke it. */ \
       if ( *INTERP == AST__UINTERP ) { \
          ast_resample_FINTERP = FINTERP; \
-         finterp = (void (*)()) ast_resample_uinterp##X; \
+         finterp = (void (*)( void )) ast_resample_uinterp##X; \
       } else if ( *INTERP == AST__UKERN1 ) { \
          ast_resample_FINTERP = FINTERP; \
-         finterp = (void (*)()) ast_resample_ukern1; \
+         finterp = (void (*)( void )) ast_resample_ukern1; \
       } else { \
          ast_resample_FINTERP = NULL; \
          finterp = NULL; \
@@ -1207,7 +1209,7 @@ static void ast_resample_uinterp8##X( int ndim, \
                               DOUBLE_ARRAY_ARG(coords[ 0 ]), \
                               DOUBLE_ARRAY_ARG(params), \
                               INTEGER_ARG(&flags), \
-                              Ftype##_ARG(&badval), \
+                              Ftype##_ARG((F77_##Ftype##_TYPE *) &badval), \
                               Ftype##_ARRAY_ARG(out), \
                               Ftype##_ARRAY_ARG(out_var), \
                               INTEGER8_ARG(nbad), \
@@ -1248,7 +1250,7 @@ F77_INTEGER8_FUNCTION(ast_resample8##f)( INTEGER(THIS), \
                                         Ftype##_ARRAY(IN), \
                                         Ftype##_ARRAY(IN_VAR), \
                                         INTEGER(INTERP), \
-                                        void (* FINTERP)(), \
+                                        void (* FINTERP)( void ), \
                                         DOUBLE_ARRAY(PARAMS), \
                                         INTEGER(FLAGS), \
                                         DOUBLE(TOL), \
@@ -1283,7 +1285,7 @@ F77_INTEGER8_FUNCTION(ast_resample8##f)( INTEGER(THIS), \
    GENPTR_##Ftype##_ARRAY(OUT_VAR) \
    GENPTR_INTEGER(STATUS) \
 \
-   void (* finterp)(); \
+   void (* finterp)( void ); \
    Xtype *out_var; \
    const Xtype *in_var; \
    F77_INTEGER8_TYPE RESULT; \
@@ -1297,10 +1299,10 @@ F77_INTEGER8_FUNCTION(ast_resample8##f)( INTEGER(THIS), \
    wrapper function (defined above) to invoke it. */ \
       if ( *INTERP == AST__UINTERP ) { \
          ast_resample_FINTERP = FINTERP; \
-         finterp = (void (*)()) ast_resample_uinterp8##X; \
+         finterp = (void (*)( void )) ast_resample_uinterp8##X; \
       } else if ( *INTERP == AST__UKERN1 ) { \
          ast_resample_FINTERP = FINTERP; \
-         finterp = (void (*)()) ast_resample_ukern1; \
+         finterp = (void (*)( void )) ast_resample_ukern1; \
       } else { \
          ast_resample_FINTERP = NULL; \
          finterp = NULL; \

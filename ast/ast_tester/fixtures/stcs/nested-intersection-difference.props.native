@@ -1,0 +1,106 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "SPACE_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          KyErr = 0 	# Report non-existant keys?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 10 	# Total member count
+          Key1 = "FRAME" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "ICRS" 	# Item value
+          Key2 = "ID" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "Intersection" 	# Item value
+          Key3 = "NREG" 	# Item name
+          Typ3 = 1 	# Item data type (int)
+          Val3 = 2 	# Item value
+          Key4 = "REGION1" 	# Item name
+          Typ4 = 4 	# Item data type (AST Object)
+          Val4 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                KyErr = 0 	# Report non-existant keys?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 8 	# Total member count
+                Key1 = "CENTRE" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "10 20" 	# Item value
+                Key2 = "DCENTRE" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Nel2 = 2 	# Vector length
+                V2_1 = 10 	# Item values
+                V2_2 = 20
+                Key3 = "ID" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "Circle" 	# Item value
+                Key4 = "RADIUS" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "5" 	# Item value
+             End KeyMap
+          Key5 = "REGION2" 	# Item name
+          Typ5 = 4 	# Item data type (AST Object)
+          Val5 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                KyErr = 0 	# Report non-existant keys?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 8 	# Total member count
+                Key1 = "ID" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "Difference" 	# Item value
+                Key2 = "NREG" 	# Item name
+                Typ2 = 1 	# Item data type (int)
+                Val2 = 2 	# Item value
+                Key3 = "REGION1" 	# Item name
+                Typ3 = 4 	# Item data type (AST Object)
+                Val3 = 	# Item value
+                   Begin KeyMap 	# Map of key/value pairs
+                      KyErr = 0 	# Report non-existant keys?
+                      MapSz = 16 	# Size of hash table
+                      MemCnt = 8 	# Total member count
+                      Key1 = "CENTRE" 	# Item name
+                      Typ1 = 3 	# Item data type (string)
+                      Val1 = "12 20" 	# Item value
+                      Key2 = "DCENTRE" 	# Item name
+                      Typ2 = 2 	# Item data type (double)
+                      Nel2 = 2 	# Vector length
+                      V2_1 = 12 	# Item values
+                      V2_2 = 20
+                      Key3 = "ID" 	# Item name
+                      Typ3 = 3 	# Item data type (string)
+                      Val3 = "Circle" 	# Item value
+                      Key4 = "RADIUS" 	# Item name
+                      Typ4 = 3 	# Item data type (string)
+                      Val4 = "5" 	# Item value
+                   End KeyMap
+                Key4 = "REGION2" 	# Item name
+                Typ4 = 4 	# Item data type (AST Object)
+                Val4 = 	# Item value
+                   Begin KeyMap 	# Map of key/value pairs
+                      KyErr = 0 	# Report non-existant keys?
+                      MapSz = 16 	# Size of hash table
+                      MemCnt = 10 	# Total member count
+                      Key1 = "BSIZE" 	# Item name
+                      Typ1 = 3 	# Item data type (string)
+                      Val1 = "2 2" 	# Item value
+                      Key2 = "CENTRE" 	# Item name
+                      Typ2 = 3 	# Item data type (string)
+                      Val2 = "12 20" 	# Item value
+                      Key3 = "DBSIZE" 	# Item name
+                      Typ3 = 2 	# Item data type (double)
+                      Nel3 = 2 	# Vector length
+                      V3_1 = 2 	# Item values
+                      V3_2 = 2
+                      Key4 = "DCENTRE" 	# Item name
+                      Typ4 = 2 	# Item data type (double)
+                      Nel4 = 2 	# Vector length
+                      V4_1 = 12 	# Item values
+                      V4_2 = 20
+                      Key5 = "ID" 	# Item name
+                      Typ5 = 3 	# Item data type (string)
+                      Val5 = "Box" 	# Item value
+                   End KeyMap
+             End KeyMap
+       End KeyMap
+ End KeyMap

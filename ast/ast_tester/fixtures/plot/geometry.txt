@@ -1,0 +1,168 @@
+# Grid geometry tests -- pipe-delimited.
+# Each row is drawn by testgridgeom, which records the lines astGrid draws and
+# checks them against the Mapping: every segment must lie on its grid line
+# (check A), and every grid line must be drawn where it is visible (check B).
+# Fields: name | head | attr | fattr | box | level
+#   head:  fixture path relative to fixtures/.
+#   attr:  Plot attribute settings; fattr: FitsChan attribute settings.
+#   box:   pixel box xlo ylo xhi yhi, or blank to take it from NAXIS1/2.
+#   level: gate     -- check A or check B failing fails the test;
+#          residual -- only check A fails it, check B is reported;
+#          report   -- nothing fails it; for a row with a known, open defect.
+#
+# The first block mirrors fixtures/plot/cases.txt and must be kept in step
+# with it (same head, attr, fattr and box).  The second block is the
+# projection sweep: every projection WcsMap supports, at an equatorial and an
+# oblique reference point, with a Galactic and an FK5 grid.  Its headers and
+# rows are written by gen_proj_heads; rows start at level residual and are
+# promoted to gate once their check B output has been found clean.
+
+# --- Plots mirrored from cases.txt ---
+aitoff | wcsconv/inputs/aitoff.head | Grid=1,tickall=0,border=1,tol=0.001 |  | 10.0 -10.0 300.0 280.0 | gate
+car1 | wcsconv/inputs/car1.head | numlabgap=0.05 | carlin=1 | 0 0 2962 562 | gate
+car2 | wcsconv/inputs/car2.head | numlabgap(2)=0.05,labelling=interior | carlin=1 | 0 0 2962 562 | gate
+car3 | wcsconv/inputs/car3.head | grid=1 |  | 0 0 400 400 | gate
+car4 | wcsconv/inputs/car4.head |  | carlin=1 | 0 0 951 1851 | gate
+car5 | wcsconv/inputs/car5.head |  |  | 0 0 951 1851 | gate
+car6 | wcsconv/inputs/car6.head |  |  | 0 0 5401 1741 | gate
+cobe | wcsconv/inputs/cobe.head | format(1)=gd,format(2)=gd,Grid=1,tickall=0,width(axes)=3 |  | 10.0 -10.0 300.0 280.0 | gate
+hpx | wcsconv/inputs/hpx.head | border=1 |  | 0.5 0.5 300.5 200.5 | gate
+origin | wcsconv/inputs/origin.head | format(1)=ghms,format(2)=gdm,edge(2)=r,tickall=0,grid=1 |  | 0 0 500 500 | gate
+polco | wcsconv/inputs/polco.head | Grid=1,labelling=interior,bottom(1)=0 |  | -300 -300 500 500 | gate
+polco2 | wcsconv/inputs/polco2.head | Grid=0,labelling=exterior,gap(1)=50 |  | -300 -300 500 500 | gate
+scp | wcsconv/inputs/scp.head | Grid=1,labelling=int |  | 1.0 1.0 1500.0 1300.0 | gate
+serpens | wcsconv/inputs/serpens.head | border=1 |  | 0.5 0.5 150.5 120.5 | gate
+specflux | wcsconv/inputs/specflux.head | system=freq,logplot=1,loggap(1)=100 |  | 1 3 1.0E-8 9 | gate
+timeplot | wcsconv/inputs/timeplot.head | minticklen=0.02,majticklen=0.05,gap(2)=0.1,NumLabGap=0.05,textlabgap=0.1,size=0.9 |  | 0.046 3.0 1.008 3.3 | gate
+tnx | wcsconv/inputs/tnx.head | Grid=1,textlabgap=0.1,border=0 |  | 0.0 0.0 2048.0 4096.0 | gate
+tsc | wcsconv/inputs/tsc.head | border=1 |  | 1 1 1600 1600 | gate
+zpn | wcsconv/inputs/zpn.head | tol=0.0001 |  | 1 1 200.0 200.0 | gate
+zpx | wcsconv/inputs/zpx.head | Grid=1,style(grid1)=2,size(textlab2)=2 |  |  | gate
+hpxsky-gal | wcsconv/inputs/hpx-wholesky.head | System=Galactic |  |  | gate
+hpxsky-fk5 | wcsconv/inputs/hpx-wholesky.head | System=FK5 |  |  | gate
+chipass-fk5 | wcsconv/inputs/hpx-chipass.head | System=FK5 |  |  | gate
+aitsky-fk5 | wcsconv/inputs/ait-wholesky.head | System=FK5 |  |  | gate
+
+# --- Projection sweep (gen_proj_heads) ---
+azp-galactic | plot/proj/azp.head | Grid=1,System=Galactic |  |  | gate
+azp-fk5 | plot/proj/azp.head | Grid=1,System=FK5 |  |  | gate
+azp-oblique-galactic | plot/proj/azp-oblique.head | Grid=1,System=Galactic |  |  | gate
+azp-oblique-fk5 | plot/proj/azp-oblique.head | Grid=1,System=FK5 |  |  | gate
+szp-galactic | plot/proj/szp.head | Grid=1,System=Galactic |  |  | gate
+szp-fk5 | plot/proj/szp.head | Grid=1,System=FK5 |  |  | gate
+szp-oblique-galactic | plot/proj/szp-oblique.head | Grid=1,System=Galactic |  |  | gate
+szp-oblique-fk5 | plot/proj/szp-oblique.head | Grid=1,System=FK5 |  |  | gate
+tan-galactic | plot/proj/tan.head | Grid=1,System=Galactic |  |  | gate
+tan-fk5 | plot/proj/tan.head | Grid=1,System=FK5 |  |  | gate
+tan-oblique-galactic | plot/proj/tan-oblique.head | Grid=1,System=Galactic |  |  | gate
+tan-oblique-fk5 | plot/proj/tan-oblique.head | Grid=1,System=FK5 |  |  | gate
+stg-galactic | plot/proj/stg.head | Grid=1,System=Galactic |  |  | gate
+stg-fk5 | plot/proj/stg.head | Grid=1,System=FK5 |  |  | gate
+stg-oblique-galactic | plot/proj/stg-oblique.head | Grid=1,System=Galactic |  |  | gate
+stg-oblique-fk5 | plot/proj/stg-oblique.head | Grid=1,System=FK5 |  |  | gate
+sin-galactic | plot/proj/sin.head | Grid=1,System=Galactic |  |  | gate
+sin-fk5 | plot/proj/sin.head | Grid=1,System=FK5 |  |  | gate
+sin-oblique-galactic | plot/proj/sin-oblique.head | Grid=1,System=Galactic |  |  | gate
+sin-oblique-fk5 | plot/proj/sin-oblique.head | Grid=1,System=FK5 |  |  | gate
+arc-galactic | plot/proj/arc.head | Grid=1,System=Galactic |  |  | gate
+arc-fk5 | plot/proj/arc.head | Grid=1,System=FK5 |  |  | gate
+arc-oblique-galactic | plot/proj/arc-oblique.head | Grid=1,System=Galactic |  |  | gate
+arc-oblique-fk5 | plot/proj/arc-oblique.head | Grid=1,System=FK5 |  |  | gate
+zpn-galactic | plot/proj/zpn.head | Grid=1,System=Galactic |  |  | gate
+zpn-fk5 | plot/proj/zpn.head | Grid=1,System=FK5 |  |  | gate
+zpn-oblique-galactic | plot/proj/zpn-oblique.head | Grid=1,System=Galactic |  |  | gate
+zpn-oblique-fk5 | plot/proj/zpn-oblique.head | Grid=1,System=FK5 |  |  | gate
+zea-galactic | plot/proj/zea.head | Grid=1,System=Galactic |  |  | gate
+zea-fk5 | plot/proj/zea.head | Grid=1,System=FK5 |  |  | gate
+zea-oblique-galactic | plot/proj/zea-oblique.head | Grid=1,System=Galactic |  |  | gate
+zea-oblique-fk5 | plot/proj/zea-oblique.head | Grid=1,System=FK5 |  |  | gate
+air-galactic | plot/proj/air.head | Grid=1,System=Galactic |  |  | gate
+air-fk5 | plot/proj/air.head | Grid=1,System=FK5 |  |  | gate
+air-oblique-galactic | plot/proj/air-oblique.head | Grid=1,System=Galactic |  |  | gate
+air-oblique-fk5 | plot/proj/air-oblique.head | Grid=1,System=FK5 |  |  | gate
+ncp-oblique-galactic | plot/proj/ncp-oblique.head | Grid=1,System=Galactic |  |  | gate
+ncp-oblique-fk5 | plot/proj/ncp-oblique.head | Grid=1,System=FK5 |  |  | gate
+tpn-galactic | plot/proj/tpn.head | Grid=1,System=Galactic |  |  | gate
+tpn-fk5 | plot/proj/tpn.head | Grid=1,System=FK5 |  |  | gate
+tpn-oblique-galactic | plot/proj/tpn-oblique.head | Grid=1,System=Galactic |  |  | gate
+tpn-oblique-fk5 | plot/proj/tpn-oblique.head | Grid=1,System=FK5 |  |  | gate
+cyp-galactic | plot/proj/cyp.head | Grid=1,System=Galactic |  |  | gate
+cyp-fk5 | plot/proj/cyp.head | Grid=1,System=FK5 |  |  | gate
+cyp-oblique-galactic | plot/proj/cyp-oblique.head | Grid=1,System=Galactic |  |  | gate
+cyp-oblique-fk5 | plot/proj/cyp-oblique.head | Grid=1,System=FK5 |  |  | gate
+cea-galactic | plot/proj/cea.head | Grid=1,System=Galactic |  |  | gate
+cea-fk5 | plot/proj/cea.head | Grid=1,System=FK5 |  |  | gate
+cea-oblique-galactic | plot/proj/cea-oblique.head | Grid=1,System=Galactic |  |  | gate
+cea-oblique-fk5 | plot/proj/cea-oblique.head | Grid=1,System=FK5 |  |  | gate
+car-galactic | plot/proj/car.head | Grid=1,System=Galactic |  |  | gate
+car-fk5 | plot/proj/car.head | Grid=1,System=FK5 |  |  | gate
+car-oblique-galactic | plot/proj/car-oblique.head | Grid=1,System=Galactic |  |  | gate
+car-oblique-fk5 | plot/proj/car-oblique.head | Grid=1,System=FK5 |  |  | gate
+mer-galactic | plot/proj/mer.head | Grid=1,System=Galactic |  |  | gate
+mer-fk5 | plot/proj/mer.head | Grid=1,System=FK5 |  |  | gate
+mer-oblique-galactic | plot/proj/mer-oblique.head | Grid=1,System=Galactic |  |  | gate
+mer-oblique-fk5 | plot/proj/mer-oblique.head | Grid=1,System=FK5 |  |  | gate
+sfl-galactic | plot/proj/sfl.head | Grid=1,System=Galactic |  |  | gate
+sfl-fk5 | plot/proj/sfl.head | Grid=1,System=FK5 |  |  | gate
+sfl-oblique-galactic | plot/proj/sfl-oblique.head | Grid=1,System=Galactic |  |  | gate
+sfl-oblique-fk5 | plot/proj/sfl-oblique.head | Grid=1,System=FK5 |  |  | gate
+gls-galactic | plot/proj/gls.head | Grid=1,System=Galactic |  |  | gate
+gls-fk5 | plot/proj/gls.head | Grid=1,System=FK5 |  |  | gate
+gls-oblique-galactic | plot/proj/gls-oblique.head | Grid=1,System=Galactic |  |  | gate
+gls-oblique-fk5 | plot/proj/gls-oblique.head | Grid=1,System=FK5 |  |  | gate
+par-galactic | plot/proj/par.head | Grid=1,System=Galactic |  |  | gate
+par-fk5 | plot/proj/par.head | Grid=1,System=FK5 |  |  | gate
+par-oblique-galactic | plot/proj/par-oblique.head | Grid=1,System=Galactic |  |  | gate
+par-oblique-fk5 | plot/proj/par-oblique.head | Grid=1,System=FK5 |  |  | gate
+mol-galactic | plot/proj/mol.head | Grid=1,System=Galactic |  |  | gate
+mol-fk5 | plot/proj/mol.head | Grid=1,System=FK5 |  |  | gate
+mol-oblique-galactic | plot/proj/mol-oblique.head | Grid=1,System=Galactic |  |  | gate
+mol-oblique-fk5 | plot/proj/mol-oblique.head | Grid=1,System=FK5 |  |  | gate
+ait-galactic | plot/proj/ait.head | Grid=1,System=Galactic |  |  | gate
+ait-fk5 | plot/proj/ait.head | Grid=1,System=FK5 |  |  | gate
+ait-oblique-galactic | plot/proj/ait-oblique.head | Grid=1,System=Galactic |  |  | gate
+ait-oblique-fk5 | plot/proj/ait-oblique.head | Grid=1,System=FK5 |  |  | gate
+cop-galactic | plot/proj/cop.head | Grid=1,System=Galactic |  |  | gate
+cop-fk5 | plot/proj/cop.head | Grid=1,System=FK5 |  |  | gate
+cop-oblique-galactic | plot/proj/cop-oblique.head | Grid=1,System=Galactic |  |  | gate
+cop-oblique-fk5 | plot/proj/cop-oblique.head | Grid=1,System=FK5 |  |  | gate
+coe-galactic | plot/proj/coe.head | Grid=1,System=Galactic |  |  | gate
+coe-fk5 | plot/proj/coe.head | Grid=1,System=FK5 |  |  | gate
+coe-oblique-galactic | plot/proj/coe-oblique.head | Grid=1,System=Galactic |  |  | gate
+coe-oblique-fk5 | plot/proj/coe-oblique.head | Grid=1,System=FK5 |  |  | gate
+cod-galactic | plot/proj/cod.head | Grid=1,System=Galactic |  |  | gate
+cod-fk5 | plot/proj/cod.head | Grid=1,System=FK5 |  |  | gate
+cod-oblique-galactic | plot/proj/cod-oblique.head | Grid=1,System=Galactic |  |  | gate
+cod-oblique-fk5 | plot/proj/cod-oblique.head | Grid=1,System=FK5 |  |  | gate
+coo-galactic | plot/proj/coo.head | Grid=1,System=Galactic |  |  | gate
+coo-fk5 | plot/proj/coo.head | Grid=1,System=FK5 |  |  | gate
+coo-oblique-galactic | plot/proj/coo-oblique.head | Grid=1,System=Galactic |  |  | gate
+coo-oblique-fk5 | plot/proj/coo-oblique.head | Grid=1,System=FK5 |  |  | gate
+pco-galactic | plot/proj/pco.head | Grid=1,System=Galactic |  |  | gate
+pco-fk5 | plot/proj/pco.head | Grid=1,System=FK5 |  |  | gate
+pco-oblique-galactic | plot/proj/pco-oblique.head | Grid=1,System=Galactic |  |  | gate
+pco-oblique-fk5 | plot/proj/pco-oblique.head | Grid=1,System=FK5 |  |  | gate
+bon-galactic | plot/proj/bon.head | Grid=1,System=Galactic |  |  | gate
+bon-fk5 | plot/proj/bon.head | Grid=1,System=FK5 |  |  | gate
+bon-oblique-galactic | plot/proj/bon-oblique.head | Grid=1,System=Galactic |  |  | gate
+bon-oblique-fk5 | plot/proj/bon-oblique.head | Grid=1,System=FK5 |  |  | gate
+tsc-galactic | plot/proj/tsc.head | Grid=1,System=Galactic |  |  | gate
+tsc-fk5 | plot/proj/tsc.head | Grid=1,System=FK5 |  |  | gate
+tsc-oblique-galactic | plot/proj/tsc-oblique.head | Grid=1,System=Galactic |  |  | gate
+tsc-oblique-fk5 | plot/proj/tsc-oblique.head | Grid=1,System=FK5 |  |  | gate
+csc-galactic | plot/proj/csc.head | Grid=1,System=Galactic |  |  | gate
+csc-fk5 | plot/proj/csc.head | Grid=1,System=FK5 |  |  | gate
+csc-oblique-galactic | plot/proj/csc-oblique.head | Grid=1,System=Galactic |  |  | gate
+csc-oblique-fk5 | plot/proj/csc-oblique.head | Grid=1,System=FK5 |  |  | gate
+qsc-galactic | plot/proj/qsc.head | Grid=1,System=Galactic |  |  | gate
+qsc-fk5 | plot/proj/qsc.head | Grid=1,System=FK5 |  |  | gate
+qsc-oblique-galactic | plot/proj/qsc-oblique.head | Grid=1,System=Galactic |  |  | gate
+qsc-oblique-fk5 | plot/proj/qsc-oblique.head | Grid=1,System=FK5 |  |  | gate
+hpx-galactic | plot/proj/hpx.head | Grid=1,System=Galactic |  |  | gate
+hpx-fk5 | plot/proj/hpx.head | Grid=1,System=FK5 |  |  | gate
+hpx-oblique-galactic | plot/proj/hpx-oblique.head | Grid=1,System=Galactic |  |  | gate
+hpx-oblique-fk5 | plot/proj/hpx-oblique.head | Grid=1,System=FK5 |  |  | gate
+xph-galactic | plot/proj/xph.head | Grid=1,System=Galactic |  |  | gate
+xph-fk5 | plot/proj/xph.head | Grid=1,System=FK5 |  |  | gate
+xph-oblique-galactic | plot/proj/xph-oblique.head | Grid=1,System=Galactic |  |  | gate
+xph-oblique-fk5 | plot/proj/xph-oblique.head | Grid=1,System=FK5 |  |  | gate

@@ -1,0 +1,164 @@
+ Begin StcCatalogEntryLocation 	# Resource coverage
+    Ident = "RA6-18hDec20-70deg" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+#   Title = "5-d compound coordinate system" 	# Title of coordinate system
+#   Naxes = 5 	# Number of coordinate axes
+#   Domain = "SKY-TIME-SPECTRUM-REDSHIFT" 	# Coordinate system domain
+#   Epoch = 1969.7610696820343 	# Besselian epoch of observation
+#   Lbl1 = "Right ascension" 	# Label for axis 1
+#   Lbl2 = "Declination" 	# Label for axis 2
+#   Lbl3 = "Julian Date offset from 1968-05-23 12:00:00" 	# Label for axis 3
+#   Lbl4 = "Wavelength" 	# Label for axis 4
+#   Lbl5 = "Optical velocity" 	# Label for axis 5
+#   System = "Compound" 	# Coordinate system type
+#   Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#   Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#   Uni3 = "d" 	# Units for axis 3 (day)
+#   Uni4 = "Angstrom" 	# Units for axis 4
+#   Uni5 = "km/s" 	# Units for axis 5
+#   Dir1 = 0 	# Plot axis 1 in reverse direction
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin CmpFrame 	# Compound coordinate system description
+          Ident = "B1950-OPTICAL-ET" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+#         Title = "5-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 5 	# Number of coordinate axes
+#         Domain = "SKY-TIME-SPECTRUM-REDSHIFT" 	# Coordinate system domain
+          Epoch = 1969.7610696820343 	# Besselian epoch of observation
+#         Lbl1 = "Right ascension" 	# Label for axis 1
+#         Lbl2 = "Declination" 	# Label for axis 2
+#         Lbl3 = "Julian Date offset from 1968-05-23 12:00:00" 	# Label for axis 3
+#         Lbl4 = "Wavelength" 	# Label for axis 4
+#         Lbl5 = "Optical velocity" 	# Label for axis 5
+#         Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#         Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#         Uni3 = "d" 	# Units for axis 3 (day)
+#         Uni4 = "Angstrom" 	# Units for axis 4
+#         Uni5 = "km/s" 	# Units for axis 5
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+       IsA Frame 	# Coordinate system description
+          FrameA = 	# First component Frame
+             Begin CmpFrame 	# Compound coordinate system description
+                Epoch = 1969.7610696820343 	# Besselian epoch of observation
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin CmpFrame 	# Compound coordinate system description
+                      Epoch = 1969.7610696820343 	# Besselian epoch of observation
+                   IsA Frame 	# Coordinate system description
+                      FrameA = 	# First component Frame
+                         Begin SkyFrame 	# Description of celestial coordinate system
+                            Title = "PosEq" 	# Title of coordinate system
+                            Naxes = 2 	# Number of coordinate axes
+                            Epoch = 1969.7610696820343 	# Besselian epoch of observation
+                            System = "FK4" 	# Coordinate system type
+                            Ax1 = 	# Axis number 1
+                               Begin SkyAxis 	# Celestial coordinate axis
+                               End SkyAxis
+                            Ax2 = 	# Axis number 2
+                               Begin SkyAxis 	# Celestial coordinate axis
+                               End SkyAxis
+                         IsA Frame 	# Coordinate system description
+                            Eqnox = 1950 	# Besselian epoch of mean equinox
+                         End SkyFrame
+                      FrameB = 	# Second component Frame
+                         Begin TimeFrame 	# Description of time coordinate system
+                            Naxes = 1 	# Number of coordinate axes
+                            Epoch = 1969.7610696820343 	# Besselian epoch of observation
+                            System = "JD" 	# Coordinate system type
+                            Ax1 = 	# Axis number 1
+                               Begin Axis 	# Coordinate axis
+                                  Unit = "d" 	# Axis units (day)
+                               End Axis
+                         IsA Frame 	# Coordinate system description
+                            TmScl = "TT" 	# Time scale
+                            TmOrg = 2440000 	# Time offset
+                         End TimeFrame
+                   End CmpFrame
+                FrameB = 	# Second component Frame
+                   Begin SpecFrame 	# Description of spectral coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1969.7610696820343 	# Besselian epoch of observation
+                      System = "WAVE" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "Angstrom" 	# Axis units
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      SoR = "Topocentric" 	# Standard of rest
+                      UWave = "Angstrom" 	# Preferred units for wavelength
+                   End SpecFrame
+             End CmpFrame
+          FrameB = 	# Second component Frame
+             Begin SpecFrame 	# Description of spectral coordinate system
+                Title = "DopplerVelocity" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+                Domain = "REDSHIFT" 	# Coordinate system domain
+                Epoch = 1969.7610696820343 	# Besselian epoch of observation
+                System = "VOPT" 	# Coordinate system type
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                      Unit = "km/s" 	# Axis units
+                   End Axis
+             IsA Frame 	# Coordinate system description
+                SoR = "Barycentric" 	# Standard of rest
+                UVopt = "km/s" 	# Preferred units for optical velocity
+             End SpecFrame
+       End CmpFrame
+    RegAxes = 5 	# Number of axes spanned by the Region
+ IsA Region 	# An area within a coordinate system
+    Region = 	# STC Region
+       Begin Interval 	# Axis intervals
+          Ident = "RA6-18hDec20-70deg" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+#         Title = "5-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 5 	# Number of coordinate axes
+#         Domain = "SKY-TIME-SPECTRUM-REDSHIFT" 	# Coordinate system domain
+#         Epoch = 1969.7610696820343 	# Besselian epoch of observation
+#         Lbl1 = "Right ascension" 	# Label for axis 1
+#         Lbl2 = "Declination" 	# Label for axis 2
+#         Lbl3 = "Julian Date offset from 1968-05-23 12:00:00" 	# Label for axis 3
+#         Lbl4 = "Wavelength" 	# Label for axis 4
+#         Lbl5 = "Optical velocity" 	# Label for axis 5
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#         Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#         Uni3 = "d" 	# Units for axis 3 (day)
+#         Uni4 = "Angstrom" 	# Units for axis 4
+#         Uni5 = "km/s" 	# Units for axis 5
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 2 	# Number of points
+                Ncoord = 5 	# Number of coordinates per point
+                X1 = 1.5707963267948966 	# Coordinate values...
+                X2 = 0.34906585039886595
+                X3 = 0
+                X4 = 5000
+                X6 = 4.7123889803846897
+                X7 = 1.2217304763960306
+                X8 = 1000
+                X9 = 6500
+                X10 = 10000
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End Interval
+    Ncoord = 1 	# Number of AstroCoords elements
+    Coord1 = 	# AstroCoords number 1
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "Name" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Nel1 = 5 	# Vector length
+          V1_1 = "RA,Dec" 	# Item values
+          V1_2 = "RA,Dec"
+          V1_3 = ""
+          V1_4 = ""
+          V1_5 = "Vrad(barycenter)"
+       End KeyMap
+ IsA Stc 	# An IVOA Space-Time-Coords object
+ End StcCatalogEntryLocation

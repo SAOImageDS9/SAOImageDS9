@@ -1,0 +1,5 @@
+<XmlChan xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--XML I/O channel-->
+   <_attribute name="XmlFmt" value="NATIVE" desc="Formatting system" default="true"/>
+   <_attribute name="XmlPrf" value="" desc="Namespace prefix" default="true"/>
+</XmlChan>

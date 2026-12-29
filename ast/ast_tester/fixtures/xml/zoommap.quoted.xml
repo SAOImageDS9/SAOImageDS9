@@ -1,0 +1,6 @@
+<ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Zoom about the origin-->
+   <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+   <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   <_attribute name="Zoom" value="1.5" desc="Zoom factor"/>
+</ZoomMap>

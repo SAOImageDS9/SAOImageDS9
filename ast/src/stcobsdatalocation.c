@@ -75,6 +75,20 @@ f     The StcObsDataLocation class does not define any new routines beyond those
 *        Original version.
 *     14-FEB-2006 (DSB):
 *        Override astGetObjSize.
+*     9-OCT-2026 (TIMJ):
+*        Dump: write the observatory position only when there is one.
+*        astWriteObject dumps the Object it is given, so an
+*        StcObsDataLocation with no observatory position crashed when
+*        it was written.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadStcObsDataLocation, check that the observatory position
+*        read from a dump is a PointList.
+*     10-DEC-2026 (TIMJ):
+*        Remove variables that were set but never read.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -124,12 +138,10 @@ static size_t (* parent_getobjsize)( AstObject *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(StcObsDataLocation)
+astMAKE_INITGLOBALS(StcObsDataLocation) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(StcObsDataLocation,Class_Init)
@@ -268,9 +280,7 @@ void astInitStcObsDataLocationVtab_(  AstStcObsDataLocationVtab *vtab, const cha
 
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
-   AstMappingVtab *mapping;      /* Pointer to Mapping component of Vtab */
    AstObjectVtab *object;        /* Pointer to Object component of Vtab */
-   AstStcVtab *stc;        /* Pointer to Stc component of Vtab */
 
 /* Check the local error status. */
    if ( !astOK ) return;
@@ -297,10 +307,8 @@ void astInitStcObsDataLocationVtab_(  AstStcObsDataLocationVtab *vtab, const cha
 /* Save the inherited pointers to methods that will be extended, and
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
-   mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
-   stc = (AstStcVtab *) vtab;
 
 /* Store replacement pointers for methods which will be over-ridden by
    new member functions implemented here. */
@@ -528,7 +536,9 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 
 /* Observatory position. */
 /* --------------------- */
-   astWriteObject( channel, "ObsLoc", 1, 1, this->obs, "Observatory position" );
+   if( this->obs ) {
+      astWriteObject( channel, "ObsLoc", 1, 1, this->obs, "Observatory position" );
+   }
 
 }
 
@@ -1020,6 +1030,7 @@ AstStcObsDataLocation *astLoadStcObsDataLocation_( void *mem, size_t size, AstSt
 /* Observatory position. */
 /* --------------------- */
       new->obs = astReadObject( channel, "obsloc", NULL );
+      astCheckLoaded( new->obs, PointList, 0, name, "observatory position" );
 
 /* If an error occurred, clean up by deleting the new StcObsDataLocation. */
       if ( !astOK ) new = astDelete( new );

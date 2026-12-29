@@ -277,6 +277,25 @@ f     - AST_MAPTYPE: Return the data type of a named entry in a map
 *        Report failure from astMapGetElemA for an undefined entry, so
 *        that it agrees with astMapGetElem<X> for the other data types
 *        rather than reporting success without storing a value.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadKeyMap, limit the size of the hash table that a dump
+*        can ask for, and do not create a table from the SizeGuess value.
+*        A dump that stated a table size of INT_MAX used 24 GB.
+*     10-DEC-2026 (TIMJ):
+*        Declare the astMap*AId_ functions locally (-Wmissing-prototypes).
+*        astMapGetC_: remove line continuations left over from a macro.
+*     12-DEC-2026 (TIMJ):
+*        astMapPutElem<X>: remove the element added to hold a value that
+*        cannot be converted to the entry's data type. It was left holding
+*        uninitialised memory, which was freed or annulled when the entry
+*        was deleted.
+*     22-DEC-2026 (EMB):
+*        Added astFreeKeyMapGlobals to free the strings returned by
+*        astMapGet0C and astMapKey when a thread exits.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -293,6 +312,12 @@ f     - AST_MAPTYPE: Return the data type of a named entry in a map
 /* The maximum number of entries per element of the hash table. If this
    value is exceeded the hash table will be doubled in size. */
 #define MAX_ENTRIES_PER_TABLE_ENTRY 10
+
+/* The largest hash table that the loader will create at the request of a
+   dump. A dump names its entries "Key1", "Key2", and so on, and a name in a
+   dump can have no more than eight characters, so a dump holds fewer than
+   100000 entries. This is more than one table element for each. */
+#define MAX_LOAD_TABLE_SIZE 131072
 
 /* Integer values to represent the different values of the SortBy attribute. */
 #define SORTBY_NONE 0
@@ -474,18 +499,35 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->ConvertValue_Init = 0; \
-   globals->ConvertValue_Istr = 0; \
-   globals->ConvertValue_Buff[ 0 ] = 0; \
-   globals->MapKey_Init = 0; \
-   globals->MapKey_Istr = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(KeyMap)
+astMAKE_INITGLOBALS(KeyMap) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->ConvertValue_Init = 0;
+   globals->ConvertValue_Istr = 0;
+   globals->ConvertValue_Buff[ 0 ] = 0;
+   globals->MapKey_Init = 0;
+   globals->MapKey_Istr = 0;
+}
+
+/* Create the function that frees the per-thread resources held in the
+   global data for this module when the owning thread exits: free the
+   strings returned by recent calls to astMapGet0C and astMapKey. */
+astMAKE_FREEGLOBALS(KeyMap) {
+/* Local Variables: */
+   int i;
+
+   if( globals->ConvertValue_Init ) {
+      for( i = 0; i < AST__KEYMAP_CONVERTVALUE_MAX_STRINGS; i++ ) {
+         globals->ConvertValue_Strings[ i ] = astFree( globals->ConvertValue_Strings[ i ] );
+      }
+   }
+   if( globals->MapKey_Init ) {
+      for( i = 0; i < AST__KEYMAP_MAPKEY_MAX_STRINGS; i++ ) {
+         globals->MapKey_Strings[ i ] = astFree( globals->MapKey_Strings[ i ] );
+      }
+   }
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(KeyMap,Class_Init)
@@ -543,6 +585,10 @@ static int class_init = 0;         /* Virtual function table initialised? */
    protected prototypes), so we must provide local prototypes for use
    within this module. */
 AstKeyMap *astKeyMapId_( const char *, ... );
+int astMapGet0AId_( AstKeyMap *, const char *, AstObject **, int * );
+int astMapGet1AId_( AstKeyMap *, const char *, int, int *, AstObject **, int * );
+void astMapPut1AId_( AstKeyMap *, const char *, int, AstObject *const [], const char *, int * );
+int astMapGetElemAId_( AstKeyMap *, const char *, int, AstObject **, int * );
 
 /* Prototypes for Private Member Functions. */
 /* ======================================== */
@@ -4042,20 +4088,20 @@ void astInitKeyMapVtab_(  AstKeyMapVtab *vtab, const char *name, int *status ) {
 
 /* Store replacement pointers for methods which will be over-ridden by
    new member functions implemented here. */
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
@@ -4721,6 +4767,8 @@ c     string to which it points will not be over-written for a total
 c     of 50 successive invocations of this function. After this, the
 c     memory containing the string may be re-used, so a copy of the
 c     string should be made if it is needed for longer than this.
+c     The string is also freed when the thread that called this function
+c     exits.
 c     - A NULL pointer will be returned if this function is invoked
 c     with the AST error status set, or if it should fail for any
 c     reason.
@@ -5621,6 +5669,8 @@ c     the memory containing the string may be re-used, so a copy of
 c     the string should be made if it is needed for longer than this. The
 c     calling code should never attempt to free the returned pointer
 c     (for instance, using astFree).
+c     The string is also freed when the thread that called this function
+c     exits.
 *     - If the returned value is an AST Object pointer, the Object's reference
 *     count is incremented by this call. Any subsequent changes made to
 *     the Object using the returned pointer will be reflected in any
@@ -6791,6 +6841,8 @@ c     the memory containing the string may be re-used, so a copy of
 c     the string should be made if it is needed for longer than this. The
 c     calling code should never attempt to free the returned pointer
 c     (for instance, using astFree).
+c     The string is also freed when the thread that called this function
+c     exits.
 *--
 */
 
@@ -8706,6 +8758,11 @@ static void MapPutElem##X( AstKeyMap *this, const char *skey, int elem, \
                       "value cannot be converted to the data type of " \
                       "KeyMap key \"%s\".", status, astGetClass( this ), \
                       key ); \
+\
+/* An element added to hold the value holds nothing, so remove it again. \
+   Otherwise deleting the entry would free or annul whatever its \
+   uninitialised memory happened to hold. */ \
+            if( new ) mapentry->nel = elem; \
 \
 /* For strings, the "raw" value is a copy of a pointer stored in the global \
    "convertvalue_strings" array. These pointers should never be freed other \
@@ -11286,8 +11343,10 @@ AstKeyMap *astLoadKeyMap_( void *mem, size_t size, AstKeyMapVtab *vtab,
 
 /* SizeGuess. */
 /* ---------- */
+/* SetSizeGuess is not used to set the value, as it would create a hash
+   table of a size derived from it, and the table is created below with
+   the size that it had when the KeyMap was written. */
       new->sizeguess = astReadInt( channel, "szgss", INT_MAX );
-      if ( TestSizeGuess( new, status ) ) SetSizeGuess( new, new->sizeguess, status );
 
 /* KeyCase. */
 /* --------- */
@@ -11311,7 +11370,13 @@ AstKeyMap *astLoadKeyMap_( void *mem, size_t size, AstKeyMapVtab *vtab,
 
 /* MapSize. */
 /* -------- */
+/* The size of the hash table affects only the speed of the KeyMap, and
+   the table is enlarged automatically as entries are added to it. So do
+   not let the dump demand a table larger than any KeyMap that it could
+   hold would need, which would let a few bytes of input use any amount
+   of memory. */
       mapsize = astReadInt( channel, "mapsz", MIN_TABLE_SIZE );
+      if( mapsize > MAX_LOAD_TABLE_SIZE ) mapsize = MAX_LOAD_TABLE_SIZE;
       NewTable( new, mapsize, status );
 
 /* Entries... */
@@ -11600,9 +11665,9 @@ MAKE_MAPGET0_(P,void *)
 #undef MAKE_MAPGET0_
 
 
-int astMapGetC_( AstKeyMap *this, const char *key, const char **value, int *status ){ \
-   if ( !astOK ) return 0; \
-   return (**astMEMBER(this,KeyMap,MapGetC))(this,key,value, status ); \
+int astMapGetC_( AstKeyMap *this, const char *key, const char **value, int *status ){
+   if ( !astOK ) return 0;
+   return (**astMEMBER(this,KeyMap,MapGetC))(this,key,value, status );
 }
 
 

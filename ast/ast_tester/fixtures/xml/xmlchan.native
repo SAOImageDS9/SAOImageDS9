@@ -1,0 +1,5 @@
+ Begin XmlChan 	# XML I/O channel
+    XmlLen = 60 	# XML buffer length
+    XmlFmt = "QUOTED" 	# Formatting system
+    XmlPrf = "ast" 	# Namespace prefix
+ End XmlChan

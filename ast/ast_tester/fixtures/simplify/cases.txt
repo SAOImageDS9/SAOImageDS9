@@ -17,12 +17,12 @@
 #                                 IsSimp before comparing, so the assertion that
 #                                 nothing else changed is still made.
 
-# cap_winmap_03 needs no opt-out any more.  Its residual shift on axis 2 used to
-# cancel to exactly zero without a fused multiply-add and to about -1e-16 with one,
-# and a ShiftMap writes a Sft card only for a non-zero shift, so the dump gained a
-# line on a contracting build.  astMapMerge now treats a shift that is zero within
-# astEQUAL as zero when it replaces a WinMap by a ShiftMap -- the same tolerance the
-# scale terms were already tested against -- so both builds emit the same dump.
+# cap_winmap_03 needs no opt-out.  Its shift on axis 2 is formed by moving a
+# ShiftMap past a full MatrixMap, where two equal terms cancel: to exactly zero
+# without a fused multiply-add and to about -1e-16 with one.  A ShiftMap writes a
+# Sft card only for a non-zero shift, but WinMap merging sets to zero any shift no
+# larger than the rounding error of the sum that formed it, so both builds emit the
+# same dump.
 #
 # cap_timemap_02 needs only the wider tolerance: its uncertainty coordinates move by
 # about 7e-12 relative under contraction.
@@ -145,6 +145,11 @@ pcd_zoom_swap_cancel    | simplify/pcd_zoom_swap_cancel.map    | simplify/pcd_zo
 switchmap_invert_normalize | simplify/switchmap_invert_normalize.map | simplify/switchmap_invert_normalize.simp |
 switchmap_internal_simplify | simplify/switchmap_internal_simplify.map | simplify/switchmap_internal_simplify.simp |
 tranmap_adjacent_merge  | simplify/tranmap_adjacent_merge.map  | simplify/tranmap_adjacent_merge.simp  |
+# Two adjacent TranMaps merge by combining their inverse Mappings in series,
+# lower first (tranmap.c MapMerge): non-commuting 2x2 inverse matrices pin the
+# order, and TranMaps of 2->3 then 3->4 Mappings only combine in that order.
+tranmap_adjacent_merge_inverse_order | simplify/tranmap_adjacent_merge_inverse_order.map | simplify/tranmap_adjacent_merge_inverse_order.simp |
+tranmap_adjacent_merge_nonsquare | simplify/tranmap_adjacent_merge_nonsquare.map | simplify/tranmap_adjacent_merge_nonsquare.simp |
 tranmap_invert_in_list  | simplify/tranmap_invert_in_list.map  | simplify/tranmap_invert_in_list.simp  |
 tranmap_equal_components_in_list | simplify/tranmap_equal_components_in_list.map | simplify/tranmap_equal_components_in_list.simp |
 matrix_swap_past_win    | simplify/matrix_swap_past_win.map    | simplify/matrix_swap_past_win.simp    |
@@ -163,6 +168,7 @@ win_cmpmap_parallel_merge | simplify/win_cmpmap_parallel_merge.map | simplify/wi
 win_swap_simplifies     | simplify/win_swap_simplifies.map     | simplify/win_swap_simplifies.simp     |
 win_swap_outer_merge    | simplify/win_swap_outer_merge.map    | simplify/win_swap_outer_merge.simp    |
 pcd_swap_zoom_simplifies | simplify/pcd_swap_zoom_simplifies.map | simplify/pcd_swap_zoom_simplifies.simp |
+pcd_inverted_zoom_swap   | simplify/pcd_inverted_zoom_swap.map | simplify/pcd_inverted_zoom_swap.simp |
 spec_merge_no_cancel    | simplify/spec_merge_no_cancel.map    | simplify/spec_merge_no_cancel.simp    |
 time_merge_no_cancel    | simplify/time_merge_no_cancel.map    | simplify/time_merge_no_cancel.simp    |
 matrix_swap_win_simplifies | simplify/matrix_swap_win_simplifies.map | simplify/matrix_swap_win_simplifies.simp |
@@ -205,6 +211,7 @@ neg_spec_2arg_mismatch  | simplify/neg_spec_2arg_mismatch.map  | simplify/neg_sp
 neg_spec_3arg_mismatch  | simplify/neg_spec_3arg_mismatch.map  | simplify/neg_spec_3arg_mismatch.map  | yes
 neg_time_3arg_mismatch  | simplify/neg_time_3arg_mismatch.map  | simplify/neg_time_3arg_mismatch.map  | yes
 neg_grism_different_attrs | simplify/neg_grism_different_attrs.map | simplify/neg_grism_different_attrs.map | yes
+neg_grism_different_order | simplify/neg_grism_different_order.map | simplify/neg_grism_different_order.map | yes
 neg_normmap_different_frames | simplify/neg_normmap_different_frames.map | simplify/neg_normmap_different_frames.map | yes
 neg_wcs_different_params | simplify/neg_wcs_different_params.map | simplify/neg_wcs_different_params.map | yes
 neg_sla_lone_forward    | simplify/neg_sla_lone_forward.map    | simplify/neg_sla_lone_forward.map    | yes
@@ -289,6 +296,63 @@ spec_run_inverted_mid     | simplify/spec_run_inverted_mid.map     | simplify/sp
 spec_run4_identity        | simplify/spec_run4_identity.map        | simplify/spec_run4_identity.simp        |
 time_run_identity         | simplify/time_run_identity.map         | simplify/time_run_identity.simp         |
 wcsconv_gappt_iwc_residue | simplify/wcsconv_gappt_iwc_residue.map | simplify/wcsconv_gappt_iwc_residue.simp |
+# The Mapping from WCS through pixel to IWC coordinates that astRead makes
+# with Iwc set, for a header with RA---TAN, DEC--TAN and FREQ axes, captured
+# from WcsFrame before and after astSimplify.
+fitschan_iwc_spectral     | simplify/fitschan_iwc_spectral.map     | simplify/fitschan_iwc_spectral.simp     |
+
+# The Mapping from pixel to WCS coordinates that astRead makes for a header
+# with RA---TAN, DEC--TAN and FREQ-TAB axes, the last a -TAB look-up in a
+# FITS binary table, captured from WcsFrame before and after astSimplify.
+fitschan_tab_spectral     | simplify/fitschan_tab_spectral.map     | simplify/fitschan_tab_spectral.simp     |
+
+# The Mapping from WCS through pixel to IWC coordinates that astRead makes
+# with Iwc set, for a header whose RA---TAB and DEC--TAB axes are look-ups in
+# a FITS binary table, captured from WcsFrame before and after astSimplify.
+fitschan_tab_celestial_iwc | simplify/fitschan_tab_celestial_iwc.map | simplify/fitschan_tab_celestial_iwc.simp |
+
+# The Mapping from pixel to WCS coordinates that astRead makes for an
+# alternate axis description of linear axes whose CDELT values include one a
+# few units in the last place from 1, written by a FITS-WCS write of
+# sparse.ast, captured from WcsFrame before and after astSimplify.
+fitschan_alt_diagonal_cdelt | simplify/fitschan_alt_diagonal_cdelt.map | simplify/fitschan_alt_diagonal_cdelt.simp |
+
+# A MatrixMap built in diagonal form is a unit MatrixMap when every diagonal
+# element equals 1 within astEQUAL, where one built in full form needs each to
+# be exactly 1. These merges build diagonal MatrixMaps from values a few parts
+# in 1e11 from 1 (zoommap.c and winmap.c MapMerge, WinMat and MatWin, the
+# zero-off-diagonal branch of matrixmap.c MapMerge, and MatZoom), and the
+# matzoom rows pin MatZoom, the product of a MatrixMap and a diagonal
+# MatrixMap of the zoom factor, with the ZoomMap on either side and the
+# MatrixMap inverted or not.
+diag_unit_zoom_parallel             | simplify/diag_unit_zoom_parallel.map | simplify/diag_unit_zoom_parallel.simp |
+diag_unit_win_zero_shift            | simplify/diag_unit_win_zero_shift.map | simplify/diag_unit_win_zero_shift.simp |
+diag_unit_win_then_matrix           | simplify/diag_unit_win_then_matrix.map | simplify/diag_unit_win_then_matrix.simp |
+diag_unit_matrix_then_win           | simplify/diag_unit_matrix_then_win.map | simplify/diag_unit_matrix_then_win.simp |
+diag_unit_full_matrix               | simplify/diag_unit_full_matrix.map | simplify/diag_unit_full_matrix.simp |
+diag_unit_matrix_then_zoom          | simplify/diag_unit_matrix_then_zoom.map | simplify/diag_unit_matrix_then_zoom.simp |
+diag_unit_zoom_parallel_then_matrix | simplify/diag_unit_zoom_parallel_then_matrix.map | simplify/diag_unit_zoom_parallel_then_matrix.simp |
+diag_unit_win_then_diagonal_matrix  | simplify/diag_unit_win_then_diagonal_matrix.map | simplify/diag_unit_win_then_diagonal_matrix.simp |
+matzoom_inverted_matrix             | simplify/matzoom_inverted_matrix.map | simplify/matzoom_inverted_matrix.simp |
+matzoom_zoom_then_matrix            | simplify/matzoom_zoom_then_matrix.map | simplify/matzoom_zoom_then_matrix.simp |
+matzoom_zoom_then_inverted_matrix   | simplify/matzoom_zoom_then_inverted_matrix.map | simplify/matzoom_zoom_then_inverted_matrix.simp |
+
+# The Mapping FrameSet integrity forms when SkyRefIs is set to Origin
+# through a FrameSet read from a RA---TAN, DEC--TAN header: the pixel to
+# sky Mapping followed by the conversion astConvert gives from the
+# SkyFrame before the change to the SkyFrame after it.  It needs the wider
+# tolerance: the simplified MatrixMap is MtrMult's product of the two rotation
+# matrices, and its off-diagonal elements (about 1e-3) are sums of products
+# near 1 that nearly cancel, so contracting the dot product into fused
+# multiply-adds moves them by some 50 ULP (M0 is -9.3745024080166273e-4
+# without contraction and -9.3745024080165091e-4 with it, as on arm64).
+offset_skyref_integrity | simplify/offset_skyref_integrity.map | simplify/offset_skyref_integrity.simp | astequal
+
+# An inverted SwitchMap followed by its forward copy, with different
+# forward and inverse selectors, cancels to a UnitMap (switchmap.c MapMerge
+# compares the SwitchMap with its inverted neighbour). testswitchmap.c
+# section 1, Error 26.
+switchmap_inverse_cancel_distinct_selectors | simplify/switchmap_inverse_cancel_distinct_selectors.map | simplify/switchmap_inverse_cancel_distinct_selectors.simp |
 
 # Captured differential-coverage fixtures (2026-06-29, auto-selected).
 cap_cmpmap_01            | simplify/cap_cmpmap_01.map | simplify/cap_cmpmap_01.simp |
@@ -355,6 +419,7 @@ cap_winmap_03            | simplify/cap_winmap_03.map | simplify/cap_winmap_03.s
 cap_winmap_04            | simplify/cap_winmap_04.map | simplify/cap_winmap_04.simp |
 cap_xphmap_01            | simplify/cap_xphmap_01.map | simplify/cap_xphmap_01.simp |
 cap_xphmap_02            | simplify/cap_xphmap_02.map | simplify/cap_xphmap_02.simp |
+cap_xphmap_03            | simplify/cap_xphmap_03.map | simplify/cap_xphmap_03.simp |
 cap_zoommap_01           | simplify/cap_zoommap_01.map | simplify/cap_zoommap_01.simp |
 cap_zoommap_02           | simplify/cap_zoommap_02.map | simplify/cap_zoommap_02.simp |
 cap_zoommap_03           | simplify/cap_zoommap_03.map | simplify/cap_zoommap_03.simp |
@@ -404,6 +469,7 @@ neg_box_series                     | simplify/neg_box_series.map | simplify/neg_
 neg_box_parallel_nonregion         | simplify/neg_box_parallel_nonregion.map | simplify/neg_box_parallel_nonregion.map | yes
 neg_interval_series                | simplify/neg_interval_series.map | simplify/neg_interval_series.map | yes
 neg_interval_parallel_nonregion    | simplify/neg_interval_parallel_nonregion.map | simplify/neg_interval_parallel_nonregion.map | yes
+neg_interval_unbounded_pointlist   | simplify/neg_interval_unbounded_pointlist.map | simplify/neg_interval_unbounded_pointlist.map | yes
 selectormap_region_simplify_real     | simplify/selectormap_region_simplify_real.map | simplify/selectormap_region_simplify_real.simp |
 neg_selectormap_series_upper         | simplify/neg_selectormap_series_upper.map | simplify/neg_selectormap_series_upper.map | yes
 neg_selectormap_series_lower         | simplify/neg_selectormap_series_lower.map | simplify/neg_selectormap_series_lower.map | yes
@@ -436,6 +502,24 @@ unitnormmap_shift_merge_tail             | simplify/unitnormmap_shift_merge_tail
 winmap_swap_to_zoom          | simplify/winmap_swap_to_zoom.map | simplify/winmap_swap_to_zoom.simp |
 chebymap_inverse_cancel            | simplify/chebymap_inverse_cancel.map | simplify/chebymap_inverse_cancel.simp |
 neg_chebymap_standalone            | simplify/neg_chebymap_standalone.map | simplify/neg_chebymap_standalone.map | yes
+# neg_polymap_unused_input: a forward-only PolyMap whose outputs both ignore the
+# second input.  Nothing to simplify; it is here so the transform oracle records
+# the iterative inverse of a PolyMap whose Jacobian has a column with no terms,
+# which must give bad positions rather than an error.
+neg_polymap_unused_input           | simplify/neg_polymap_unused_input.map | simplify/neg_polymap_unused_input.map | yes
+# neg_chebymap_iterinverse_2d: a degree-3 2-D ChebyMap on [-2048, 2048]^2 with
+# the iterative inverse selected.  Nothing to simplify; it is here so the
+# transform oracle records a bounded ChebyMap iterative inverse that converges at
+# every sampled point.
+neg_chebymap_iterinverse_2d        | simplify/neg_chebymap_iterinverse_2d.map | simplify/neg_chebymap_iterinverse_2d.map | yes
+# neg_chebymap_iterinverse_3d: a degree-2 3-D ChebyMap on [-8, 8]^3 with the
+# iterative inverse selected, so the oracle also records the three-dimensional
+# bounded iteration.
+neg_chebymap_iterinverse_3d        | simplify/neg_chebymap_iterinverse_3d.map | simplify/neg_chebymap_iterinverse_3d.map | yes
+# neg_polymap_iterinverse_3d: a degree-2 3-D PolyMap with the iterative inverse
+# selected, so the oracle records the unbounded PolyMap iteration in three
+# dimensions with a Jacobian that is well conditioned everywhere.
+neg_polymap_iterinverse_3d         | simplify/neg_polymap_iterinverse_3d.map  | simplify/neg_polymap_iterinverse_3d.map  | yes
 interval_nullregion_merge          | simplify/interval_nullregion_merge.map | simplify/interval_nullregion_merge.simp |
 interval_pointlist_merge           | simplify/interval_pointlist_merge.map | simplify/interval_pointlist_merge.simp |
 interval_unc_fillfactor_merge      | simplify/interval_unc_fillfactor_merge.map | simplify/interval_unc_fillfactor_merge.simp |
@@ -493,6 +577,7 @@ rate_inner_reduce_series          | simplify/rate_inner_reduce_series.map | simp
 rate_inner_reduce_lone            | simplify/rate_inner_reduce_lone.map | simplify/rate_inner_reduce_lone.simp |
 cheby_linear_lone_reduce          | simplify/cheby_linear_lone_reduce.map | simplify/cheby_linear_lone_reduce.simp |
 neg_cheby_quadratic_no_reduce     | simplify/neg_cheby_quadratic_no_reduce.map | simplify/neg_cheby_quadratic_no_reduce.map | yes
+cheby_large_offset                | simplify/cheby_large_offset.map | simplify/cheby_large_offset.simp |
 wcs_unknown_lone_reduce           | simplify/wcs_unknown_lone_reduce.map | simplify/wcs_unknown_lone_reduce.simp |
 neg_wcs_tan_no_reduce             | simplify/neg_wcs_tan_no_reduce.map | simplify/neg_wcs_tan_no_reduce.map | yes
 cap_deep_nest_zoom                | simplify/cap_deep_nest_zoom.map | simplify/cap_deep_nest_zoom.simp |
@@ -507,7 +592,9 @@ cap_cmpperm_resume_inv            | simplify/cap_cmpperm_resume_inv.map | simpli
 cap_cheby_consolidate             | simplify/cap_cheby_consolidate.map | simplify/cap_cheby_consolidate.simp |
 cap_box_permmap_const             | simplify/cap_box_permmap_const.map | simplify/cap_box_permmap_const.simp |
 cap_box_permmap_null              | simplify/cap_box_permmap_null.map | simplify/cap_box_permmap_null.simp |
+cap_box_permmap_null_first        | simplify/cap_box_permmap_null_first.map | simplify/cap_box_permmap_null_first.simp |
 cap_box_permmap_nonbidi           | simplify/cap_box_permmap_nonbidi.map | simplify/cap_box_permmap_nonbidi.map |
+neg_circle_cmpframe_sky_second    | simplify/neg_circle_cmpframe_sky_second.map | simplify/neg_circle_cmpframe_sky_second.map | yes
 cap_poly_unc_frame                | simplify/cap_poly_unc_frame.map | simplify/cap_poly_unc_frame.simp |
 cap_poly_bent_edges               | simplify/cap_poly_bent_edges.map | simplify/cap_poly_bent_edges.simp |
 cap_poly_bend_allowed             | simplify/cap_poly_bend_allowed.map | simplify/cap_poly_bend_allowed.simp |
@@ -519,6 +606,8 @@ neg_unitnormmap_nonunit_scale     | simplify/neg_unitnormmap_nonunit_scale.map |
 neg_cmpmap_mode_mismatch          | simplify/neg_cmpmap_mode_mismatch.map | simplify/neg_cmpmap_mode_mismatch.map | yes
 neg_win_cmpmap_split_no_simplify  | simplify/neg_win_cmpmap_split_no_simplify.map | simplify/neg_win_cmpmap_split_no_simplify.map | yes
 neg_poly_different_coeffs         | simplify/neg_poly_different_coeffs.map | simplify/neg_poly_different_coeffs.map | yes
+neg_poly_different_inverse_coeffs | simplify/neg_poly_different_inverse_coeffs.map | simplify/neg_poly_different_inverse_coeffs.map | yes
+poly_fitted_inverse_cancel        | simplify/poly_fitted_inverse_cancel.map | simplify/poly_fitted_inverse_cancel.simp |
 
 # Fixtures adopted from the Rust port's Region and simplify parity work.
 # Their constructors are in gen_simplify_fixtures.c; see the group
@@ -532,6 +621,8 @@ cefit_circle_to_ellipse                | simplify/cefit_circle_to_ellipse.map | 
 cefit_ellipse_to_circle                | simplify/cefit_ellipse_to_circle.map | simplify/cefit_ellipse_to_circle.simp |
 defunc_cmpregion_component_unc         | simplify/defunc_cmpregion_component_unc.map | simplify/defunc_cmpregion_component_unc.simp |
 defunc_interval_unbounded              | simplify/defunc_interval_unbounded.map | simplify/defunc_interval_unbounded.simp |
+defunc_interval_point_at_origin        | simplify/defunc_interval_point_at_origin.map | simplify/defunc_interval_point_at_origin.simp |
+defunc_pointlist_origin_axis           | simplify/defunc_pointlist_origin_axis.map | simplify/defunc_pointlist_origin_axis.simp |
 defunc_nullregion_2d                   | simplify/defunc_nullregion_2d.map | simplify/defunc_nullregion_2d.simp |
 defunc_prism_box_interval              | simplify/defunc_prism_box_interval.map | simplify/defunc_prism_box_interval.simp |
 merge_box_fillfactor_product           | simplify/merge_box_fillfactor_product.map | simplify/merge_box_fillfactor_product.simp |

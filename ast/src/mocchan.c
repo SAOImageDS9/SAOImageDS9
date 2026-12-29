@@ -80,6 +80,20 @@ f     The MocChan class does not define any new routines beyond those
 *        Original version.
 *     8-APR-2026 (TIMJ):
 *        Fix copying of non-null-terminated output lines supplied to Sink1.
+*     9-OCT-2026 (TIMJ):
+*        Dump: explain the historically reversed MocEnc names in the
+*        comments, retaining the encoding for backwards compatibility
+*        with existing dumps and readers.
+*        astLoadMocChan: apply MocLineLen through its setter, as every
+*        other attribute is, so that a negative value read from a dump
+*        becomes zero rather than a huge buffer length.
+*     10-DEC-2026 (TIMJ):
+*        Write: obtain the MocChan pointer before testing the Object class, so
+*        that writing an Object that is not a Moc does not use it unset.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -128,7 +142,10 @@ f     The MocChan class does not define any new routines beyond those
 
 /* Module Variables. */
 /* ================= */
-/* Text values used to represent MocFormat values externally. */
+/* Text values used to represent MocFormat in native dumps. These names
+   were historically reversed in both Dump and astLoadMocChan, so the
+   two mistakes cancelled out. Preserve this order for compatibility
+   with existing dumps and readers; the public MocFormat is unaffected. */
 static const char *xencod[8] = { JSON_STRING, STRING_STRING };
 
 /* Pointers to parent class methods which are extended by this class. */
@@ -144,13 +161,11 @@ static int class_check;
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(MocChan)
+astMAKE_INITGLOBALS(MocChan) {
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(MocChan,Class_Init)
@@ -540,13 +555,13 @@ void astInitMocChanVtab_(  AstMocChanVtab *vtab, const char *name, int *status )
    object = (AstObjectVtab *) vtab;
    channel = (AstChannelVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
    channel->Write = Write;
@@ -1074,12 +1089,12 @@ static int Write( AstChannel *this_channel, AstObject *object, int *status ) {
 /* Check the global error status. */
    if ( !astOK ) return ret;
 
+/* Obtain a pointer to the MocChan structure. */
+   this = (AstMocChan *) this_channel;
+
 /* This class can only write out Mocs */
    if( astIsAMoc( object ) ) {
       moc = (AstMoc *) object;
-
-/* Obtain a pointer to the MocChan structure. */
-      this = (AstMocChan *) this_channel;
 
 /* See if we should use JSON encoding. If not, we use string encoding. */
       if( astGetMocFormat( this ) == JSON_FORMAT ) {
@@ -1277,7 +1292,10 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
    set = TestMocFormat( this, status );
    ival = set ? GetMocFormat( this, status ) : astGetMocFormat( this );
    if( ival > UNKNOWN_FORMAT && ival <= MAX_FORMAT ) {
-      astWriteString( channel, "MocEnc", set, 1, xencod[ival], "Format" );
+      astWriteString( channel, "MocEnc", set, 1, xencod[ival],
+                      ival == STRING_FORMAT ?
+                      "JSON means STRING (backwards compatibility)" :
+                      "STRING means JSON (backwards compatibility)" );
    } else {
       astWriteString( channel, "MocEnc", set, 1, UNKNOWN_STRING, "Format" );
    }
@@ -2055,6 +2073,8 @@ AstMocChan *astLoadMocChan_( void *mem, size_t size,
 /* MocLineLen */
 /* --------- */
       new->moclinelen = astReadInt( channel, "moclln", -INT_MAX );
+      if ( TestMocLineLen( new, status ) ) SetMocLineLen( new,
+                                                      new->moclinelen, status );
    }
 
 /* If an error occurred, clean up by deleting the new MocChan. */

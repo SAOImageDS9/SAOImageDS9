@@ -1,5 +1,5 @@
 ## Process this file with automake to produce Makefile.in
-SUBDIRS = ast_tester
+SUBDIRS = ast_tester perf
 
 ACLOCAL_AMFLAGS = -I m4
 
@@ -239,6 +239,7 @@ AST_H_FILES_TAIL = \
                    src/stcobsdatalocation.h \
              src/timeframe.h \
        src/channel.h \
+          src/yaml_backend.h \
           src/yamlchan.h \
           src/fitschan.h \
           src/mocchan.h \
@@ -354,23 +355,15 @@ STAR_PAL_FILES = \
     pal/palAmpqk.c \
     pal/palCaldj.c \
     pal/palDat.c \
-    pal/palDe2h.c \
     pal/palDeuler.c \
-    pal/palDh2e.c \
     pal/palDjcal.c \
     pal/palDmat.c \
     pal/palDrange.c \
-    pal/palDs2tp.c \
-    pal/palDtp2s.c \
-    pal/palDtps2c.c \
     pal/palDtt.c \
     pal/palEcmat.c \
     pal/palEqgal.c \
     pal/palEtrms.c \
     pal/palEvp.c \
-    pal/palFk45z.c \
-    pal/palFk524.c \
-    pal/palFk54z.c \
     pal/palGaleq.c \
     pal/palGalsup.c \
     pal/palMappa.c \
@@ -390,8 +383,9 @@ STAR_PAL_FILES = \
     pal/palmac.h
 
 ERFA_FILES = \
-    erfa/00READ.ME \
     erfa/erfa.h \
+    erfa/erfadatextra.h \
+    erfa/erfaextra.h \
     erfa/erfam.h \
     erfa/a2af.c \
     erfa/a2tf.c \
@@ -440,6 +434,7 @@ ERFA_FILES = \
     erfa/epv00.c \
     erfa/eqeq94.c \
     erfa/era00.c \
+    erfa/erfadatextra.c \
     erfa/fad03.c \
     erfa/fae03.c \
     erfa/faf03.c \
@@ -454,7 +449,10 @@ ERFA_FILES = \
     erfa/fasa03.c \
     erfa/faur03.c \
     erfa/fave03.c \
+    erfa/fk45z.c \
+    erfa/fk524.c \
     erfa/fk52h.c \
+    erfa/fk54z.c \
     erfa/fk5hip.c \
     erfa/fk5hz.c \
     erfa/fw2m.c \
@@ -599,13 +597,12 @@ CMINPACK_FILES = \
     cminpack/qrsolv.c
 
 # Scripts are not distributed by default, on the grounds that they might be
-# derived objects.  ast_link, ast_link_adam and ast_cpp are exactly that --
-# configure generates all three (see AC_CONFIG_FILES) -- so they must not be
-# distributed: ast_link_adam alone bakes in the --with-external-pal,
+# derived objects.  ast_link and ast_link_adam are exactly that -- configure
+# generates both (see AC_CONFIG_FILES) -- so they must not be distributed:
+# ast_link_adam alone bakes in the --with-external-pal,
 # --with-external-cminpack and --without-yaml choices of whoever ran
 # `make dist'.  makeh is a real source file and does ship.
 bin_SCRIPTS = ast_link ast_link_adam
-noinst_SCRIPTS = ast_cpp
 dist_noinst_SCRIPTS = $(srcdir)/makeh
 
 # Headers required by library users.  Both of the following lines
@@ -687,6 +684,7 @@ lib_LTLIBRARIES = \
     libast_grf_3.2.la \
     libast_grf_5.6.la \
     libast_grf_log.la \
+    libast_grf3d_log.la \
     libast_pgplot.la \
     libast_pgplot3d.la
 
@@ -700,11 +698,9 @@ stardocs_DATA = @STAR_LATEX_DOCUMENTATION@
 dist_starnews_DATA = ast.news
 dist_pkgdata_DATA = COPYING
 
-if !NOYAML
-yaml = -DYAML
-else
-yaml =
-endif
+# -DYAML or -DFYAML (or empty), depending on which backend AST_CHECK_YAML
+# selected; this is the macro yaml_backend.h switches on.
+yaml = @AST_YAML_DEFINE@
 
 # Ensure generated headers in the build tree (object.h, version.h, f77.h)
 # are found in out-of-source builds.
@@ -751,21 +747,40 @@ libast_la_SOURCES = \
     $(WCSLIB_FILES)
 libast_la_LDFLAGS = -version-info @version_info@
 
+#  The trigonometric, polynomial and spline kernels, which need compiler options of
+#  their own (see configure.ac).  Automake cannot give options to some of the
+#  source files of a library, so they are a convenience library that is folded
+#  into libast.
+libast_vmath_la_SOURCES = src/vmath.c src/vmath.h src/vmath_build.h \
+    src/vpoly.c src/vpoly.h src/vspline.c src/vspline.h
+if !NOPIC
+libast_vmath_la_CFLAGS = $(VMATH_CFLAGS) $(AM_CFLAGS) -prefer-pic
+else
+libast_vmath_la_CFLAGS = $(VMATH_CFLAGS) $(AM_CFLAGS)
+endif
+
+#  Automake puts the user's CFLAGS after the options above. Add the options
+#  again after them, as an option such as -funsafe-math-optimizations would
+#  otherwise win, and the kernels would give wrong results. "override" does it
+#  for a CFLAGS given to make as well. The target is a pattern because Automake
+#  would take a line that names the object for a rule that replaces its own.
+src/libast_vmath_la-%.lo: override CFLAGS += $(VMATH_CFLAGS)
+
 # Ensure libast links against libraries containing functions used within
 # libast. If AST is configured --with-external-pal, then the internal
 # libast_pal library will be empty, and we link to an external PAL
 # library instead. Do the same for cminpack
 if EXTERNAL_PAL
 if EXTERNAL_CMINPACK
-libast_la_LIBADD =  -lpal -lcminpack $(LIBM)
+libast_la_LIBADD =  libast_vmath.la -lpal -lcminpack $(LIBM)
 else
-libast_la_LIBADD = -lpal libast_cminpack.la $(LIBM)
+libast_la_LIBADD = libast_vmath.la -lpal libast_cminpack.la $(LIBM)
 endif
 else
 if EXTERNAL_CMINPACK
-libast_la_LIBADD =  libast_pal.la -lcminpack $(LIBM)
+libast_la_LIBADD =  libast_vmath.la libast_pal.la -lcminpack $(LIBM)
 else
-libast_la_LIBADD = libast_pal.la libast_cminpack.la $(LIBM)
+libast_la_LIBADD = libast_vmath.la libast_pal.la libast_cminpack.la $(LIBM)
 endif
 endif
 
@@ -821,6 +836,8 @@ libast_grf_5_6_la_LDFLAGS = -version-info @version_info@
 #  Used by the testgrid test program to capture astGrid output for comparison.
 libast_grf_log_la_SOURCES = src/grf_log.c src/grf_log.h
 libast_grf_log_la_LDFLAGS = -version-info @version_info@
+libast_grf3d_log_la_SOURCES = src/grf3d_log.c src/grf3d_log.h
+libast_grf3d_log_la_LDFLAGS = -version-info @version_info@
 
 #  The graphics module that uses PGPLOT for 2D graphical output.
 libast_pgplot_la_SOURCES = $(GRF_PGPLOT_SOURCES)
@@ -847,6 +864,10 @@ CLEANFILES = AST_PAR ast.h
 else
 CLEANFILES = ast.h
 endif
+
+# Files generated by makeh--this is normally cleaned up by makeh itself,
+# but is included in case the build was interrupted here.
+CLEANFILES += ast.h.tmp*
 
 # Special cases start here
 
@@ -896,10 +917,14 @@ if !STARLINK_BUILD
 if PREDIST_BUILD
 AST_MESSGEN = star_compat/messgen
 CLEANFILES += $(AST_MESSGEN)
+# messgen.c is vendored upstream code; suppress its -Wformat-overflow
+# -Wunused-value warnings
+MESSGEN_CFLAGS = -Wno-format-overflow -Wno-unused-value
 
 $(AST_MESSGEN): $(srcdir)/star_compat/messgen.c
 	$(AM_V_at)$(MKDIR_P) star_compat
 	$(AM_V_GEN)$(CC_FOR_BUILD) $(CFLAGS_FOR_BUILD) $(LDFLAGS_FOR_BUILD) \
+	$(MESSGEN_CFLAGS) \
 	    -o $@ $(srcdir)/star_compat/messgen.c
 
 ast_err.h AST_ERR: $(srcdir)/ast_err.msg $(AST_MESSGEN)
@@ -958,9 +983,12 @@ EXTRA_DIST += \
 # before distribution, but since it's generated from other distributed
 # files, it's more robust to distribute makeh and make ast.h on the
 # build host.
+#
+# makeh runs $(CPP), the same pre-processor the rest of the build uses,
+# since the result depends on its config.h and built-in macros.
 ast.h: $(AST_H_FILES_HEAD) ast_err.h $(AST_H_FILES_TAIL) $(srcdir)/makeh config.h
-	@PERL@ $(srcdir)/makeh -s $(srcdir) -b $(top_builddir) \
-	    $(AST_H_FILES_HEAD) ast_err.h $(AST_H_FILES_TAIL) >$@
+	CPP='$(CPP)' @PERL@ $(srcdir)/makeh -s $(srcdir) -b $(top_builddir) \
+	    -o $@ $(AST_H_FILES_HEAD) ast_err.h $(AST_H_FILES_TAIL)
 
 # AST_ERR and ast_err.h are `generated source files', and so must be
 # generated before any other compilations are done.  Note that these
@@ -1103,7 +1131,7 @@ endif
 
 # Installation check
 
-noinst_LTLIBRARIES =
+noinst_LTLIBRARIES = libast_vmath.la
 
 test: install
 	cd ast_tester && STARLINK=@STARLINK@ PGPLOT_DIR=@STARLINK@/bin FFLAGS="@STAR_FFLAGS_TEST@" ./ast_tester -nd
@@ -1138,9 +1166,9 @@ dist-hook:
 	$(MAKE) $(AM_MAKEFLAGS) distdir="$(distdir)" dist-check-tracked
 
 #  The lists above say what to ship; this checks what actually arrived.  Every
-#  file git tracks under cmake/, ast_tester/ and src/, bar the exclusions below,
-#  must be in the tarball -- otherwise the tarball configures and then fails to
-#  build, which is how cmake/run_simplify_noop_test.cmake and
+#  file git tracks under cmake/, ast_tester/, perf/ and src/, bar the exclusions
+#  below, must be in the tarball -- otherwise the tarball configures and then
+#  fails to build, which is how cmake/run_simplify_noop_test.cmake and
 #  ast_tester/testimmutable.c each survived as far as a full distcheck before
 #  anyone noticed.  Checking every tracked file, rather than the extensions the
 #  dist-hook patterns happen to match, is what makes this catch a kind of file
@@ -1198,7 +1226,7 @@ fulldist:
 dist-check-tracked:
 	@test -d "$(top_srcdir)/.git" || exit 0; \
 	tracked=`cd "$(top_srcdir)" && \
-	    git ls-files cmake ast_tester src $(DIST_CHECK_EXCLUDE)`; \
+	    git ls-files cmake ast_tester perf src $(DIST_CHECK_EXCLUDE)`; \
 	missing=; \
 	for rel in $$tracked; do \
 	    test -e "$(distdir)/$$rel" || missing="$$missing $$rel"; \

@@ -1,0 +1,2 @@
+AST only supports topocentric sky frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+Ignoring a velocity sub-phrase found in an STC-S description.

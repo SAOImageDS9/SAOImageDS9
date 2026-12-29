@@ -1,0 +1,61 @@
+<FrameSet xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Set of inter-related coordinate systems-->
+   <_attribute name="Title" value="ICRS coordinates" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="2" desc="Number of coordinate axes" default="true"/>
+   <_attribute name="Domain" value="SKY" desc="Coordinate system domain" default="true"/>
+   <_attribute name="Epoch" value="2000" desc="Julian epoch of observation" default="true"/>
+   <_attribute name="Lbl1" value="Right ascension" desc="Label for axis 1" default="true"/>
+   <_attribute name="Lbl2" value="Declination" desc="Label for axis 2" default="true"/>
+   <_attribute name="System" value="ICRS" desc="Coordinate system type" default="true"/>
+   <_attribute name="Uni1" value="hh:mm:ss.s" desc="Units for axis 1" default="true"/>
+   <_attribute name="Uni2" value="ddd:mm:ss" desc="Units for axis 2" default="true"/>
+   <_attribute name="Dir1" value="0" desc="Plot axis 1 in reverse direction" default="true"/>
+   <_attribute name="Bot2" value="-1.5707963267948966" desc="Lowest legal axis value" default="true"/>
+   <_attribute name="Top2" value="1.5707963267948966" desc="Highest legal axis value" default="true"/>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="Nframe" value="2" desc="Number of Frames in FrameSet"/>
+   <_attribute name="Base" value="1" desc="Index of base Frame" default="true"/>
+   <_attribute name="Currnt" value="2" desc="Index of current Frame"/>
+   <_attribute name="Lnk2" value="1" desc="Node 2 is derived from node 1"/>
+   <Frame label="Frm1" desc="Frame number 1">
+      <!--Coordinate system description-->
+      <_attribute name="Title" value="A new title" desc="Title of coordinate system"/>
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <_attribute name="Lbl1" value="Axis 1" desc="Label for axis 1" default="true"/>
+      <_attribute name="Lbl2" value="Axis 2" desc="Label for axis 2" default="true"/>
+      <Axis label="Ax1" desc="Axis number 1">
+         <!--Coordinate axis-->
+      </Axis>
+      <Axis label="Ax2" desc="Axis number 2">
+         <!--Coordinate axis-->
+      </Axis>
+   </Frame>
+   <SkyFrame label="Frm2" desc="Frame number 2">
+      <!--Description of celestial coordinate system-->
+      <_attribute name="Title" value="ICRS coordinates" desc="Title of coordinate system" default="true"/>
+      <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+      <_attribute name="Domain" value="SKY" desc="Coordinate system domain" default="true"/>
+      <_attribute name="Epoch" value="2000" desc="Julian epoch of observation" default="true"/>
+      <_attribute name="Lbl1" value="Right ascension" desc="Label for axis 1" default="true"/>
+      <_attribute name="Lbl2" value="Declination" desc="Label for axis 2" default="true"/>
+      <_attribute name="System" value="ICRS" desc="Coordinate system type" default="true"/>
+      <_attribute name="Uni1" value="hh:mm:ss.s" desc="Units for axis 1" default="true"/>
+      <_attribute name="Uni2" value="ddd:mm:ss" desc="Units for axis 2" default="true"/>
+      <_attribute name="Dir1" value="0" desc="Plot axis 1 in reverse direction" default="true"/>
+      <_attribute name="Bot2" value="-1.5707963267948966" desc="Lowest legal axis value" default="true"/>
+      <_attribute name="Top2" value="1.5707963267948966" desc="Highest legal axis value" default="true"/>
+      <SkyAxis label="Ax1" desc="Axis number 1">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <SkyAxis label="Ax2" desc="Axis number 2">
+         <!--Celestial coordinate axis-->
+      </SkyAxis>
+      <_isa class="Frame" desc="Coordinate system description"/>
+      <_attribute name="SkyTol" value="0.001" desc="Smallest significant separation [arc-sec]" default="true"/>
+   </SkyFrame>
+   <UnitMap label="Map2" desc="Mapping between nodes 1 and 2">
+      <!--Unit (null) Mapping-->
+      <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   </UnitMap>
+</FrameSet>

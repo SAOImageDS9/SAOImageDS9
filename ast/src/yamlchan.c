@@ -131,6 +131,479 @@ f     The YamlChan class does not define any new routines beyond those
 *        Add support for reading and writing the gwcs/fitswcs_imaging
 *        transform. A fitswcs_imaging that was read from ASDF is written
 *        back out as a fitswcs_imaging; other Mappings are not.
+*     30-SEP-2026 (TIMJ):
+*        - Record a flat sequence of ndarray values as a one-dimensional
+*        array when reading. It was left with no dimensions, so a
+*        polynomial of one input written by this class could not be read
+*        back, and ReadPoly then read past the end of its coefficients.
+*        - Stop ReadPoly indexing the coefficient array when it could not
+*        be read or has the wrong number of dimensions.
+*        - Check a polynomial's domain and window by their number of
+*        [lower,upper] pairs rather than by the dimensions of the array
+*        holding them. The one-pair domain of a polynomial of one input,
+*        written as a list holding one pair, was rejected as the wrong
+*        length.
+*        - Take the power of the only input of a polynomial of one input
+*        from each coefficient's position in its one-dimensional array.
+*        The row index was used, which is always zero, so such a
+*        polynomial read as a constant.
+*        - Write the coefficients of a polynomial of one input as a
+*        one-dimensional ndarray, and give a polynomial of two inputs at
+*        least two columns. A KeyMap cannot tell a one-element vector
+*        from a scalar, so a column of single coefficients was written as
+*        a flat list, which reads back as a polynomial of one input under
+*        a domain of two axes.
+*     16-NOV-2026 (TIMJ):
+*        PutIntoKeyMap: allocate memory for the name under which a repeated
+*        key is stored, which was made in 100 characters whatever the
+*        length of the key. GetTime: do not write beyond the end of the
+*        buffer when a prefix is added to an epoch value.
+*     27-NOV-2026 (TIMJ):
+*        Report that an ndarray has no "data" entry directly. The reader
+*        fell back to reading the ndarray itself as a sequence, which
+*        always failed with a message about the ndarray's type.
+*     7-DEC-2026 (TIMJ):
+*        Write a polynomial of one input that has a single coefficient
+*        with two, so that its coefficients form a sequence rather than a
+*        scalar. The ASDF ndarray schema requires a sequence for inline
+*        data, and a KeyMap cannot tell a vector of one element from a
+*        scalar.
+*     10-DEC-2026 (TIMJ):
+*        Write and read the AZP projection, not SZP, as the ASDF
+*        zenithal_perspective transform. WriteFrame: return NULL for a Frame
+*        with no ASDF equivalent. Do not crash on a rotate3d, wcs or time in
+*        an ASDF file that is invalid. FmtDouble: return NULL if no buffer is
+*        supplied. Initialise variables in Read, Write, IsA<Class>, IsPolyMap
+*        and ReadYAMLEvent that the compilers cannot prove assigned, compare
+*        character counts with lengths as unsigned values, copy the bad-value
+*        string with memcpy and an explicit length, and remove the unused
+*        lines_written counter of non-thread-safe builds.
+*     11-DEC-2026 (TIMJ):
+*        ReadStep: report an error for a step with a null transform that
+*        is not the last step, as for a missing transform. Such a step
+*        left a null Mapping that crashed ReadWcs. ReadWcs: a wcs with
+*        a single step treats it as the last step.
+*     12-DEC-2026 (TIMJ):
+*        ReadCompose, ReadConcatenate: stop if the forward transforms cannot be
+*        read. A missing or empty forward list, or one holding values that are
+*        not transforms, crashed the reader after the error was reported.
+*     12-DEC-2026 (TIMJ):
+*        ReadFixInputs: report an error for a key that is repeated or is not
+*        the index of an input of the transform, either of which wrote outside
+*        the PermMap arrays, and do not use the forward transforms if they
+*        cannot be read, as the KeyMap pointers then annulled were never set.
+*     12-DEC-2026 (TIMJ):
+*        ReadPoly: report an error for a coefficients list of more rows than
+*        the fixed coefficients array holds, which overflowed it.
+*     12-DEC-2026 (TIMJ):
+*        ReadTransform: when folding a PermMap with an explicit inverse PermMap
+*        that has more outputs than inputs, use only the inperm array the
+*        inverse PermMap stores, which was read beyond its end. It is extended
+*        only if it copies each input from the output of the same index, as
+*        when no array is stored; otherwise the two PermMaps are kept in a
+*        TranMap.
+*     12-DEC-2026 (TIMJ):
+*        ReadPoly: for a polynomial of one input with a window, test only the
+*        first elements of the window bounds, the only ones set. The test read
+*        unset values, so whether the domain was given to the ChebyMap directly
+*        or through a WinMap depended on them.
+*     12-DEC-2026 (TIMJ):
+*        ReadRemapAxes: report an error for a mapping index that is negative or
+*        not less than MXDIM, which indexed outside the inperm array.
+*        ReadDivide: initialise the forward KeyMap pointers, which were
+*        annulled unset after an error. ReadCelestialFrame: do not use the
+*        units unless there are two, as the unit array is not filled otherwise.
+*        ReadSequence, GetSequence: return no values after an error, as
+*        documented, since ReadPoly read a ragged domain or window beyond its
+*        end; and ReadSequence stores no more than mxdim dimensions, which a
+*        ragged array with too many axes exceeded.
+*     12-DEC-2026 (TIMJ):
+*        ReadSkyProjection: do nothing more after the class test has reported
+*        an unsupported version of a sky projection. The class test passes
+*        such a projection, and the class it then got was NULL, so a
+*        fitswcs_imaging whose projection has such a version crashed.
+*        ReadFrame: the same, for a frame.
+*     12-DEC-2026 (TIMJ):
+*        ReadSequence: copy the rows of an array in the order of their
+*        indices. They were copied in alphabetical order of their keys, so an
+*        array of more than ten rows was read with "data_10" and "data_11"
+*        before "data_2".
+*     13-DEC-2026 (TIMJ):
+*        SimplifyAsdf: write a compose whose transforms all cancel or are
+*        identities as an identity transform. It cloned the first element
+*        of the empty list that remained, a null pointer, so a FrameSet with
+*        a UnitMap between two SkyFrames crashed when written.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfCompose, WriteAsdfConcatenate: initialise the component
+*        KeyMap pointers, which were annulled unset when a component was
+*        neither a KeyMap nor a Mapping.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfStep: return NULL, without an error, when the step's
+*        Mapping cannot be written, as WriteMapping does. The missing
+*        transform was passed on to AddR2D and SimplifyAsdf, which crashed
+*        or reported an error.
+*     13-DEC-2026 (TIMJ):
+*        WritePermMap: for an inverted PermMap, use the InPerm array, from
+*        an uninverted copy. The OutPerm array was used, with the numbers
+*        of inputs and outputs of the inverted PermMap, so a PermMap with
+*        more outputs than inputs was read beyond the end of its array, and
+*        an inverted PermMap was written with the wrong permutation.
+*     13-DEC-2026 (TIMJ):
+*        WritePermMap: write an output with a negative index as AST__BAD
+*        when the PermMap has no constants, as the PermMap gives. The
+*        missing constants array was read.
+*     13-DEC-2026 (TIMJ):
+*        AstYamlWriter: give the sink whole lines only, holding the text
+*        after the last newline of each buffer until the newline that ends
+*        it arrives. The text at the end of each buffer was written as a
+*        line of its own, so a document longer than the emitter's 16 KB
+*        buffer was broken mid-line where the buffer was flushed, and could
+*        not be read back, and every document ended with an empty line.
+*        EndYamlDoc writes any text left without a newline.
+*     13-DEC-2026 (TIMJ):
+*        FmtDouble: write AST__BAD and NaN as ".nan" and the infinities as
+*        ".inf" and "-.inf", as YAML 1.1 spells them, and put the ".0" that
+*        makes a value a floating point value in the mantissa ("1.0e+20").
+*        They were written "<bad>.0", "nan.0", "inf.0" and "1e+20.0",
+*        which no YAML reader, this one included, takes to be numbers.
+*        ReadYAMLEvent: read the YAML 1.1 spellings of NaN, as AST__BAD,
+*        and of the infinities, read a number with an exponent or too
+*        large for an integer as a floating point value, and read "nan"
+*        and "inf" as strings. YAML 1.1 takes a number with an exponent
+*        but no decimal point to be a string; reading it as a floating
+*        point value is an extension, as in YAML 1.2's core schema. A number with an exponent but no decimal
+*        point, or "nan" or "inf", was converted to an integer, which is
+*        undefined for a value out of range or not a number.
+*     13-DEC-2026 (TIMJ):
+*        WriteZoomMap: write the factor an inverted ZoomMap applies, the
+*        reciprocal of its Zoom attribute. Zoom itself was written, so an
+*        inverted ZoomMap was written as the ZoomMap it inverts, although
+*        the name given to an angle conversion honoured the inversion.
+*     13-DEC-2026 (TIMJ):
+*        ReadYAMLEvent: read a hexadecimal number with a fraction, such as
+*        "0x1.8p0", as a floating point value. It was read as an integer,
+*        since an "e" in a hexadecimal number is a digit, not an exponent,
+*        and a decimal point was disregarded along with it.
+*     13-DEC-2026 (TIMJ):
+*        ReadYAMLEvent: read a quoted YAML spelling of NaN or of an
+*        infinity, such as '.nan', as a string. Only a plain scalar so
+*        spelt is a number.
+*     13-DEC-2026 (TIMJ):
+*        WriteZoomMap: choose the name of an angle conversion by testing
+*        the Zoom attribute, swapping the direction for an inverted
+*        ZoomMap, as before the factor written for an inverted ZoomMap
+*        became the reciprocal of Zoom. The reciprocal was tested, which
+*        missed an inverted ZoomMap whose Zoom is within the tolerance of
+*        AST__DR2D but whose reciprocal is not within the tighter
+*        tolerance of AST__DD2R.
+*     13-DEC-2026 (TIMJ):
+*        Add a copy constructor, which gives the copy none of the state of
+*        a read or write in progress and an empty cache of reference
+*        Mappings. A copy shared the input line buffer, the output line
+*        buffer and the cache with the original, so deleting either freed
+*        memory the other still used.
+*     13-DEC-2026 (TIMJ):
+*        Store1I: mark a vector of one element, which WriteYamlEntry now
+*        writes as a sequence. A remap_axes transform with one output was
+*        written with a scalar mapping, which the ASDF schema does not
+*        allow and astropy cannot read.
+*     13-DEC-2026 (TIMJ):
+*        WritePermMap: write a PermMap that gives some outputs constant
+*        values, and others input values, as a compose of a remap_axes
+*        giving each output an input and a concatenate of identities and
+*        constants of one input, as astropy writes the equivalent model.
+*        It was written with a constant of all the PermMap's inputs for
+*        each constant output, so the transform had several times as
+*        many inputs as the PermMap and could not be read back, by this
+*        reader or by astropy. A single constant output of more than two
+*        inputs, which astropy cannot read as a constant, is written the
+*        same way, and a PermMap with no inputs is not written.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfDivide: return NULL if either sub-transform cannot be
+*        written, so that the divide cannot be written either. A divide
+*        with no "forward" property, which the ASDF schema requires, was
+*        written.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfDivide: return NULL, with no error, if the supplied
+*        inverse cannot be written, as the writers of other transforms
+*        do. The sub-transforms were stored in a NULL KeyMap.
+*     13-DEC-2026 (TIMJ):
+*        FindDivide: record the numerator and denominator with the
+*        directions in which the divide uses them, as copies whose Invert
+*        attributes give those directions. Each was recorded as a clone
+*        of the Mapping held by the parallel CmpMap, whose own Invert
+*        attribute need not be the direction the CmpMap uses it in, and
+*        the direction in which the list uses the parallel CmpMap was
+*        disregarded, so the divide could be written with an operand in
+*        the wrong direction.
+*     13-DEC-2026 (TIMJ):
+*        WriteProxyDivide: do not write an inverted Mapping as a divide.
+*        A divide read from ASDF and then inverted was written as the
+*        divide it inverts.
+*     13-DEC-2026 (TIMJ):
+*        WriteMatrixMap, FindAffine: do not write a MatrixMap in a
+*        direction for which it has no matrix, such as an inverted
+*        MatrixMap whose matrix is singular. The matrix was taken from
+*        uninitialised memory.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfFrame: hold the axis strings in an array allocated for
+*        the number of axes in the Frame. A fixed array of MXDIM elements
+*        was overrun by a Frame of more than MXDIM axes.
+*     13-DEC-2026 (TIMJ):
+*        WriteCmpMap: do not decompose the CmpMap if IsAsdfTransform
+*        reported an error. The component Mapping pointers were left
+*        unset by astDecompose and then annulled.
+*     13-DEC-2026 (TIMJ):
+*        SimplifyAsdf: pass MergeAsdf a flag that is non-zero only for a
+*        conversion from radians to degrees. A conversion from degrees to
+*        radians was passed as -1, which MergeAsdf took to be a
+*        conversion from radians to degrees, so a transform from a
+*        SkyFrame, and the custom inverse of a concatenate, were scaled by
+*        the wrong factor.
+*     13-DEC-2026 (TIMJ):
+*        MergeAsdf: merge the opposite conversion into the custom inverse
+*        of a scale or affine, and do not merge if that cannot be done.
+*        The custom inverse was left unscaled, so it no longer inverted
+*        the merged transform.
+*     13-DEC-2026 (TIMJ):
+*        SimplifyAsdf: give a compose that simplifies to a single
+*        transform the name and custom inverse of the compose. Both were
+*        dropped, so the inverse written was that of the remaining
+*        transform rather than the one given.
+*     13-DEC-2026 (TIMJ):
+*        FindDivide: check that the first PermMap copies each input to
+*        both operands and that the second interleaves their outputs,
+*        using the new function PermOutputs. Only the numbers of their
+*        inputs and outputs were checked, so a chain that permuted them
+*        otherwise was written as a divide that transformed points
+*        differently.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfCelestialFrame: do not annul the returned KeyMap if it
+*        has already been annulled because the SkyFrame has no ASDF
+*        reference frame. Annulling the NULL pointer reported an error for
+*        a SkyFrame with neither an ASDF reference frame nor UCDs.
+*     13-DEC-2026 (TIMJ):
+*        WritePolyMap: write nothing if any output of a PolyMap of more
+*        than one output cannot be written as a polynomial. The NULL
+*        KeyMap for such an output was passed to WriteAsdfConcatenate,
+*        which reported an invalid NULL Object.
+*     13-DEC-2026 (TIMJ):
+*        ReadFrame: hold the axis values of a frame in arrays allocated
+*        for the longest of its vectors. Arrays of MXDIM elements were
+*        used, so a frame of more than MXDIM axes, which WriteAsdfFrame
+*        writes, could not be read.
+*     13-DEC-2026 (TIMJ):
+*        WriteMatrixMap, FindAffine: do not write a MatrixMap as an affine
+*        if its matrix holds a bad value standing for the reciprocal of a
+*        zero in its inverse matrix, using the new function LostInverse.
+*        The inverse of a diagonal MatrixMap with a zero on its diagonal
+*        was written as an affine holding ".nan", whose inverse differs
+*        from that of the MatrixMap.
+*     13-DEC-2026 (TIMJ):
+*        ReadCelestialFrame: swap the axes of a celestial_frame whose
+*        latitude axis comes first with a zero-based permutation, as
+*        astPermAxes takes within the library. The one-based permutation
+*        given was refused as invalid, so such a frame, which
+*        WriteAsdfCelestialFrame writes for a SkyFrame with permuted
+*        axes, could not be read.
+*     13-DEC-2026 (TIMJ):
+*        IsASkyProjection: include the healpix and healpix_polar
+*        projections, which WriteWcsMap writes for HPX and XPH WcsMaps and
+*        ReadSkyProjection reads, but which were refused as transforms.
+*     13-DEC-2026 (TIMJ):
+*        Accept the astropy reference frame barycentricmeanecliptic, which
+*        WriteAsdfBaseFrame writes for an ECLIPTIC SkyFrame and the class
+*        documentation lists, as well as the tag ecliptic accepted
+*        before. A celestial_frame with that reference frame was refused.
+*     13-DEC-2026 (TIMJ):
+*        FindAffine, FindRotate3d: search only a list of Mappings applied
+*        in series. Mappings applied in parallel were matched, and written
+*        as one affine or rotate3d that transformed points differently.
+*     13-DEC-2026 (TIMJ):
+*        IsAsdfTransform, SetNotAsdf: record the Invert attribute for which
+*        a CmpMap was found not to be an ASDF transform, and check it again
+*        once that attribute has changed. A CmpMap written while inverted
+*        was written as a compose, rather than an affine, rotate3d or
+*        divide, by every later write.
+*     13-DEC-2026 (TIMJ):
+*        SetNotAsdf: flag only the component CmpMaps that astMapList
+*        expanded into the list that was searched, using the new function
+*        Expanded, and find their Invert attributes for the Invert
+*        attribute being flagged rather than the CmpMap's own. Every
+*        component CmpMap was flagged, including one searched only as a
+*        whole, such as a series CmpMap inside a parallel one, so whether
+*        it was written as an affine, rotate3d or divide depended on the
+*        CmpMap holding it and, the flag lasting, on what had been written
+*        before; and a component was flagged for the wrong direction when
+*        its own Invert attribute differed from the CmpMap's.
+*     13-DEC-2026 (TIMJ):
+*        SimplifyAsdf: neither cancel nor merge a conversion between
+*        radians and degrees, nor remove an identity, that has a custom
+*        inverse, using the new function AsdfConversion, which also takes
+*        a concatenate to be a conversion only if both its components are.
+*        A step from a SkyFrame through a TranMap whose forward Mapping is
+*        an angle conversion, and a TranMap whose forward Mapping is a
+*        UnitMap, lost the TranMap's inverse.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfFrame: write a copy of each axis's Symbol, Unit and
+*        Label, using the new function CopyString. The pointers returned
+*        were kept, and the default value of an axis attribute is returned
+*        in a buffer the next call overwrites, so every axis whose value
+*        was the default was written with the default of the last such
+*        axis.
+*     13-DEC-2026 (TIMJ):
+*        Store1C, Store1D, WriteAsdfWcs: mark a vector of one element,
+*        using the new function MarkSequence, as Store1I does, so that it
+*        is written as a sequence. The steps of a wcs holding one step,
+*        and the axis properties of a frame of one axis, were written as
+*        single values, which the gwcs schemas do not allow; gwcs cannot
+*        read them.
+*     13-DEC-2026 (TIMJ):
+*        WriteAsdfFrame: store the number of axes of a frame other than a
+*        frame2d as the "naxes" property when no axis property is stored. ReadFrame: take the number of axes of a
+*        frame that lists no axis property from its "naxes" property, or
+*        else two for a frame2d, before taking it from the transform of
+*        its step. A FrameSet of one Frame with no axis attributes set
+*        was read back with a Frame of no axes.
+*     13-DEC-2026 (TIMJ):
+*        ReadTransform: when folding a PermMap with the PermMap read from
+*        its custom inverse, take the new PermMap's inperm array from the
+*        outperm array of the custom inverse, which gives its forward
+*        transformation, and keep the constants of both. The inperm array
+*        of the custom inverse was taken, which gives the inverse of its
+*        forward transformation, so a remap_axes that permutes three or
+*        more axes cyclically was read with the wrong inverse, and the
+*        constants were dropped, so a constant whose custom inverse is a
+*        remap_axes gave bad values.
+*     13-DEC-2026 (TIMJ):
+*        WriteWcsMap: put the projection of a WcsMap of two axes whose
+*        latitude axis is its first between remap_axes transforms that
+*        swap the axes, as for a WcsMap of more axes, and give the PermMap
+*        that reorders the axes the inperm array that undoes the
+*        reordering. The bare projection was written, whose first axis is
+*        the longitude, and the remap_axes after the projection of a
+*        WcsMap of more axes, the inverse of a PermMap with no inperm
+*        array, left the axes in the projection's order, so either WcsMap
+*        was written as a transform that gave its axes in another order.
+*     13-DEC-2026 (TIMJ):
+*        IsA<Class> (MAKE_TEST): take a class name to be that of the class
+*        only if the whole of it, up to the version, matches, and give
+*        IsAEarthLocation its schema alone, as for every other class. Only
+*        the start of the name was compared, so a name cut short, such as
+*        "asdf/transform/shif" or "astropy/coordinates/frames/b", was taken
+*        to be the class whose name it begins.
+*     14-DEC-2026 (TIMJ):
+*        IsAsdfTransform: expand a CmpMap for which astDoNotSimplify
+*        returns non-zero, such as one with an Ident, by one level before
+*        searching it, as astMapList expands any other. Its list held the
+*        CmpMap alone, so the affine, rotate3d or divide formed by the
+*        Mappings it holds was not found, and SetNotAsdf then marked its
+*        components as searched: a rotation in such a CmpMap was not
+*        written at all, an affine was written as its parts, and a later
+*        write could differ from an earlier one.
+*     14-DEC-2026 (TIMJ):
+*        IsAsdfTransform: give each later appearance of a Mapping in the
+*        list it searches a copy of its own. A CmpMap holding one Mapping
+*        in two places gave the list two pointers to one Object, and a
+*        CmpMap made from two of them while each was given its Invert
+*        attribute in turn took the second Invert attribute for both, so
+*        the Mapping was written in one direction in both places.
+*     14-DEC-2026 (TIMJ):
+*        Added SaveInvert and RestoreInvert, and used them in FindAffine,
+*        FindRotate3d, FindDivide, IsAsdfTransform, SetNotAsdf, WriteCmpMap
+*        and WriteTranMap, so that each Mapping whose Invert attribute is
+*        changed while it is written is given back its attribute as it
+*        was, set or not. The attribute was set to its old value, so a
+*        write left it set on the Object written and on the Mappings it
+*        holds.
+*     14-DEC-2026 (TIMJ):
+*        AsdfConversion: annul the first transform of a concatenate only
+*        if its "forward" list has one, as AsdfConversionAxes does. An
+*        empty list left the pointer annulled uninitialised. The writer
+*        makes no such concatenate, so no document written was affected.
+*     14-DEC-2026 (TIMJ):
+*        Copy: mark the input YamlChan as unused, which it is.
+*     14-DEC-2026 (TIMJ):
+*        ReadFrame, WriteAsdfFrame: say what gwcs does with the "naxes"
+*        property, which the comments said was done as gwcs does.
+*     16-DEC-2026 (TIMJ):
+*        PutIntoKeyMap: take a key to continue the entry before it only if
+*        that entry's key is the same key with a "%n%" suffix. Any key of
+*        the same length as the key before the suffix was taken, so the
+*        item after the second IsA of a NATIVE Object, such as the SoR of
+*        a SpecFrame with an Ident, was appended to that IsA and lost.
+*     16-DEC-2026 (TIMJ):
+*        Added StoreSourceText, called by ReadYAMLItem, which keeps the
+*        text of a quoted scalar beside the value read from it.
+*        GetNextData gives a NATIVE Object a quoted item as that text, and
+*        a plain double with AST__DBL_DIG digits, as the Channel writes
+*        one. Each item was given as the KeyMap's string form of the value
+*        read, so a string that looks like a number, such as "1.0", was
+*        read back as "1", and a double lost the digits the KeyMap drops
+*        as rounding error.
+*     16-DEC-2026 (TIMJ):
+*        FmtDouble, StoreYaml0D: add an "exact" argument, set by WriteDouble
+*        for the NATIVE encoding, which keeps all AST__DBL_DIG significant
+*        digits. The last two were dropped as rounding error wherever that
+*        made the value 10 or more characters shorter, so a value such as
+*        0.50000000000000011 was written 0.5. The ASDF writer still drops
+*        them.
+*     16-DEC-2026 (TIMJ):
+*        StoreSourceText: keep a text only for the first value of an entry,
+*        which is the value GetNextData gives. The first quoted text was
+*        kept, so an item whose first value was plain and a later one
+*        quoted was read from the later one's text.
+*     16-DEC-2026 (TIMJ):
+*        astLoadYamlChan: do not compare the YamlEnc text when reading it
+*        failed. An error reading an earlier item, such as an item name
+*        too long for a Channel, left it NULL and the load crashed.
+*     16-DEC-2026 (TIMJ):
+*        GetNextData: report an error for an item of a NATIVE Object whose
+*        value is a YAML mapping or sequence with no AST class tag. Its
+*        class was taken to be a NULL string, and the read crashed.
+*     16-DEC-2026 (TIMJ):
+*        StoreSourceText: also keep the text of a plain decimal integer
+*        that ReadYAMLEvent stored as a double because it is too large for
+*        an int. A 64-bit integer item of a NATIVE Object was given to the
+*        Channel as that double, so one above 2^53 lost its last digits,
+*        and one beyond the double's exact range could not be read as an
+*        integer.
+*     16-DEC-2026 (TIMJ):
+*        StoreSourceText, GetNextData: keep and look up the texts of a
+*        mapping's scalars only when its SOURCE_TEXT entry is a KeyMap.
+*        A document, ASDF or NATIVE, whose mapping had an item of its own
+*        named SOURCE_TEXT and a quoted scalar could not be read.
+*     17-DEC-2026 (TIMJ):
+*        MergeAsdf: annul the two component transforms obtained from a
+*        concatenate. Both were leaked each time a conversion between
+*        radians and degrees was merged into a concatenate.
+*     17-DEC-2026 (TIMJ):
+*        IsAsdfTransform: give a CmpMap that is, as a whole, one affine,
+*        rotate3d or divide the name that GetName gives for the supplied
+*        CmpMap. The name was looked for on the new CmpMap made to hold
+*        its Mappings, which has no ID or Ident, so the transform was
+*        written with no name.
+*     17-DEC-2026 (TIMJ):
+*        ReadConstant: report an error for a "dimensions" property that is
+*        not from 1 to AST__MXAXES, before it is used as the size of an
+*        array. A value of thousands of millions made the read allocate
+*        and fill that much memory, and a value of zero made a PermMap
+*        with no inputs.
+*     23-DEC-2026 (K. Glotfelty):
+*        GetTime: test the value, not the format, for the prefix a
+*        TimeFrame needs, so that byear, jyear and jd times given as bare
+*        numbers are no longer read as an MJD.
+*        ReadPoly: refuse an ortho_polynomial whose basis is not Chebyshev,
+*        rather than reading it as a ChebyMap.
+*        StartYamlDoc: write the #ASDF_STANDARD line after the #ASDF line.
+*        Accept core/ndarray-1.2.0, and say that the minor version of a class
+*        that is too new should be "at most" the one supported.
+*     23-DEC-2026 (TIMJ):
+*        GetTime: accept the byear_str and jyear_str formats.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -197,11 +670,14 @@ f     The YamlChan class does not define any new routines beyond those
 /* The ASDF version header. */
 #define ASDF_HEADER "#ASDF 1.0.0"
 
-/* The ASDF standard version the written tags belong to. Without this line a
-   reader has to assume the oldest standard, whose tag set does not include
-   the tags written here, and the whole tree comes back untagged. 1.5.0 is the
-   version whose tag set matches what this class writes: its core/asdf is
-   1.1.0 (see ROOT_TAG) and its core/ndarray is 1.0.0. */
+/* The version of the ASDF standard that a written document declares. Without
+   this line a reader has to assume the oldest version, whose tag set does not
+   include the tags written here, and the whole tree comes back untagged. The
+   core, time and unit tags written by this class (e.g. core/ndarray-1.0.0)
+   all belong to version 1.5.0, and are not all in later versions. Note, the
+   gwcs/fitswcs_imaging-1.0.0 and gwcs/spherical_cartesian-1.3.0 tags are only
+   defined for version 1.6.0 and later, so the Python asdf package does not
+   recognise those two transforms in a document written by this class. */
 #define ASDF_STANDARD_HEADER "#ASDF_STANDARD 1.5.0"
 
 /* The major version numbers required by this module for the two
@@ -223,6 +699,12 @@ f     The YamlChan class does not define any new routines beyond those
 /* The type given to YAML Mappings that have no specified type. */
 #define ANON_TYPE "<anonymous>"
 
+/* The key of the entry in a KeyMap read from a YAML mapping that holds,
+   for each entry read from a quoted scalar or from a plain integer too
+   large for an int, the scalar's text as the document spells it (see
+   StoreSourceText). */
+#define SOURCE_TEXT "SOURCE_TEXT"
+
 /* The type given to YAML Sequences (these can contain objects of
    different classes). */
 #define SEQ_TYPE "<sequence>"
@@ -236,9 +718,15 @@ f     The YamlChan class does not define any new routines beyond those
    be swapped. */
 #define MAPPING_INVERT "invert: 1"
 
-/* Value for proxy pointer used to indicate that a CmpMap has been
-   checked and found not to be equivalent to an atomic ASDF transform. */
+/* Values for proxy pointer used to indicate that a CmpMap has been
+   checked and found not to be equivalent to an atomic ASDF transform:
+   NOTASDF when its Invert attribute was zero, and NOTASDF_INV when it was
+   non-zero. NOTASDF_FOR gives the value for a given Invert attribute. A
+   CmpMap whose Invert attribute has changed since it was checked is
+   checked again. */
 #define NOTASDF ((void *)0x1)
+#define NOTASDF_INV ((void *)0x3)
+#define NOTASDF_FOR(invert) ((invert)?NOTASDF_INV:NOTASDF)
 
 /* Encodings */
 #define UNKNOWN_ENCODING  -1
@@ -345,14 +833,12 @@ static int class_check;
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->Lines_Written = 0; \
-   globals->Class_Init = 0; \
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(YamlChan)
+astMAKE_INITGLOBALS(YamlChan) {
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Lines_Written = 0;
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define getattrib_buff astGLOBAL(YamlChan,GetAttrib_Buff)
@@ -373,13 +859,6 @@ static int class_init = 0;       /* Virtual function table initialised? */
 
 /* Buffer returned by GetAttrib. */
 static char getattrib_buff[ GETATTRIB_BUFF_LEN + 1 ];
-
-#if defined( YAML_BACKEND )
-
-/* Number of lines written to the output. */
-static int lines_written = 0;
-
-#endif
 
 #endif
 
@@ -482,7 +961,8 @@ static AstMapping *ReadTransform( AstYamlChan *, AstKeyMap *, int * );
 static AstObject *YamlToAst( AstYamlChan *, AstKeyMap *, int * );
 static AstSkyFrame *ReadCelestialFrame( AstKeyMap *, AstMapping **, int *status );
 static char *Get1C( AstKeyMap *, const char *, int, int, const char **, int *, int * );
-static const char *FmtDouble( double, size_t, char * );
+static const char *FmtDouble( double, int, size_t, char * );
+static int ReadSpecialDouble( const char *, double * );
 static const char *Get0C( AstKeyMap *, const char *, int, const char *, int * );
 static const char *GetAsdfClass( AstKeyMap *, int * );
 static const char *GetNativeClass( AstKeyMap *, int * );
@@ -497,9 +977,12 @@ static double GetQuantity( AstKeyMap *, const char *, const char *, int, double,
 static double GetTime( AstKeyMap *, const char *, AstFrame *, int * );
 static int FindAffine( int, int *, AstMapping **, int *, int * );
 static int FindDivide( AstYamlChan *, int, int *, AstMapping **, int *, int * );
+static int *PermOutputs( AstMapping *, int, int *, int *, int * );
+static int LostInverse( AstMapping *, int, int * );
 static int FindRotate3d( int, int *, AstMapping **, int *, int * );
 static void CompactMapList( int *, AstMapping **, int * );
 static void CopyProxyKeyMap( AstMapping *, AstKeyMap *, int * );
+static void Copy( const AstObject *, AstObject *, int * );
 static void Delete( AstObject *, int * );
 static AstMathMap *GetRefMap( AstYamlChan *, const char *, int * );
 static int Get0I( AstKeyMap *, const char *, int, int, int * );
@@ -512,6 +995,7 @@ static int AstYamlReader( void *, unsigned char *, size_t, size_t * );
 static int AstYamlWriter( void *, unsigned char *, size_t );
 static int ReadBaseFrame( AstKeyMap *, AstSkyFrame *, int * );
 static int SimplifyAsdf( AstYamlChan *, AstKeyMap **, int *);
+static int AsdfConversionAxes( AstKeyMap *, int * );
 static int Use( AstYamlChan *, int, int, int * );
 static void Deuler( const char *, double *, double[3][3], int * );
 static void ExpandAsdf( AstYamlChan *, AstKeyMap *, int, int *, AstKeyMap ***, int * );
@@ -525,7 +1009,13 @@ static void ReadYAMLAlias( AstYamlChan *, AstKeyMap *, const char *, const char 
 static void ReadYAMLEvent( AstYamlChan *, AstYamlParser *, AstYamlEvent *, AstKeyMap *, const char *, int * );
 static void ReadYAMLItem( AstYamlChan *, AstYamlParser *, AstKeyMap *, const char *, int * );
 static void ReadYAMLSequence( AstYamlChan *, AstKeyMap *, const char *, AstYamlParser *, int * );
-static void SetNotAsdf( AstCmpMap *, int * );
+static void SetNotAsdf( AstCmpMap *, int, int * );
+static int SaveInvert( AstMapping *, int * );
+static void RestoreInvert( AstMapping *, int, int * );
+static int Expanded( AstMapping *, int, int * );
+static int AsdfConversion( AstKeyMap *, int * );
+static char *CopyString( char *, const char *, int * );
+static void MarkSequence( AstKeyMap *, const char *, int, int * );
 static void EndYamlDoc( AstYamlChan *, AstYamlEmitter *, int * );
 static void StartYamlDoc( AstYamlChan *, AstYamlEmitter *, int * );
 static void StartYamlMapping( AstYamlChan *, const char *, const char *, AstYamlEmitter *, int * );
@@ -536,8 +1026,9 @@ static void Store1C( AstYamlChan *, const char *, int, AstKeyMap *, int, const c
 static void Store1D( AstYamlChan *, const char *, AstKeyMap *, int, const double *, int * );
 static void Store1I( AstYamlChan *, const char *, AstKeyMap *, int, const int *, int * );
 static void StoreAnchor( AstYamlChan *, const char *, AstKeyMap *, const char *, int * );
+static void StoreSourceText( AstKeyMap *, AstYamlEvent *, int * );
 static void StoreYaml0C( AstYamlChan *, const char *, int, AstYamlEmitter *, int, const char *, const char *, int * );
-static void StoreYaml0D( AstYamlChan *, const char *, AstYamlEmitter *, int, double, int * );
+static void StoreYaml0D( AstYamlChan *, const char *, AstYamlEmitter *, int, double, int, int * );
 static void StoreYaml0I( AstYamlChan *, const char *, AstYamlEmitter *, int, int, int * );
 static void StoreYaml0K( AstYamlChan *, const char *, AstYamlEmitter *, int, int64_t, int * );
 static void StoreYaml1C( AstYamlChan *, const char *, int, AstYamlEmitter *, int, const char *[], const char *, int * );
@@ -625,6 +1116,7 @@ MAKE_PROTO(Galactic)
 MAKE_PROTO(SuperGalactic)
 MAKE_PROTO(Icrs)
 MAKE_PROTO(Ecliptic)
+MAKE_PROTO(Barycentricmeanecliptic)
 MAKE_PROTO(Altaz)
 MAKE_PROTO(Baseframe)
 MAKE_PROTO(Time)
@@ -961,6 +1453,66 @@ static int GetIndent( AstChannel *this, int *status ) {
    return astTestIndent( this ) ? (*parent_getindent)( this, status ) : 2;
 }
 
+static void Copy( const AstObject *objin, AstObject *objout, int *status ) {
+/*
+*  Name:
+*     Copy
+
+*  Purpose:
+*     Copy constructor for YamlChan objects.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     void Copy( const AstObject *objin, AstObject *objout, int *status )
+
+*  Class Membership:
+*     YamlChan member function (copy constructor).
+
+*  Description:
+*     This function implements the copy constructor for YamlChan objects.
+*     The attributes are copied. The state of a read or write in progress
+*     and the cache of reference Mappings are not: the output YamlChan
+*     starts with none, so it shares no memory with the input YamlChan,
+*     which each would otherwise free when deleted.
+
+*  Parameters:
+*     objin
+*        Pointer to the object to be copied.
+*     objout
+*        Pointer to the object being constructed.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   AstYamlChan *out;
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Nothing is taken from the input YamlChan: its attributes have been
+   copied already, by the parent class. */
+   (void) objin;
+
+/* Obtain a pointer to the output YamlChan. */
+   out = (AstYamlChan *) objout;
+
+/* Clear the references to the memory of the input YamlChan. */
+   out->anchors = NULL;
+   out->ref_maps = NULL;
+   out->obj = NULL;
+   out->readbuf = NULL;
+   out->readlen = 0;
+   out->readoff = 0;
+   out->writebuf = NULL;
+   out->writelen = 0;
+#if defined( YAML ) || defined( FYAML )
+   out->emitter = NULL;
+#endif
+}
+
 static void Delete( AstObject *this_object, int *status ) {
 /*
 *  Name:
@@ -992,6 +1544,7 @@ static void Delete( AstObject *this_object, int *status ) {
    AstYamlChan *this = (AstYamlChan *) this_object;
    if( this->ref_maps ) this->ref_maps = astAnnul( this->ref_maps );
    this->readbuf = astFree( this->readbuf );
+   this->writebuf = astFree( this->writebuf );
 }
 
 static AstMathMap *GetRefMap( AstYamlChan *this, const char *key, int *status ) {
@@ -1137,17 +1690,17 @@ void astInitYamlChanVtab_(  AstYamlChanVtab *vtab, const char *name, int *status
    object = (AstObjectVtab *) vtab;
    channel = (AstChannelVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
    channel->Write = Write;
-   parent_read = channel->Read;
+   astSaveParent( parent_read, channel->Read );
    channel->Read = Read;
 
 #if defined( YAML_BACKEND )
@@ -1162,10 +1715,10 @@ void astInitYamlChanVtab_(  AstYamlChanVtab *vtab, const char *name, int *status
    channel->WriteObject = WriteObject;
 #endif
 
-   parent_getindent = channel->GetIndent;
+   astSaveParent( parent_getindent, channel->GetIndent );
    channel->GetIndent = GetIndent;
 
-   parent_setindent = channel->SetIndent;
+   astSaveParent( parent_setindent, channel->SetIndent );
    channel->SetIndent = SetIndent;
 
    vtab->ClearVerboseRead = ClearVerboseRead;
@@ -1183,8 +1736,9 @@ void astInitYamlChanVtab_(  AstYamlChanVtab *vtab, const char *name, int *status
    vtab->SetYamlEncoding = SetYamlEncoding;
    vtab->TestYamlEncoding = TestYamlEncoding;
 
-/* Declare the Dump function and destructor for this class.  There is no
-   copy constructor. */
+/* Declare the copy constructor, Dump function and destructor for this
+   class. */
+   astSetCopy( vtab, Copy );
    astSetDump( vtab, Dump, "YamlChan", "YAML I/O Channel" );
    astSetDelete( vtab, Delete );
 
@@ -1240,7 +1794,7 @@ static AstObject *Read( AstChannel *this_channel, int *status ) {
    AstObject *new;
    AstYamlParser parser;
    AstYamlChan *this;
-   AstKeyMap *values;
+   AstKeyMap *values = NULL;
 
 /* Initialise. */
    new = NULL;
@@ -1848,9 +2402,9 @@ static int Write( AstChannel *this_channel, AstObject *obj, int *status ) {
 #else
 
 /* Local Variables: */
-   AstKeyMap *km;
+   AstKeyMap *km = NULL;
    AstYamlChan *this;
-   const char *key;
+   const char *key = NULL;
    int enc;
    int ret;
    AstYamlEmitter *emitter;
@@ -2194,6 +2748,15 @@ static void EndYamlDoc( AstYamlChan *this, AstYamlEmitter *emitter,
 
 /* Nullify the emitter pointer in the YamlChan structure. */
    this->emitter = NULL;
+
+/* Write out any text the emitter left without a newline, as a line of
+   its own, and free the line buffer. */
+   if( this->writelen > 0 && astOK ) {
+      this->writebuf[ this->writelen ] = 0;
+      astPutNextText( this, this->writebuf );
+   }
+   this->writelen = 0;
+   this->writebuf = astFree( this->writebuf );
 }
 
 static void ExpandAsdf( AstYamlChan *this, AstKeyMap *km,
@@ -2490,8 +3053,10 @@ static int FindAffine( int series, int *nmap, AstMapping **map_list,
 /* Initialise */
    result = 0;
 
-/* Check inherited status */
-   if( !astOK ) return result;
+/* Check inherited status. An affine is a MatrixMap and a ShiftMap
+   applied in series, so only a list of Mappings applied in series can
+   hold one. */
+   if( !astOK || !series ) return result;
 
 /* Loop through the Mappings in the list. We do not check the final
    Mapping since it cannot be the first Mapping in a sequence of two. */
@@ -2501,18 +3066,26 @@ static int FindAffine( int series, int *nmap, AstMapping **map_list,
       if( astIsAMatrixMap( map_list[ imap ] ) &&
           astIsAShiftMap( map_list[ imap + 1 ] ) ) {
 
-/* An ASDF affine is restricted to be exactly 2-dimensional. */
+/* An ASDF affine is restricted to be exactly 2-dimensional. The
+   MatrixMap must also have a matrix for the direction in which the list
+   uses it: one used inverted whose matrix is singular has none. And that
+   matrix must not hold a bad value standing for the reciprocal of a zero
+   in the other direction, which an affine cannot describe. */
          if( astGetNin( map_list[ imap ] ) == 2 &&
              astGetNin( map_list[ imap + 1 ] ) == 2 &&
-             astGetNout( map_list[ imap + 1 ] ) == 2 ){
+             astGetNout( map_list[ imap + 1 ] ) == 2 &&
+             ( ( invert_list[ imap ] == astGetInvert( map_list[ imap ] ) ) ?
+               astGetTranForward( map_list[ imap ] ) :
+               astGetTranInverse( map_list[ imap ] ) ) &&
+             !LostInverse( map_list[ imap ], invert_list[ imap ], status ) ){
 
 /* Create a KeyMap to store the properties of the affine. */
             km = astKeyMap( " ", status );
             astMapPut0C( km, "PROXY_TYPE", "affine", NULL );
 
 /* Save the currrent values of the Invert flags for the two Mappings. */
-            oldinv0 = astGetInvert( map_list[ imap + 0 ] );
-            oldinv1 = astGetInvert( map_list[ imap + 1 ] );
+            oldinv0 = SaveInvert( map_list[ imap + 0 ], status );
+            oldinv1 = SaveInvert( map_list[ imap + 1 ], status );
 
 /* Temporarily set the Invert flag for both Mappings to the value it had
    when the supplied CmpMap was created. */
@@ -2536,8 +3109,8 @@ static int FindAffine( int series, int *nmap, AstMapping **map_list,
                              status );
 
 /* Restore the original Invert flags. */
-            astSetInvert( map_list[ imap + 0 ], oldinv0 );
-            astSetInvert( map_list[ imap + 1 ], oldinv1 );
+            RestoreInvert( map_list[ imap + 0 ], oldinv0, status );
+            RestoreInvert( map_list[ imap + 1 ], oldinv1, status );
 
 /* Annull the Mapping pointers. */
             map_list[ imap ] = astAnnul( map_list[ imap ] );
@@ -2726,8 +3299,10 @@ static int FindRotate3d( int series, int *nmap, AstMapping **map_list,
 /* Initialise */
    result = 0;
 
-/* Check inherited status */
-   if( !astOK ) return result;
+/* Check inherited status. A rotate3d is a SphMap, a MatrixMap and a
+   SphMap applied in series, so only a list of Mappings applied in series
+   can hold one. */
+   if( !astOK || !series ) return result;
 
 /* Loop through the Mappings in the list. We do not check the final two
    Mappings since they cannot be the first Mapping in a sequence of
@@ -2745,9 +3320,9 @@ static int FindRotate3d( int series, int *nmap, AstMapping **map_list,
          if( invert_list[ imap  ] && !invert_list[ imap  + 2 ] ){
 
 /* Save the currrent values of the Invert flags for the three Mappings. */
-            oldinv0 = astGetInvert( map_list[ imap + 0 ] );
-            oldinv1 = astGetInvert( map_list[ imap + 1 ] );
-            oldinv2 = astGetInvert( map_list[ imap + 2 ] );
+            oldinv0 = SaveInvert( map_list[ imap + 0 ], status );
+            oldinv1 = SaveInvert( map_list[ imap + 1 ], status );
+            oldinv2 = SaveInvert( map_list[ imap + 2 ], status );
 
 /* Temporarily set the Invert flag for the MatrixMap to the value it had
    when the supplied CmpMap was created. */
@@ -2774,9 +3349,9 @@ static int FindRotate3d( int series, int *nmap, AstMapping **map_list,
                new = astCmpMap( tmp, map_list[ imap + 2 ], 1, " ", status );
 
 /* Restore the original Invert flags. */
-               astSetInvert( map_list[ imap + 0 ], oldinv0 );
-               astSetInvert( map_list[ imap + 1 ], oldinv1 );
-               astSetInvert( map_list[ imap + 2 ], oldinv2 );
+               RestoreInvert( map_list[ imap + 0 ], oldinv0, status );
+               RestoreInvert( map_list[ imap + 1 ], oldinv1, status );
+               RestoreInvert( map_list[ imap + 2 ], oldinv2, status );
 
 /* Annull the Mapping pointers. */
                tmp = astAnnul( tmp );
@@ -2800,7 +3375,7 @@ static int FindRotate3d( int series, int *nmap, AstMapping **map_list,
 
 /* Restore the original MatrixMap Invert flag. */
             } else {
-               astSetInvert( map_list[ imap + 1 ], oldinv1 );
+               RestoreInvert( map_list[ imap + 1 ], oldinv1, status );
             }
          }
       }
@@ -2877,22 +3452,27 @@ static int FindDivide( AstYamlChan *this, int series, int *nmap,
    AstMapping **leaf_list;
    AstMapping *mapa;
    AstMapping *mapb;
-   AstMapping *mapa_clone;
-   AstMapping *mapb_clone;
+   AstMapping *mapa_copy;
+   AstMapping *mapb_copy;
    AstMapping *ab_map;
    AstMapping *fork_map;
    AstMapping *intrlv_map;
    AstMapping *div_map;
    AstMathMap *ref;
+   int ab_flip;
+   int ab_nin;
+   int ab_nout;
    int i;
    int imap;
    int inv_a;
    int inv_b;
-   int inv_old_a;
-   int inv_old_b;
    int nin;
    int nout;
+   int ok;
    int oldinv[4];
+   int *perm;
+   int perm_nin;
+   int perm_nout;
    int result;
    int series_ab;
    int *leaf_inv_list;
@@ -2910,26 +3490,46 @@ static int FindDivide( AstYamlChan *this, int series, int *nmap,
    we need at least four consecutive Mappings for a match. */
    for( imap = 0; imap < *nmap - 3; imap++ ) {
 
-/* ForkMap: a PermMap with Nout == 2*Nin, not inverted. */
+/* ForkMap: a PermMap, not inverted, with Nout == 2*Nin, that copies
+   each input i to outputs i and nin + i. */
       fork_map = map_list[ imap ];
       if( !astIsAPermMap( fork_map ) ) continue;
       if( invert_list[ imap ] ) continue;
-      nin = astGetNin( fork_map );
-      if( astGetNout( fork_map ) != 2*nin ) continue;
+      perm = PermOutputs( fork_map, invert_list[ imap ], &nin, &perm_nout,
+                          status );
+      ok = ( perm && perm_nout == 2*nin );
+      for( i = 0; i < nin && ok; i++ ) {
+         ok = ( perm[ i ] == i && perm[ nin + i ] == i );
+      }
+      perm = astFree( perm );
+      if( !ok ) continue;
 
-/* ABMap: a parallel CmpMap with Nin==2*nin. */
+/* ABMap: a parallel CmpMap with Nin==2*nin, in the direction in which
+   the list uses it, which is the opposite of the direction given by its
+   own Invert attribute if "ab_flip" is set. */
       ab_map = map_list[ imap + 1 ];
       if( !astIsACmpMap( ab_map ) ) continue;
       if( ((AstCmpMap *) ab_map)->series ) continue;
-      if( astGetNin( ab_map ) != 2*nin ) continue;
-      nout = astGetNout( ab_map ) / 2;
-      if( astGetNout( ab_map ) != 2*nout ) continue;
+      ab_flip = ( astGetInvert( ab_map ) != invert_list[ imap + 1 ] );
+      ab_nin = ab_flip ? astGetNout( ab_map ) : astGetNin( ab_map );
+      ab_nout = ab_flip ? astGetNin( ab_map ) : astGetNout( ab_map );
+      if( ab_nin != 2*nin ) continue;
+      nout = ab_nout / 2;
+      if( ab_nout != 2*nout ) continue;
 
-/* IntrlvMap: a PermMap with Nin == Nout == 2*nout. */
+/* IntrlvMap: a PermMap with Nin == Nout == 2*nout, in the direction in
+   which the list uses it, that takes output i of A to output 2*i and
+   output i of B to output 2*i + 1. */
       intrlv_map = map_list[ imap + 2 ];
       if( !astIsAPermMap( intrlv_map ) ) continue;
-      if( astGetNin( intrlv_map ) != 2*nout ) continue;
-      if( astGetNout( intrlv_map ) != 2*nout ) continue;
+      perm = PermOutputs( intrlv_map, invert_list[ imap + 2 ], &perm_nin,
+                          &perm_nout, status );
+      ok = ( perm && perm_nin == 2*nout && perm_nout == 2*nout );
+      for( i = 0; i < nout && ok; i++ ) {
+         ok = ( perm[ 2*i ] == i && perm[ 2*i + 1 ] == nout + i );
+      }
+      perm = astFree( perm );
+      if( !ok ) continue;
 
 /* DivMap: nout parallel 2->1 MathMaps (a bare MathMap
    when nout==1, a parallel CmpMap tree otherwise). */
@@ -2965,37 +3565,43 @@ static int FindDivide( AstYamlChan *this, int series, int *nmap,
       if( !all_div ) continue;
 
 /* Pattern matched.  Decompose the ABMap to extract the numerator (A) and
-   denominator (B) sub-transforms. */
+   denominator (B) sub-transforms, with the Invert flags they take within
+   the ABMap when it is used in the direction given by its own Invert
+   attribute. Within a parallel CmpMap, using the CmpMap in the other
+   direction uses each component in its other direction. */
       mapa = NULL;
       mapb = NULL;
       astDecompose( ab_map, &mapa, &mapb, &series_ab,
                     &inv_a, &inv_b );
+      if( ab_flip ) {
+         inv_a = !inv_a;
+         inv_b = !inv_b;
+      }
 
-/* Clone A and B with the correct Invert flags set so that WriteProxy
-   can pass them directly to WriteMapping later. */
-      inv_old_a = astGetInvert( mapa );
-      inv_old_b = astGetInvert( mapb );
-      astSetInvert( mapa, inv_a );
-      astSetInvert( mapb, inv_b );
-      mapa_clone = astClone( mapa );
-      mapb_clone = astClone( mapb );
-      astSetInvert( mapa, inv_old_a );
-      astSetInvert( mapb, inv_old_b );
+/* Record copies of A and B whose Invert attributes give the directions in
+   which the divide uses them, so that WriteProxy can pass them directly to
+   WriteMapping later. A clone would be the Mapping held by the ABMap,
+   whose own Invert attribute need not be the direction the ABMap uses it
+   in. */
+      mapa_copy = astCopy( mapa );
+      mapb_copy = astCopy( mapb );
+      if( astGetInvert( mapa_copy ) != inv_a ) astInvert( mapa_copy );
+      if( astGetInvert( mapb_copy ) != inv_b ) astInvert( mapb_copy );
       mapa = astAnnul( mapa );
       mapb = astAnnul( mapb );
 
 /* Build the proxy KeyMap. */
       km = astKeyMap( " ", status );
       astMapPut0C( km, "PROXY_TYPE", "divide", NULL );
-      astMapPut0A( km, "DIVIDE_MAPA", mapa_clone, NULL );
-      astMapPut0A( km, "DIVIDE_MAPB", mapb_clone, NULL );
-      mapa_clone = astAnnul( mapa_clone );
-      mapb_clone = astAnnul( mapb_clone );
+      astMapPut0A( km, "DIVIDE_MAPA", mapa_copy, NULL );
+      astMapPut0A( km, "DIVIDE_MAPB", mapb_copy, NULL );
+      mapa_copy = astAnnul( mapa_copy );
+      mapb_copy = astAnnul( mapb_copy );
 
 /* Save the original Invert flags, then set them to the required values
    so that the packed CmpMap records the correct effective direction. */
       for( i = 0; i < 4; i++ ) {
-         oldinv[ i ] = astGetInvert( map_list[ imap + i ] );
+         oldinv[ i ] = SaveInvert( map_list[ imap + i ], status );
       }
       for( i = 0; i < 4; i++ ) {
          astSetInvert( map_list[ imap + i ], invert_list[ imap + i ] );
@@ -3010,7 +3616,7 @@ static int FindDivide( AstYamlChan *this, int series, int *nmap,
 
 /* Restore the original Invert flags. */
       for( i = 0; i < 4; i++ ) {
-         astSetInvert( map_list[ imap + i ], oldinv[ i ] );
+         RestoreInvert( map_list[ imap + i ], oldinv[ i ], status );
       }
 
 /* Store a summary of the divide in the packed CmpMap's associated KeyMap. */
@@ -3037,7 +3643,192 @@ static int FindDivide( AstYamlChan *this, int series, int *nmap,
    return result;
 }
 
-static const char *FmtDouble( double dval, size_t buflen, char *buf ) {
+static int LostInverse( AstMapping *map, int invert, int *status ){
+/*
+*  Name:
+*     LostInverse
+
+*  Purpose:
+*     Check if a MatrixMap holds a bad value an ASDF affine cannot invert.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "yamlchan.h"
+*     int LostInverse( AstMapping *map, int invert, int *status )
+
+*  Class Membership:
+*     YamlChan member function
+
+*  Description:
+*     This function checks the matrix of a MatrixMap, used with its Invert
+*     attribute set to a given value, for an element that is AST__BAD
+*     while the matrix of the opposite direction exists and holds no
+*     AST__BAD element. Such an element stands for the reciprocal of a
+*     zero, as in the inverse of a diagonal matrix with a zero on its
+*     diagonal. An ASDF affine holding it would be read back as a matrix
+*     whose inverse differs from that of the MatrixMap, so the MatrixMap
+*     cannot be written as an affine. The Invert attribute of the
+*     MatrixMap is left as it was.
+
+*  Parameters:
+*     map
+*        Pointer to the MatrixMap.
+*     invert
+*        The value of the Invert attribute with which the MatrixMap is
+*        used.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the matrix holds such an element, zero otherwise.
+*/
+
+/* Local Variables: */
+   double *fwd;
+   double *inv;
+   int bad_fwd;
+   int bad_inv;
+   int form;
+   int i;
+   int n;
+   int old;
+   int result;
+   int set;
+
+/* Initialise */
+   result = 0;
+
+/* Check inherited status */
+   if( !astOK ) return result;
+
+/* Set the Invert attribute to the value with which the MatrixMap is
+   used, noting its original state. */
+   set = astTestInvert( map );
+   old = astGetInvert( map );
+   astSetInvert( map, invert );
+
+/* Get the full matrices of both directions. Either is NULL if the
+   MatrixMap has no matrix for that direction. */
+   n = astGetNin( map )*astGetNout( map );
+   fwd = astMtrGet( (AstMatrixMap *) map, 1, 1, &form );
+   inv = astMtrGet( (AstMatrixMap *) map, 0, 1, &form );
+
+/* Look for bad elements in each. */
+   if( fwd && inv ) {
+      bad_fwd = 0;
+      bad_inv = 0;
+      for( i = 0; i < n; i++ ) {
+         if( fwd[ i ] == AST__BAD ) bad_fwd = 1;
+         if( inv[ i ] == AST__BAD ) bad_inv = 1;
+      }
+      result = ( bad_fwd && !bad_inv );
+   }
+
+/* Free resources. */
+   fwd = astFree( fwd );
+   inv = astFree( inv );
+
+/* Restore the Invert attribute. */
+   if( set ) {
+      astSetInvert( map, old );
+   } else {
+      astClearInvert( map );
+   }
+
+/* Return the result. */
+   if( !astOK ) result = 0;
+   return result;
+}
+
+static int *PermOutputs( AstMapping *map, int invert, int *nin, int *nout,
+                         int *status ){
+/*
+*  Name:
+*     PermOutputs
+
+*  Purpose:
+*     Return the input that feeds each output of a PermMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "yamlchan.h"
+*     int *PermOutputs( AstMapping *map, int invert, int *nin, int *nout,
+*                       int *status )
+
+*  Class Membership:
+*     YamlChan member function
+
+*  Description:
+*     This function returns an array holding, for each output of a
+*     PermMap used with its Invert attribute set to a given value, the
+*     zero-based index of the input that feeds it. An output fed a
+*     constant has a negative value, or a value not less than the number
+*     of inputs. The Invert attribute of the PermMap is left as it was.
+
+*  Parameters:
+*     map
+*        Pointer to the PermMap.
+*     invert
+*        The value of the Invert attribute with which the PermMap is used.
+*     nin
+*        Address of an int in which to return the number of inputs of the
+*        PermMap used in that direction.
+*     nout
+*        Address of an int in which to return the number of outputs of the
+*        PermMap used in that direction, the length of the returned array.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     A pointer to a dynamically allocated array, which should be freed
+*     using astFree when no longer needed, or NULL if an error occurs.
+*/
+
+/* Local Variables: */
+   int *result;
+   int old;
+   int set;
+
+/* Initialise */
+   result = NULL;
+   *nin = 0;
+   *nout = 0;
+
+/* Check inherited status */
+   if( !astOK ) return result;
+
+/* Clear the Invert attribute, so that the numbers of inputs and outputs,
+   and the arrays returned by astGetInPerm and astGetOutPerm, are those
+   of the PermMap as it was created. */
+   set = astTestInvert( map );
+   old = astGetInvert( map );
+   astClearInvert( map );
+
+/* The inputs that feed the outputs of the inverted PermMap are given by
+   its InPerm array. */
+   if( invert ) {
+      result = astGetInPerm( (AstPermMap *) map );
+      *nin = astGetNout( map );
+      *nout = astGetNin( map );
+   } else {
+      result = astGetOutPerm( (AstPermMap *) map );
+      *nin = astGetNin( map );
+      *nout = astGetNout( map );
+   }
+
+/* Restore the Invert attribute. */
+   if( set ) astSetInvert( map, old );
+
+/* Return the result. */
+   if( !astOK ) result = astFree( result );
+   return result;
+}
+
+static const char *FmtDouble( double dval, int exact, size_t buflen, char *buf ) {
 /*
 *  Name:
 *     FmtDouble
@@ -3050,14 +3841,26 @@ static const char *FmtDouble( double dval, size_t buflen, char *buf ) {
 
 *  Synopsis:
 *     #include "Yamlchan.h"
-*      const char *FmtDouble( double dval, size_t buflen, char *buf )
+*      const char *FmtDouble( double dval, int exact, size_t buflen,
+*                             char *buf )
 
 *  Description:
-*     This function converts a double value into a string.
+*     This function converts a double value into a string, spelt as YAML
+*     1.1 spells a floating point value. AST__BAD, which has no YAML
+*     counterpart, and NaN are written as ".nan", and the infinities as
+*     ".inf" and "-.inf". A finite value always has a decimal point in its
+*     mantissa, so that a YAML 1.1 reader takes it to be a floating point
+*     value and not an integer or a string.
 
 *  Parameters:
 *     dval
 *        The double value
+*     exact
+*        If zero, the last two of the AST__DBL_DIG significant digits are
+*        dropped as rounding error when that makes the string 10 or more
+*        characters shorter, as ASDF documents are written. If non-zero,
+*        all AST__DBL_DIG digits are kept, as the NATIVE encoding writes
+*        a value, so that it is read back exactly.
 *     buflen
 *        The length of the "buf" array.
 *     buf
@@ -3070,18 +3873,29 @@ static const char *FmtDouble( double dval, size_t buflen, char *buf ) {
 #define EXTRA 8
 
 /* Local Variables: */
+   char *pe;
+   const char *special;
    int nc;
    int n1;
    int n2;
 
-/* If the supplied value was AST__BAD, store the value of macro
-   AST__BAD_STRING ("<bad>") in the returned string (truncated if
-   the string is too short to hold it). Also do this if the buffer
-   is too short to hold a full formatted value. */
-   if( dval == AST__BAD || buflen < EXTRA + MINDIG ) {
-      nc = strlen( AST__BAD_STRING );
-      if( nc > buflen - 1 ) nc = buflen - 1;
-      strncpy( buf, AST__BAD_STRING, nc );
+/* Nothing can be formatted without a buffer. */
+   if( !buf ) return NULL;
+
+/* If the supplied value was AST__BAD or NaN, store ".nan" in the returned
+   string, and if it was infinite, ".inf" or "-.inf" (truncated if the
+   string is too short to hold it). Also store ".nan" if the buffer is too
+   short to hold a full formatted value. */
+   special = NULL;
+   if( dval == AST__BAD || isnan( dval ) || buflen < EXTRA + MINDIG ) {
+      special = ".nan";
+   } else if( isinf( dval ) ) {
+      special = ( dval > 0.0 ) ? ".inf" : "-.inf";
+   }
+   if( special ) {
+      nc = strlen( special );
+      if( (size_t) nc > buflen - 1 ) nc = buflen - 1;
+      memcpy( buf, special, nc );
       buf[ nc ] = 0;
 
    } else {
@@ -3091,25 +3905,34 @@ static const char *FmtDouble( double dval, size_t buflen, char *buf ) {
       nc = buflen - EXTRA;
       if( nc > AST__DBL_DIG ) nc = AST__DBL_DIG;
 
-/* If reducing the number of sig figs by two produces a saving of 10 or
-   more characters, assume the least significant two characters are
-   rounding error. Also check for "-0" and change to "0". */
+/* Unless "exact" is set, if reducing the number of sig figs by two
+   produces a saving of 10 or more characters, assume the least
+   significant two characters are rounding error. Also check for "-0"
+   and change to "0". */
       n1 = sprintf( buf, "%.*g", nc - 2, dval );
       if( !strcmp( buf, "-0" ) ) {
          buf[ 0 ] = '0';
          buf[ 1 ] = '\0';
       } else {
          n2 = sprintf( buf, "%.*g", nc, dval );
-         if( n2 - n1 > 9 ) {
+         if( !exact && n2 - n1 > 9 ) {
             sprintf( buf, "%.*g", nc - 2, dval );
          }
       }
    }
 
-/* Ensure there is a decimal point in the string. */
-   if( !strchr( buf, '.' ) ) {
-      n1 = strlen( buf );
-      strcpy( buf + n1, ".0" );
+/* Ensure there is a decimal point in the mantissa of a finite value,
+   putting ".0" before any exponent ("1.0e+20", not "1e+20.0"). */
+   if( !special && !strchr( buf, '.' ) ) {
+      pe = strchr( buf, 'e' );
+      if( pe ) {
+         memmove( pe + 2, pe, strlen( pe ) + 1 );
+         pe[ 0 ] = '.';
+         pe[ 1 ] = '0';
+      } else {
+         n1 = strlen( buf );
+         strcpy( buf + n1, ".0" );
+      }
    }
 
    return buf;
@@ -4220,10 +5043,13 @@ static void GetNextData( AstChannel *this_channel, int skip, char **name,
 
 /* Local Variables: */
    AstKeyMap *km;
+   AstKeyMap *texts;
    AstYamlChan *this;
+   char dbuf[ 60 ];
    const char *cptr;
    const char *key;
    const char *suf_start;
+   double dval;
    int klen;
    void *pv;
 
@@ -4281,7 +5107,8 @@ static void GetNextData( AstChannel *this_channel, int skip, char **name,
 /* If this key holds YamlChan metadata used to describe the contents of the
    KeyMap, skip it. */
       while( !strcmp( key, "PARENT_KM" ) || !strcmp( key, "PARENT_INDEX" ) ||
-             !strcmp( key, "ASDFclass" ) || !strcmp( key, "PREVIOUS_KEY" ) ){
+             !strcmp( key, "ASDFclass" ) || !strcmp( key, "PREVIOUS_KEY" ) ||
+             !strcmp( key, SOURCE_TEXT ) ){
          if( ++(this->index) < astMapSize( this->obj ) ){
             key = astMapKey( this->obj, this->index );
          } else {
@@ -4331,9 +5158,35 @@ static void GetNextData( AstChannel *this_channel, int skip, char **name,
 /* If the entry is not an Object... */
          if( astMapType( this->obj, key ) != AST__OBJECTTYPE ) {
 
-/* Get its value as a string. */
-            astMapGet0C( this->obj, key, &cptr );
+/* Get its value as a string. A quoted scalar is given as its text in
+   the document, whatever type it was read as, so that a string that
+   looks like a number keeps its text and a number written quoted is
+   still read as the number. A plain scalar is given as its value spelt
+   as the Channel spells a value it writes: a finite double with
+   AST__DBL_DIG significant digits, so that the conversion from the
+   document's text and back is exact, and any other value as the
+   KeyMap's string form of it (AST__BAD as "<bad>"). A plain scalar is
+   not given as its text because some classes write an integer item as
+   a double, which is written with a decimal point ("2.0") that the
+   Channel does not read as an integer. The exception is a plain decimal
+   integer too large for an int, which the reading layer holds as a
+   double: it is given as its text too (StoreSourceText keeps it), so
+   that a 64-bit integer keeps all its digits. */
+            texts = NULL;
+            cptr = NULL;
+            if( astMapType( this->obj, SOURCE_TEXT ) == AST__OBJECTTYPE &&
+                astMapGet0A( this->obj, SOURCE_TEXT, &texts ) ) {
+               if( !astMapGet0C( texts, key, &cptr ) ) cptr = NULL;
+            }
+            if( !cptr && astMapType( this->obj, key ) == AST__DOUBLETYPE &&
+                astMapGet0D( this->obj, key, &dval ) && dval != AST__BAD &&
+                isfinite( dval ) ) {
+               snprintf( dbuf, sizeof( dbuf ), "%.*g", AST__DBL_DIG, dval );
+               cptr = dbuf;
+            }
+            if( !cptr ) astMapGet0C( this->obj, key, &cptr );
             *val = astString( cptr, strlen(cptr) );
+            if( texts ) texts = astAnnul( texts );
 
 /* Increment the index of the next item to read from the object KeyMap. */
             (this->index)++;
@@ -4344,19 +5197,32 @@ static void GetNextData( AstChannel *this_channel, int skip, char **name,
 /* Get a pointer to the KeyMap holding the object data. */
             astMapGet0A( this->obj, key, &km );
 
-/* Store a void pointer to the current KeyMap and the index within the current
-   KeyMap so that we can reinstated them when the object has been read.
-   Note we cannot store a full Object pointer using astMapPut0A because
-   that would result in a circular referecne (km would contain this->obj
-   which would contain km). */
-            astMapPut0P( km, "PARENT_KM", this->obj, NULL );
-            astMapPut0I( km, "PARENT_INDEX", this->index, NULL );
+/* A YAML mapping or sequence that is not tagged with an AST class
+   cannot be read as an Object. */
+            if( astOK && !GetNativeClass( km, status ) ) {
+               if( astOK ) {
+                  astError( AST__BADIN, "astRead(%s): The value of \"%s\" "
+                            "is a YAML mapping or sequence that is not "
+                            "tagged as an AST Object.", status,
+                            astGetClass( this ), *name );
+               }
+               km = astAnnul( km );
+
+/* Otherwise, store a void pointer to the current KeyMap and the index
+   within the current KeyMap so that we can reinstate them when the
+   object has been read. Note we cannot store a full Object pointer using
+   astMapPut0A because that would result in a circular reference (km
+   would contain this->obj which would contain km). */
+            } else {
+               astMapPut0P( km, "PARENT_KM", this->obj, NULL );
+               astMapPut0I( km, "PARENT_INDEX", this->index, NULL );
 
 /* Store the new pointer in the YamlChan structure, and re-initialise the
    index so that subsequent calls to this function will read data items from
    it. */
-            this->obj = km;
-            this->index = -1;
+               this->obj = km;
+               this->index = -1;
+            }
          }
       }
    }
@@ -4773,8 +5639,9 @@ static double *GetSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
       }
    }
 
-/* Report a context error. */
+/* Report a context error, and return no values. */
    if( !astOK ) {
+      result = astFree( result );
       astError( AST__BYAML, "astRead(YamlChan): Failed to get a "
                 "sequence from property '%s' in a '%s'.", status, name,
                 GetAsdfClass( km, status ) );
@@ -4894,9 +5761,9 @@ static double GetTime( AstKeyMap *km, const char *name, AstFrame *frm,
    AstKeyMap *subkm;
    AstTimeFrame *tfrm;
    char vbuf[ 200 ];
-   const char *value;
-   const char *format;
-   const char *scale;
+   const char *value = NULL;
+   const char *format = NULL;
+   const char *scale = NULL;
    double result;
    int type;
    size_t nc;
@@ -4950,7 +5817,9 @@ static double GetTime( AstKeyMap *km, const char *name, AstFrame *frm,
          if( format &&
              strcmp( format, "iso" ) &&
              strcmp( format, "byear" ) &&
+             strcmp( format, "byear_str" ) &&
              strcmp( format, "jyear" ) &&
+             strcmp( format, "jyear_str" ) &&
              strcmp( format, "jd" ) &&
              strcmp( format, "mjd" ) ){
             astError( AST__BYAML, "astRead(YamlChan): Supplied ASDF Time "
@@ -4976,23 +5845,27 @@ static double GetTime( AstKeyMap *km, const char *name, AstFrame *frm,
    astSetObsAlt( tfrm, astGetObsAlt( frm ) );
 
 /* If the format is specified, ensure the string includes any prefix
-   required by the TimeFrame. */
+   required by the TimeFrame. The value should already include it if the
+   format is "byear_str" or "jyear_str", and should not if the format is
+   "byear" or "jyear", but either is accepted with or without it. */
    if( format ) {
-      if( !strcmp( format, "byear" ) &&
+      if( ( !strcmp( format, "byear" ) ||
+            !strcmp( format, "byear_str" ) ) &&
           strncasecmp( value, "B", 1 ) ){
-         sprintf( vbuf, "B%s", value );
+         snprintf( vbuf, sizeof( vbuf ), "B%s", value );
          value = vbuf;
-      } else if( !strcmp( format, "jyear" ) &&
+      } else if( ( !strcmp( format, "jyear" ) ||
+                   !strcmp( format, "jyear_str" ) ) &&
                  strncasecmp( value, "J", 1 ) ){
-         sprintf( vbuf, "J%s", value );
+         snprintf( vbuf, sizeof( vbuf ), "J%s", value );
          value = vbuf;
       } else if( !strcmp( format, "jd" ) &&
                  strncasecmp( value, "JD", 2 ) ){
-         sprintf( vbuf, "JD %s", value );
+         snprintf( vbuf, sizeof( vbuf ), "JD %s", value );
          value = vbuf;
       } else if( !strcmp( format, "mjd" ) &&
                  strncasecmp( value, "MJD", 3 ) ){
-         sprintf( vbuf, "MJD %s", value );
+         snprintf( vbuf, sizeof( vbuf ), "MJD %s", value );
          value = vbuf;
       }
    }
@@ -5000,8 +5873,9 @@ static double GetTime( AstKeyMap *km, const char *name, AstFrame *frm,
 /* Read a numerical MJD value from the value string. */
    nc = astUnformat( tfrm, 0, value, &result );
 
-/* Report an error if the whole string was not read. */
-   if( nc != strlen( value ) && astOK ) {
+/* Report an error if the whole string was not read. The status is tested
+   first since "value" may be NULL if an error has been reported. */
+   if( astOK && nc != strlen( value ) ) {
       astError( AST__BYAML, "astRead(YamlChan): The format of the Time object "
                 "'%s' ('%s') is not supported by AST.", status, name, value );
 
@@ -5300,7 +6174,8 @@ static int IsA( AstKeyMap *km, const char *class, int *status ) {
          } else if( !strcmp( "fk5", class ) ){
             result = IsAFk5( km_class, status );
          } else if( !strcmp( "barycentricmeanecliptic", class ) ){
-            result = IsAEcliptic( km_class, status );
+            result = IsABarycentricmeanecliptic( km_class, status ) ||
+                     IsAEcliptic( km_class, status );
          } else if( !strcmp( "altaz", class ) ){
             result = IsAAltaz( km_class, status );
          } else if( !strcmp( "galactic", class ) ){
@@ -5362,8 +6237,10 @@ static int IsA##Class( const char *class, int *status ){ \
    pversion = strchr( class, '-' ); \
    if( pversion ) { \
 \
-/* Compare the class string with the class name, excluding the version number. */ \
-      result = strncasecmp( class, #Schema "/" #Class, pversion - class )?0:1;  \
+/* Compare the class string with the class name, excluding the version number. \
+   The whole name must match, not just its start. */ \
+      result = ( (size_t)( pversion - class ) == strlen( #Schema "/" #Class ) && \
+                 !strncasecmp( class, #Schema "/" #Class, pversion - class ) ); \
 \
 /* If they match, parse the version string into 3 integers. */ \
       if( result ){ \
@@ -5453,12 +6330,13 @@ MAKE_TEST(Fk4,astropy/coordinates/frames,1,2)
 MAKE_TEST(Fk4Noeterms,astropy/coordinates/frames,1,2)
 MAKE_TEST(Fk5,astropy/coordinates/frames,1,2)
 MAKE_TEST(Ecliptic,astropy/coordinates/frames,1,0)
+MAKE_TEST(Barycentricmeanecliptic,astropy/coordinates/frames,1,0)
 MAKE_TEST(Altaz,astropy/coordinates/frames,1,0)
 MAKE_TEST(Galactic,astropy/coordinates/frames,1,2)
 MAKE_TEST(SuperGalactic,astropy/coordinates/frames,1,0)
 MAKE_TEST(Icrs,astropy/coordinates/frames,1,3)
 MAKE_TEST(Time,asdf/time,1,4)
-MAKE_TEST(EarthLocation,astropy/coordinates/earthlocation,1,2)
+MAKE_TEST(EarthLocation,astropy/coordinates,1,2)
 MAKE_TEST(Quantity,asdf/unit,1,3)
 MAKE_TEST(NDArray,asdf/core,1,2)
 /* LCOV_EXCL_BR_STOP */
@@ -5475,7 +6353,7 @@ static int IsA##Class( const char *class, int *status ){ \
    int major; \
    int minor; \
    int patch; \
-   int result; \
+   int result = 0; \
 \
 /* Check inherited status and check that a string was supplied. */ \
    if( !astOK || !class ) return 0; \
@@ -5493,8 +6371,10 @@ static int IsA##Class( const char *class, int *status ){ \
       pversion = strchr( class, '-' ); \
       if( pversion ) { \
 \
-/* Compare the class string with the class name, excluding the version number. */ \
-         result = strncasecmp( class, #Schema "/" #Class, pversion - class )?0:1; \
+/* Compare the class string with the class name, excluding the version number. \
+   The whole name must match, not just its start. */ \
+         result = ( (size_t)( pversion - class ) == strlen( #Schema "/" #Class ) && \
+                    !strncasecmp( class, #Schema "/" #Class, pversion - class ) ); \
 \
 /* If they match, parse the version string into 3 integers. */ \
          if( result ){ \
@@ -5508,7 +6388,7 @@ static int IsA##Class( const char *class, int *status ){ \
                } else if( minor < Minor ){ \
                   astError( AST__BASDF, "astRead(YamlChan): ASDF class (%s) " \
                             "unsupported minor version number %d (should be " \
-                            "at most %d).", status, class, minor, Minor ); \
+                            "at least %d).", status, class, minor, Minor ); \
                } \
 \
             } else { \
@@ -5535,6 +6415,7 @@ MAKE_TEST(Baseframe,astropy/coordinates/frames,1,0,
           IsAFk4(class,status)||
           IsAFk4Noeterms(class,status)||
           IsAFk5(class,status)||
+          IsABarycentricmeanecliptic(class,status)||
           IsAEcliptic(class,status)||
           IsAAltaz(class,status)||
           IsAGalactic(class,status)||
@@ -5703,11 +6584,17 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
 /* Local Variables: */
    AstCmpMap *tmp;
    AstKeyMap *ret;
+   AstMapping *map1;
+   AstMapping *map2;
    AstMapping *new;
    AstMapping **map_list;
    int *invert_list;
    int changed;
+   int cmp_series;
    int imap;
+   int invert1;
+   int invert2;
+   int jmap;
    int nmap;
    int old_inv0;
    int old_inv1;
@@ -5727,13 +6614,14 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
    to a single ASDF transform, return immediately. The "proxy" pointer
    provided by the AstObject class is subverted here to provide an
    indication of whether the CmpMap has been checked. If the proxy pointer
-   is equal to the value of macro NOTASDF, then it has been checked and
+   is equal to the value of macro NOTASDF_FOR for the CmpMap's current
+   Invert attribute, then it has been checked in its current direction and
    found not to be equivalent to an ASDF transform. Note, a CmpMap that is
    equivalent to an ASDF transform is flagged differently, by storing a
    summary of the transform in its associated KeyMap (see CopyProxyKeyMap);
    such CmpMaps are written out by WriteMapping before they reach this
    function. */
-   if( astGetProxy( map ) == NOTASDF ) {
+   if( astGetProxy( map ) == NOTASDF_FOR( astGetInvert( map ) ) ) {
       return ret;
 
 /* If the supplied CmpMap has not been checked, we check it now. */
@@ -5741,13 +6629,43 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
 
 /* Decompose the supplied CmpMap into a sequence of Mappings to be applied
    in series or parallel, as appropriate, and an associated list of Invert
-   flags. */
+   flags. astMapList does not expand a CmpMap for which astDoNotSimplify
+   returns non-zero, such as one with an Ident, giving a list holding the
+   CmpMap alone. So expand such a CmpMap by one level here, letting
+   astMapList expand each of its components as it would any component,
+   so that an Ident on the CmpMap does not hide the sequences formed by
+   the Mappings it holds. */
       series = map->series;
       nmap = 0;
       map_list = NULL;
       invert_list = NULL;
-      astMapList( (AstMapping *) map, series, astGetInvert( map ),
-                  &nmap, &map_list, &invert_list );
+      if( astDoNotSimplify( map ) ) {
+         astDecompose( map, &map1, &map2, &cmp_series, &invert1, &invert2 );
+         astMapList( map1, series, invert1, &nmap, &map_list, &invert_list );
+         astMapList( map2, series, invert2, &nmap, &map_list, &invert_list );
+         map1 = astAnnul( map1 );
+         map2 = astAnnul( map2 );
+      } else {
+         astMapList( (AstMapping *) map, series, astGetInvert( map ),
+                     &nmap, &map_list, &invert_list );
+      }
+
+/* The list holds a Mapping more than once if the CmpMap holds it in more
+   than one place. Each Mapping in the list is given the Invert attribute
+   the list holds for it while it is used, and a CmpMap made from two of
+   them takes the Invert attribute each has when it is made, so give each
+   later appearance of a Mapping a copy of its own, which can hold a
+   different Invert attribute. */
+      for( imap = 1; imap < nmap && astOK; imap++ ) {
+         for( jmap = 0; jmap < imap; jmap++ ) {
+            if( map_list[ imap ] == map_list[ jmap ] ) {
+               new = astCopy( map_list[ imap ] );
+               (void) astAnnul( map_list[ imap ] );
+               map_list[ imap ] = new;
+               break;
+            }
+         }
+      }
 
 /* Now search the list for sequences that match an equivalent ASDF
    transform. Currently we check for affine, rotate3d and divide.
@@ -5767,9 +6685,13 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
       if( changed ) {
 
 /* If the list contains only a single element, it must be a CmpMap that
-   is equivalent to an ASDF transform. So write it out. */
+   is equivalent to an ASDF transform. So write it out. It is a new CmpMap,
+   holding the Mappings of the supplied CmpMap, so the name to use, if none
+   was supplied, is that of the supplied CmpMap. */
          if( nmap == 1 ) {
-            ret = WriteProxy( this, map_list[ 0 ], mapinv, name, status );
+            ret = WriteProxy( this, map_list[ 0 ], mapinv,
+                              GetName( this, name, (AstMapping *) map,
+                                       status ), status );
 
 /* Annul the Mapping */
             map_list[ 0 ] = astAnnul( map_list[ 0 ] );
@@ -5780,9 +6702,9 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
 
 /* Save the original values of the Invert attribute in the first two
    Mappings, then set them to the required values. */
-            old_inv0 = astGetInvert( map_list[ 0 ] );
+            old_inv0 = SaveInvert( map_list[ 0 ], status );
             astSetInvert( map_list[ 0 ], invert_list[ 0 ] );
-            old_inv1 = astGetInvert( map_list[ 1 ] );
+            old_inv1 = SaveInvert( map_list[ 1 ], status );
             astSetInvert( map_list[ 1 ], invert_list[ 1 ] );
 
 /* Combine the first two Mappings. */
@@ -5790,8 +6712,8 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
                                             series, " ", status );
 
 /* Restore their original Invert values. */
-            astSetInvert( map_list[ 0 ], old_inv0 );
-            astSetInvert( map_list[ 1 ], old_inv1 );
+            RestoreInvert( map_list[ 0 ], old_inv0, status );
+            RestoreInvert( map_list[ 1 ], old_inv1, status );
 
 /* Annul the pointers since we do not need them any more. */
             map_list[ 0 ] = astAnnul( map_list[ 0 ] );
@@ -5806,7 +6728,7 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
 
 /* Save the original value of the Invert attribute in the current list
    Mapping then set it to the required value. */
-               old_inv0 = astGetInvert( map_list[ imap ] );
+               old_inv0 = SaveInvert( map_list[ imap ], status );
                astSetInvert( map_list[ imap ], invert_list[ imap ] );
 
 /* Combine the current list Mapping with the CmpMap containing the
@@ -5817,7 +6739,7 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
                new = (AstMapping *) tmp;
 
 /* Restore the original Invert value. */
-               astSetInvert( map_list[ imap ], old_inv0 );
+               RestoreInvert( map_list[ imap ], old_inv0, status );
 
 /* Annul the pointer since we do not need it any more. */
                map_list[ imap ] = astAnnul( map_list[ imap ] );
@@ -5833,11 +6755,11 @@ static AstKeyMap *IsAsdfTransform( AstYamlChan *this, AstCmpMap *map,
          }
 
 /* If no matching sequences of Mappings were found inside the supplied
-   CmpMap, indicate that all the CmpMaps inside the supplied CmpMap have
-   been checked and so do not need to be checked again. Then annul the
-   Mapping pointers.  */
+   CmpMap, indicate that it and the CmpMaps whose Mappings were in the
+   list searched have been checked and so do not need to be checked
+   again. Then annul the Mapping pointers.  */
       } else {
-         SetNotAsdf( map, status );
+         SetNotAsdf( map, astGetInvert( map ), status );
          for( imap = 0; imap < nmap; imap++ ) {
             map_list[ imap ] = astAnnul( map_list[ imap ] );
          }
@@ -5907,7 +6829,7 @@ static AstMapping *IsPolyMap( AstMapping *map, int *status ){
    int i;
    int invert1;
    int invert2;
-   int ischeby;
+   int ischeby = 0;
    int j;
    int ncoeff;
    int ncoeff_this;
@@ -6307,7 +7229,7 @@ static int AstYamlWriter( void *data, unsigned char *buffer,
 *     AstYamlWriter
 
 *  Purpose:
-*     Called by libyaml to write a line of text to the sink.
+*     Called by the yaml emitter to write text to the sink.
 
 *  Type:
 *     Private function.
@@ -6321,8 +7243,14 @@ static int AstYamlWriter( void *data, unsigned char *buffer,
 *     YamlChan member function.
 
 *  Description:
-*     This function is called by libyaml to write a line of text to the
-*     sink.
+*     This function is called by the yaml emitter each time it flushes its
+*     output buffer. The buffer need not end at the end of a line: libyaml
+*     flushes when its buffer is full, which may be part way through a
+*     line. Each line that a newline in the buffer completes is written to
+*     the sink, without its newline. Any text after the last newline is
+*     held in the YamlChan and written as the start of the next line, so
+*     that the sink is only ever given whole lines. EndYamlDoc writes any
+*     text still held when the document ends.
 
 *  Parameters:
 *     data
@@ -6330,7 +7258,7 @@ static int AstYamlWriter( void *data, unsigned char *buffer,
 *     buffer
 *        A buffer containg the text to write to the sink.
 *     size
-*        The number of characters to write.
+*        The number of characters in the buffer.
 
 *  Returned Value:
 *     On success, returns 1.  On failure, returns 0.
@@ -6339,12 +7267,11 @@ static int AstYamlWriter( void *data, unsigned char *buffer,
 
 /* Local Variables: */
    AstYamlChan * this;
-   char *line;
    char *pb;
    char *pend;
    char *pstart;
    int *status;
-   int nc;
+   size_t nc;
 
 /* Get the AST status pointer */
    status = astGetStatusPtr;
@@ -6358,39 +7285,33 @@ static int AstYamlWriter( void *data, unsigned char *buffer,
 /* Get a pointer to the first character beyond the end of the buffer. */
    pend = (char *) buffer + size;
 
-/* Initialise a pointer to the next buffer character to write out. */
-   pb  = (char *) buffer;
+/* Loop round the lines in the buffer, each starting at "pstart". */
+   pstart = (char *) buffer;
+   while( pstart < pend && astOK ){
 
-/* Initialise a pointer to the first character in the next line to be
-   written out. */
-   pstart = pb;
+/* Find the newline that ends the current line, or the end of the buffer
+   if there is none. */
+      pb = memchr( pstart, '\n', (size_t)( pend - pstart ) );
+      nc = ( pb ? pb : pend ) - pstart;
 
-/* Loop round all buffer characters. */
-   line = NULL;
-   pb--;
-   while( ++pb <= pend ){
+/* Append the text to any text held from earlier buffers, leaving room
+   for a terminating null. */
+      this->writebuf = astGrow( this->writebuf, this->writelen + nc + 1, 1 );
+      if( astOK ) {
+         memcpy( this->writebuf + this->writelen, pstart, nc );
+         this->writelen += nc;
 
-/* If the current buffer character is a newline, or we have reached the
-   end of the buffer, get a null terminated copy of the line that ends
-   here, then write it out using astPutNextText. Cannot use astStore here
-   because it would memcpy nc+1 bytes from a buffer that may only contain
-   nc valid bytes (when pb == pend). */
-      if( pb == pend || *pb == '\n' ){
-         nc = pb - pstart;
-         line = astRealloc( line, nc + 1 );
-         if( astOK ) {
-            memcpy( line, pstart, nc );
-            line[ nc ] = 0;
+/* If the line is complete, write it out and empty the buffer. */
+         if( pb ) {
+            this->writebuf[ this->writelen ] = 0;
+            astPutNextText( this, this->writebuf );
+            this->writelen = 0;
          }
-         astPutNextText( this, line );
-
-/* Indicate any subsequent line starts at the next character. */
-         pstart = pb + 1;
       }
-   }
 
-/* Free the line copy. */
-   line = astFree( line );
+/* The next line starts after the newline. */
+      pstart = pb ? pb + 1 : pend;
+   }
 
    return astOK ? 1 : 0;
 }
@@ -6419,6 +7340,9 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
 *     This function attempts to merge an ASDF transform representing a
 *     conversion between degrees and radians into a neighbouring ASDF
 *     transform. The two transforms are assumed to be applied in series.
+*     The opposite conversion is merged into any custom inverse of the
+*     neighbouring transform, and the transforms are not merged if that
+*     cannot be done.
 
 *  Parameters:
 *     this
@@ -6463,9 +7387,11 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
    int irow;
    int nel;
    int ok;
+   int scaled;
 
 /* Initialise */
    ret = NULL;
+   scaled = 0;
 
 /* Check inherited status */
    if( !astOK || !km ) return ret;
@@ -6507,7 +7433,10 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
       if( ok ) {
 
 /* Get pointers to the KeyMaps holding the two component transforms
-   inside the concatenate. */
+   inside the concatenate. These are new references, which are annulled
+   below. */
+         tr[ 0 ] = NULL;
+         tr[ 1 ] = NULL;
          if( !astMapGet1A( km, "forward", 2, &nel, tr ) ) {
             if( astOK ) {
                astError( AST__INTER, "astWrite(YamlChan): Supplied ASDF concatenate "
@@ -6542,6 +7471,8 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
 /* Free resoures. */
          if( new0 ) new0 = astAnnul( new0 );
          if( new1 ) new1 = astAnnul( new1 );
+         if( tr[ 0 ] ) tr[ 0 ] = astAnnul( tr[ 0 ] );
+         if( tr[ 1 ] ) tr[ 1 ] = astAnnul( tr[ 1 ] );
       }
 
 /* Free resoures. */
@@ -6561,6 +7492,7 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
 
 /* Store the new scale factor. */
       astMapPut0D( ret, "factor", dval, NULL );
+      scaled = 1;
 
 /* If the adjoining transform is an affine, we can merge. */
    } else if( strstr( tag, "/affine" ) ){
@@ -6619,6 +7551,21 @@ static AstKeyMap *MergeAsdf( AstYamlChan *this, AstKeyMap *km,
 /* Free resources */
       subkm2 = astAnnul( subkm2 );
       subkm = astAnnul( subkm );
+      scaled = 1;
+   }
+
+/* If a scale or affine has a custom inverse, the opposite conversion must
+   be merged into it, so that it still inverts the merged transform. If it
+   cannot be, the transforms cannot be merged. */
+   if( scaled && astMapGet0A( ret, "inverse", &inv ) ) {
+      new = MergeAsdf( this, inv, !r2d, !before, status );
+      inv = astAnnul( inv );
+      if( new ) {
+         astMapPut0A( ret, "inverse", new, NULL );
+         new = astAnnul( new );
+      } else {
+         ret = astAnnul( ret );
+      }
    }
 
 /* Annul the returned object if an error occurred. */
@@ -6669,7 +7616,7 @@ static void PutIntoKeyMap( AstKeyMap *km, const char *id, int type,
 */
 
 /* Local Variables: */
-   char buf[ 100 ];
+   char *buf;
    const char *key;
    const char *pkey;
    int index;
@@ -6688,11 +7635,13 @@ static void PutIntoKeyMap( AstKeyMap *km, const char *id, int type,
 
 /* If the supplied id is different to the previously added key, see if
    the previously added key was a modified form of the supplied id
-   (modified like "%123%" as done below). */
+   (modified like "%123%" as done below): the id followed by the
+   suffix. */
       if( keydiff ) {
          plen = strlen( pkey );
          idlen = strlen( id );
-         if( plen > idlen+2 && pkey[ idlen ] == '%' && pkey[ plen - 1 ] == '%' ) {
+         if( plen > idlen+2 && !strncmp( pkey, id, idlen ) &&
+             pkey[ idlen ] == '%' && pkey[ plen - 1 ] == '%' ) {
             keydiff = 0;
          }
       }
@@ -6711,7 +7660,10 @@ static void PutIntoKeyMap( AstKeyMap *km, const char *id, int type,
    it as "Fred%1%" instead, etc. */
       key = id;
       index = 1;
+      buf = NULL;
       while( astMapHasKey( km, key ) ) {
+         if( !buf ) buf = astMalloc( strlen( id ) + 15 );
+         if( !buf ) break;
          sprintf( buf, "%s%%%d%%", id, index++ );
          key = buf;
       }
@@ -6744,6 +7696,9 @@ static void PutIntoKeyMap( AstKeyMap *km, const char *id, int type,
 /* Store the new key in the KeyMap so that it can be used next time this
    function is called. */
       astMapPut0C( km, "PREVIOUS_KEY", key, NULL );
+
+/* Free the memory that holds any modified key. */
+      buf = astFree( buf );
 
 /* If the new value has the same id as the previously added value, assume
    we are reading a yaml sequence and so append the new value to the end of
@@ -7120,7 +8075,7 @@ static AstSkyFrame *ReadCelestialFrame( AstKeyMap *km, AstMapping **map,
    int iaxis;
    int system;
    int ndim;
-   int perm[ 2 ] = { 2, 1 };
+   int perm[ 2 ] = { 1, 0 };
    int swap;
    int useMatrixMap;
 
@@ -7156,8 +8111,9 @@ static AstSkyFrame *ReadCelestialFrame( AstKeyMap *km, AstMapping **map,
       unit_buffer = Get1C( km, "unit", 0, -2, unit, &ndim, status );
 
 /* Create any Mapping needed to convert from the celestial_frame units to
-   radians. */
-      if( unit_buffer ) {
+   radians. The "unit" array is not filled if the number of units is
+   wrong. */
+      if( unit_buffer && astOK ) {
 
 /* Get the scale factor for each axis, noting if any scaling is needed
    and whether the factor differs from axis to axis (in which case a
@@ -7322,12 +8278,17 @@ static AstMapping *ReadCompose( AstYamlChan *this, AstKeyMap *km, int *status ){
       if( astOK ) {
 
 /* Get a list of KeyMaps, each holding one of the transforms that are to be
-   applied in series. */
+   applied in series. Nothing more can be done if they could not be
+   read (for instance, if "forward" is missing or holds values that are
+   not transforms), since "map_kms" then holds no KeyMap pointers. */
          Get1A( km, "forward", 0, nmap, map_kms, &nmap, status );
+         if( !astOK ) nmap = 0;
 
 /* Create an AST Mapping from the first transform. */
-         result = ReadTransform( this, map_kms[ 0 ], status );
-         map_kms[ 0 ] = astAnnul( map_kms[ 0 ] );
+         if( nmap > 0 ) {
+            result = ReadTransform( this, map_kms[ 0 ], status );
+            map_kms[ 0 ] = astAnnul( map_kms[ 0 ] );
+         }
 
 /* Loop round each remaining transform. */
          for( imap = 1; imap < nmap; imap++ ) {
@@ -7424,12 +8385,17 @@ static AstMapping *ReadConcatenate( AstYamlChan *this, AstKeyMap *km, int *statu
       if( astOK ) {
 
 /* Get a list of KeyMaps, each holding one of the transforms that are to be
-   applied in parallel. */
+   applied in parallel. Nothing more can be done if they could not be
+   read (for instance, if "forward" is missing or holds values that are
+   not transforms), since "map_kms" then holds no KeyMap pointers. */
          Get1A( km, "forward", 0, nmap, map_kms, &nmap, status );
+         if( !astOK ) nmap = 0;
 
 /* Create an AST Mapping from the first transform. */
-         result = ReadTransform( this, map_kms[ 0 ], status );
-         map_kms[ 0 ] = astAnnul( map_kms[ 0 ] );
+         if( nmap > 0 ) {
+            result = ReadTransform( this, map_kms[ 0 ], status );
+            map_kms[ 0 ] = astAnnul( map_kms[ 0 ] );
+         }
 
 /* Loop round each remaining transform. */
          for( imap = 1; imap < nmap; imap++ ) {
@@ -7528,11 +8494,21 @@ static AstMapping *ReadConstant( AstKeyMap *km, int *status ){
 /* Get the constant value. */
       value = Get0D( km, "value", 0, AST__BAD, status );
 
-/* Get the number of dimensions. */
+/* Get the number of dimensions. This is the number of inputs of the
+   PermMap, so it must be a number of inputs that a Mapping can have.
+   Check it before it is used as the size of the inperm array, so that
+   the memory allocated cannot be out of proportion to the document. */
       ndim = Get0I( km, "dimensions", 0, 0, status );
+      inperm = NULL;
+      if( astOK && ( ndim < 1 || ndim > AST__MXAXES ) ) {
+         astError( AST__BYAML, "astRead(YamlChan): Property 'dimensions' "
+                   "in a '%s' holds %d, which is not a number of inputs "
+                   "from 1 to %d.", status, GetAsdfClass( km, status ),
+                   ndim, AST__MXAXES );
+      }
 
 /* Allocate the inperm array. */
-      inperm = astMalloc( ndim*sizeof(*inperm) );
+      if( astOK ) inperm = astMalloc( ndim*sizeof(*inperm) );
       if( astOK ) {
 
 /* Create an equivalent PermMap. Fill the inperm array with the index of
@@ -7629,6 +8605,8 @@ static AstMapping *ReadDivide( AstYamlChan *this, AstKeyMap *km, int *status ){
    mapb      = NULL;
    fork_perm  = NULL;
    intrlv_perm = NULL;
+   map_kms[ 0 ] = NULL;
+   map_kms[ 1 ] = NULL;
 
 /* Check inherited status */
    if( !astOK ) return result;
@@ -7661,6 +8639,14 @@ static AstMapping *ReadDivide( AstYamlChan *this, AstKeyMap *km, int *status ){
 /* Determine input/output dimensionality from sub-transform A. */
          nin  = astGetI( mapa, "Nin" );
          nout = astGetI( mapa, "Nout" );
+
+/* A divide of transforms with no outputs has nothing to divide, and
+   would leave "divmap" null below. */
+         if( nout == 0 && astOK ) {
+            astError( AST__BYAML, "astRead(YamlChan): ASDF divide transform "
+                      "has no outputs to divide (its first transform has "
+                      "none).", status );
+         }
 
 /* Build a ForkMap (PermMap) that duplicates the nin inputs into
    2*nin outputs [x0..x_{nin-1}, x0..x_{nin-1}] so that A and B both
@@ -7891,6 +8877,7 @@ static AstMapping *ReadFixInputs( AstYamlChan *this, AstKeyMap *km, int *status 
    int iin;
    int ikey;
    int iout;
+   int jkey;
    int keys[ MXDIM ];
    int nin;
    int nkey;
@@ -7899,6 +8886,9 @@ static AstMapping *ReadFixInputs( AstYamlChan *this, AstKeyMap *km, int *status 
 
 /* Initialise */
    result = NULL;
+   map = NULL;
+   subkm[ 0 ] = NULL;
+   subkm[ 1 ] = NULL;
 
 /* Check inherited status */
    if( !astOK ) return result;
@@ -7911,11 +8901,12 @@ static AstMapping *ReadFixInputs( AstYamlChan *this, AstKeyMap *km, int *status 
 /* Create the returned Mapping. */
    } else {
 
-/* The "forward" item should be a vector of two KeyMaps. */
+/* The "forward" item should be a vector of two KeyMaps. Nothing more
+   can be done if it is not. */
       Get1A( km, "forward", 0, -2, subkm, &nval, status );
 
 /* Read a Mapping from the first, which should contain a transform. */
-      map = ReadTransform( this, subkm[ 0 ], status );
+      if( astOK ) map = ReadTransform( this, subkm[ 0 ], status );
 
 /* The second should contain two vector items: "keys" and "values". The
    keys list could be strings, but we can only handle integers here. */
@@ -7936,8 +8927,31 @@ static AstMapping *ReadFixInputs( AstYamlChan *this, AstKeyMap *km, int *status 
    above, and combine them in series. */
       } else {
 
-/* Get the number of outputs and inputs for the PermMap. */
+/* Get the number of outputs for the PermMap. */
          nout = astGetNin( map );
+
+/* Each key must name a different input of the Mapping read above. */
+         for( ikey = 0; ikey < nkey && astOK; ikey++ ) {
+            if( keys[ ikey ] < 0 || keys[ ikey ] >= nout ) {
+               astError( AST__BYAML, "astRead(YamlChan): Property 'keys' "
+                         "in a '%s' holds %d, which is not the index of "
+                         "one of the %d inputs of the transform.", status,
+                         GetAsdfClass( km, status ), keys[ ikey ], nout );
+            } else {
+               for( jkey = 0; jkey < ikey; jkey++ ) {
+                  if( keys[ jkey ] == keys[ ikey ] ) {
+                     astError( AST__BYAML, "astRead(YamlChan): Property "
+                               "'keys' in a '%s' holds %d more than once.",
+                               status, GetAsdfClass( km, status ),
+                               keys[ ikey ] );
+                     break;
+                  }
+               }
+            }
+         }
+
+/* Get the number of inputs for the PermMap: one for each input of the
+   Mapping read above that is not fixed. */
          nin = nout - nkey;
 
 /* Allocate memory for the arrays required by the PermMap constructor. */
@@ -8044,15 +9058,16 @@ static AstFrame *ReadFrame( AstKeyMap *km, int nax, AstMapping **map, int *statu
    char *axes_names_buffer;
    char *axis_physical_types_buffer;
    char *unit_buffer;
-   const char *axes_names[ MXDIM ];
-   const char *axis_physical_types[ MXDIM ];
+   const char **axes_names;
+   const char **axis_physical_types;
    const char *km_class;
    const char *name;
-   const char *unit[ MXDIM ];
-   int axes_order[ MXDIM ];
+   const char **unit;
+   int *axes_order;
    int axes_order_supplied;
    int iaxis;
    int mxdim;
+   int mxlen;
    int ndim;
    int tmp_ndim;
 
@@ -8077,24 +9092,41 @@ static AstFrame *ReadFrame( AstKeyMap *km, int nax, AstMapping **map, int *statu
    KeyMap rather than using the IsA function since we want to guard against
    attempting to read any of the currently unsupported subclasses of frame
    (e.g. spectral_frame). */
-   } else {
+   } else if( astOK ) {
       km_class = GetAsdfClass( km, status );
       if( strstr( km_class, "/frame" ) ) {
 
 /* Get the user-friendly name (optional). */
          name = Get0C( km, "name", 1, NULL, status );
 
+/* Find the length of the longest of the vectors read below, and allocate
+   arrays to hold that many values. */
+         mxlen = astMapLength( km, "axes_order" );
+         if( astMapLength( km, "axes_names" ) > mxlen ) {
+            mxlen = astMapLength( km, "axes_names" );
+         }
+         if( astMapLength( km, "unit" ) > mxlen ) {
+            mxlen = astMapLength( km, "unit" );
+         }
+         if( astMapLength( km, "axis_physical_types" ) > mxlen ) {
+            mxlen = astMapLength( km, "axis_physical_types" );
+         }
+         axes_order = astMalloc( mxlen*sizeof( *axes_order ) );
+         axes_names = astMalloc( mxlen*sizeof( *axes_names ) );
+         unit = astMalloc( mxlen*sizeof( *unit ) );
+         axis_physical_types = astMalloc( mxlen*sizeof( *axis_physical_types ) );
+
 /* Get the axes_order list (optional). If it exists, the length of
    the vector defines the number of axes in the frame, in which case
    subsequent vectors within the frame must have the same length and so
    we set "mxdim" negative to force an error if a vector is found with
    a different length. */
-         axes_order_supplied = Get1I( km, "axes_order", 1, MXDIM,
+         axes_order_supplied = Get1I( km, "axes_order", 1, mxlen,
                                       axes_order, &ndim, status );
          if( axes_order_supplied ) {
             mxdim = -ndim;
          } else {
-            mxdim = MXDIM;
+            mxdim = mxlen;
          }
 
 /* Get the axes_names list (optional). Use a temporary ndim so that a
@@ -8121,6 +9153,25 @@ static AstFrame *ReadFrame( AstKeyMap *km, int nax, AstMapping **map, int *statu
             mxdim = -ndim;
          }
 
+
+/* If none of the above gives the number of axes, get it from the
+   "naxes" property (optional). The frame schema does not define it, but
+   gwcs writes it, with "axes_type", and so does this class, alone, for
+   a frame that lists no axis property. Failing that, a frame2d has two
+   axes. */
+         if( mxdim >= 0 && astMapHasKey( km, "naxes" ) ) {
+            ndim = Get0I( km, "naxes", 0, 0, status );
+            mxdim = -ndim;
+            if( ndim < 0 && astOK ) {
+               astError( AST__BASDF, "astRead(YamlChan): The number of "
+                         "axes in an ASDF frame (%d) is negative.", status,
+                         ndim );
+            }
+         } else if( mxdim >= 0 && nax == 0 &&
+                    strstr( km_class, "/frame2d-" ) ) {
+            ndim = 2;
+            mxdim = -ndim;
+         }
 
 /* If the number of axes in the frame is not known, use the supplied
    expected number of axes. */
@@ -8163,6 +9214,10 @@ static AstFrame *ReadFrame( AstKeyMap *km, int nax, AstMapping **map, int *statu
          unit_buffer = astFree( unit_buffer );
          axes_names_buffer = astFree( axes_names_buffer );
          axis_physical_types_buffer = astFree( axis_physical_types_buffer );
+         axes_order = astFree( axes_order );
+         axes_names = astFree( axes_names );
+         unit = astFree( unit );
+         axis_physical_types = astFree( axis_physical_types );
 
 /* Report an error if AST does not yet support the type of frame included
    in the KeyMap. */
@@ -8552,29 +9607,29 @@ static double *ReadNDArray( AstYamlChan *this, AstKeyMap *km, int mxdim,
                    "inline - AST can only handle ndarrays that are defined "
                    "inline.", status );
 
-/* If the supplied KeyMap contains a "data" element it may be a KeyMap
-   holding a set of vectors (each corresponding to one row of the data
-   array). Attempt to get a pointer to the "data" entry. */
+/* The values of an inline ndarray are held in its "data" entry. */
+      } else if( !astMapHasKey( km, "data" ) ) {
+         astError( AST__BYAML, "astRead(YamlChan): ndarray has no 'data' "
+                   "entry - AST can only handle ndarrays that are defined "
+                   "inline.", status );
+
+/* If the "data" element is a KeyMap, it holds a set of vectors (each
+   corresponding to one row of the data array). Get an array from it. */
       } else {
          type = astMapType( km, "data" );
          if( type == AST__OBJECTTYPE ) {
             subkm = Get0A( km, "data", 1, NULL, NULL, status );
-
-/* If the "data" entry did not exist, the data array is stored (in the
-   same manner) at the top level of the "ndarray" object. */
-            if( !subkm ) subkm = astClone( km );
-
-/* Get an array from the KeyMap. */
             result = ReadSequence( this, subkm, "data", mxdim, ndim, dims, status );
-
-/* Free resources. */
             subkm = astAnnul( subkm );
 
-/* Otherwise, assume the "data" is a sequence of doubles. */
+/* Otherwise, the "data" is a flat sequence of doubles, which is a
+   one-dimensional array. Say so: a caller that is told the array has no
+   dimensions cannot use it. */
          } else {
             dims[ 0 ] = astMapLength( km, "data" );
             result = astMalloc( dims[ 0 ]*sizeof(*result) );
             Get1D( km, "data", 0, dims[ 0 ], result, dims, status );
+            *ndim = 1;
          }
       }
    }
@@ -8783,6 +9838,7 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
    AstMapping *pm;
    AstWinMap *wm;
    char rowname[30];
+   const char *polytype;
    double *cof_ptr;
    double *coeff_f;
    double *domain;
@@ -8806,7 +9862,8 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
    int ndim;
    int ndimd;
    int ndimw;
-   const char *polytype;
+   int npair;
+   int nrow;
 
 /* Initialise */
    result = NULL;
@@ -8849,12 +9906,24 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
 
 /* Loop round reading each row of coefficients into the local "cof"
    array. Each row is stored in a separate vector entry in the KeyMap.
-   Report an error if the number of columns in a row changes. */
+   Report an error if the number of columns in a row changes, or if there
+   are more rows than the "cofs" array can hold. */
       ncol0 = 0;
       irow = 0;
       cof_ptr = cofs;
       while( astOK ) {
          sprintf( rowname, "coefficients_%d", irow++ );
+         if( irow > MXORD && astMapHasKey( subkm, rowname ) ) {
+            nrow = irow;
+            do {
+               snprintf( rowname, sizeof( rowname ), "coefficients_%d",
+                         nrow++ );
+            } while( astMapHasKey( subkm, rowname ) );
+            astError( AST__BYAML, "astRead(YamlChan): The coefficients "
+                      "array has %d rows - no more than %d are allowed.",
+                      status, nrow - 1, MXORD );
+            break;
+         }
          if( Get1D( subkm, rowname, 1, MXORD, cof_ptr, &ncol, status ) ){
             if( irow == 1 ) {
                ncol0 = ncol;
@@ -8883,9 +9952,17 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
                 "%d dimensions (must be 1 or 2).", status, ndim );
    }
 
+/* If the array could not be read, or has the wrong number of dimensions,
+   the loops below must not index it: give them nothing to do. */
+   if( !astOK || !cof_ptr ) {
+      dims[ 0 ] = 0;
+      dims[ 1 ] = 0;
+
 /* Store the coefficients in the form required by the PolyMap or ChebyMap
    constructor. First find the number of non-zero coefficients. */
-   if( ndim == 1 ) dims[ 1 ] = 1;
+   } else if( ndim == 1 ) {
+      dims[ 1 ] = 1;
+   }
 
    ncoeff_f = 0;
    pc = cof_ptr;
@@ -8908,11 +9985,15 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
             if( *pc != 0.0 ) {
                pinfo[ 0 ] = *pc;  /* Coeff value */
                pinfo[ 1 ] = 1;    /* Output index */
-               pinfo[ 2 ] = j;    /* Power for input 1 */
                if( ndim == 2 ){
-                  pinfo[ 3 ] = i; /* Power for input 2 */
+                  pinfo[ 2 ] = j; /* Power for input 1: the row */
+                  pinfo[ 3 ] = i; /* Power for input 2: the column */
                   pinfo += 4;
+
+/* A one-dimensional array holds one coefficient per power of the only
+   input, so the power is the position in the array, not the row. */
                } else {
+                  pinfo[ 2 ] = i;
                   pinfo += 3;
                }
             }
@@ -8950,10 +10031,15 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
    by the WinMap constructor. Use a domain of [-1,1] on each axis if no
    domain was supplied. */
          if( domain ) {
-            if( ndimd != ndim ) {
+
+/* The domain is one [lower,upper] pair per input, so a polynomial of one
+   input may have a flat pair or a list holding one pair. Count the pairs
+   rather than the dimensions of the array. */
+            npair = ( ndimd == 1 ) ? 1 : dimd[ 1 ];
+            if( dimd[ 0 ] != 2 || npair != ndim ) {
                astError( AST__BYAML, "astRead(YamlChan): The domain array "
-                         "has wrong length (%d) - should be %d.", status,
-                         ndimd, ndim );
+                         "holds %d pair(s) of %d value(s) - should be %d "
+                         "pair(s) of 2.", status, npair, dimd[ 0 ], ndim );
             } else {
                ina[ 0 ] = domain[ 0 ];
                if( ndim == 2 ) ina[ 1 ] = domain[ 2 ];
@@ -8971,10 +10057,11 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
    window), as required by the WinMap constructor. Use a window of [-1,1]
    on each axis if no domain was supplied. */
          if( window ) {
-            if( ndimw != ndim ) {
+            npair = ( ndimw == 1 ) ? 1 : dimw[ 1 ];
+            if( dimw[ 0 ] != 2 || npair != ndim ) {
                astError( AST__BYAML, "astRead(YamlChan): The window array "
-                         "has wrong length (%d) - should be %d.", status,
-                         ndimw, ndim );
+                         "holds %d pair(s) of %d value(s) - should be %d "
+                         "pair(s) of 2.", status, npair, dimw[ 0 ], ndim );
             } else {
                outa[ 0 ] = window[ 0 ];
                if( ndim == 2 ) outa[ 1 ] = window[ 2 ];
@@ -8991,9 +10078,11 @@ static AstMapping *ReadPoly( AstYamlChan *this, AstKeyMap *km, int isortho,
 /* If we are creating a ChebyMap and the window is [-1,1] on each axis,
    we can use the domain directly in the ChebyMap constructor rather than
    using a separate WinMap, since the ChebyMap constructor effectively
-   assumes a window of [-1,1] on each axis. */
-         if( isortho && outa[ 0 ] == -1.0 && outa[ 1 ] == -1.0 &&
-                        outb[ 0 ] == 1.0 && outb[ 1 ] == 1.0 ){
+   assumes a window of [-1,1] on each axis. Only the first element of
+   "outa" and "outb" is set when there is a window for a polynomial of
+   one input. */
+         if( isortho && astOK && outa[ 0 ] == -1.0 && outb[ 0 ] == 1.0 &&
+             ( ndim == 1 || ( outa[ 1 ] == -1.0 && outb[ 1 ] == 1.0 ) ) ){
             result = (AstMapping *) astChebyMap( ndim, 1, ncoeff_f, coeff_f, 0,
                                                  NULL, ina, inb, NULL, NULL,
                                                  " ", status );
@@ -9183,9 +10272,19 @@ static AstMapping *ReadRemapAxes( AstKeyMap *km, int *status ){
       maxin = 0;
       for( iin = 0; iin < MXDIM; iin++ ) inperm[ iin ] = -1;
 
-/* For each output axis, get the correspoinding input axis (zero-based). */
+/* For each output axis, get the correspoinding input axis (zero-based).
+   Report an error if it cannot be used as an index into "inperm". */
       for( iout = 0; iout < nout; iout++ ) {
          iin = mapping[ iout ];
+         if( iin < 0 || iin >= MXDIM ) {
+            if( astOK ) {
+               astError( AST__BYAML, "astRead(YamlChan): Property 'mapping' "
+                         "in a '%s' holds %d, which is not an input axis "
+                         "index from 0 to %d.", status,
+                         GetAsdfClass( km, status ), iin, MXDIM - 1 );
+            }
+            break;
+         }
 
 /* Record the largest used input axis index. */
          if( iin > maxin ) maxin = iin;
@@ -9364,7 +10463,7 @@ static AstMapping *ReadRotate3d( AstKeyMap *km, int *status ){
    AstMapping *totmap;
    AstMapping **maplist;
    AstMapping *result;
-   AstMapping *mm;
+   AstMapping *mm = NULL;
    AstSphMap *sm;
    AstZoomMap *zm;
    const char *dir;
@@ -9583,7 +10682,7 @@ static AstMapping *ReadRotateSequence3d( AstKeyMap *km, int *status ){
 
 /* Get the axes about which to rotate. */
       axes_order = Get0C( km, "axes_order", 0, NULL, status );
-      if( axes_order && strlen( axes_order) != nang && astOK ){
+      if( axes_order && strlen( axes_order) != (size_t) nang && astOK ){
          astError( AST__BYAML, "astRead(YamlChan): Expected %d characters "
                    "in axes_order ('%s') but got %d.", status, nang,
                    axes_order, (int) strlen( axes_order) );
@@ -9762,6 +10861,7 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
 */
 
 /* Local Variables: */
+   char *rowkey;
    const char *class;
    const char *key;
    const char *pkey;
@@ -9769,12 +10869,17 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
    int dim;
    int idim;
    int ikey;
+   int index[ MXDIM ];
    int nc;
    int nkey;
    int nused;
    int odims[ MXDIM ];
+   size_t irow;
    size_t nel;
    size_t nel_exp;
+   size_t nrow;
+   size_t rowlen;
+   size_t used;
 
 /* Initialise. */
    result = NULL;
@@ -9797,8 +10902,11 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
                 "got type '%s'.", status, SEQ_TYPE, class );
    }
 
-/* Ensure the astMapKey function returns keys in alphabetical order. This
-   should ensure that the rows are accessed in the right order. */
+/* Ensure the astMapKey function returns keys in alphabetical order, so
+   that the rows are checked in the same order whatever the KeyMap's hash
+   table holds. Alphabetical order is not the order of the rows once an
+   index has two digits ("data_10" comes before "data_2"), so the values
+   are copied afterwards, row by row in index order. */
    astSet( km, "SortBy=KeyUp", status );
 
 /* Get the length of the supplied name. */
@@ -9868,17 +10976,8 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
             break;
          }
 
-/* Grow the results array to make room for the values in the current
-   vector entry. */
-         result = astGrow( result, nel + dim, sizeof(*result) );
-         if( astOK ) {
-
-/* Copy the values in the current vector entry into the results array. */
-            astMapGet1D( km, key, dim, &dim, result + nel );
-
-/* Incrmeent the number of values currently in the results array. */
-            nel += dim;
-         }
+/* Increment the number of values in the array. */
+         nel += dim;
       }
    }
 
@@ -9886,10 +10985,13 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
    axes. */
    (*ndim)++;
 
-/* Check the number of axes found is OK. */
-   if( *ndim > mxdim && astOK ) {
-      astError( AST__BYAML, "astRead(YamlChan): The array has %d axes "
-                "- no more than %d are allowed.", status, *ndim, mxdim );
+/* Check the number of axes found is OK. The "dims" array has room for
+   no more than "mxdim" axes, even if an error has already been reported. */
+   if( *ndim > mxdim ) {
+      if( astOK ) {
+         astError( AST__BYAML, "astRead(YamlChan): The array has %d axes "
+                   "- no more than %d are allowed.", status, *ndim, mxdim );
+      }
 
 /* "odims" currently holds the maximum index on each axis, which is one down
    from the length of the axis (except for the last "odims" value, which
@@ -9912,10 +11014,50 @@ static double *ReadSequence( AstYamlChan *this, AstKeyMap *km, const char *name,
                    "elements in the array should be %zu, but %zu were "
                    "found.", status, nel_exp, nel );
       }
+
+/* Every row is now known to be present, each under the key made of the
+   name and its index on each axis but the last. Copy the rows into the
+   results array in the order of their indices, the last index changing
+   fastest, which is the order they had in the YAML sequence. */
+      if( nel > 0 && astOK ) {
+         result = astMalloc( nel*sizeof(*result) );
+         rowlen = (size_t) nc + 12*MXDIM + 1;
+         rowkey = astMalloc( rowlen );
+         nrow = 1;
+         for( idim = 0; idim < *ndim - 1; idim++ ) {
+            nrow *= (size_t) odims[ idim ];
+            index[ idim ] = 0;
+         }
+
+         for( irow = 0; irow < nrow && astOK; irow++ ) {
+            strcpy( rowkey, name );
+            for( idim = 0; idim < *ndim - 1; idim++ ) {
+               used = strlen( rowkey );
+               snprintf( rowkey + used, rowlen - used, "_%d", index[ idim ] );
+            }
+
+            if( !astMapGet1D( km, rowkey, odims[ *ndim - 1 ], &dim,
+                              result + irow*(size_t) odims[ *ndim - 1 ] ) &&
+                astOK ) {
+               astError( AST__INTER, "astRead(YamlChan): Row '%s' of the "
+                         "array is missing (internal AST programming "
+                         "error).", status, rowkey );
+            }
+
+/* Move on to the index of the next row. */
+            for( idim = *ndim - 2; idim >= 0; idim-- ) {
+               if( ++index[ idim ] < odims[ idim ] ) break;
+               index[ idim ] = 0;
+            }
+         }
+
+         rowkey = astFree( rowkey );
+      }
    }
 
-/* Report a context error. */
+/* Report a context error, and return no values. */
    if( !astOK ) {
+      result = astFree( result );
       astError( AST__BYAML, "astRead(YamlChan): Failed to read a "
                 "sequence.", status );
    }
@@ -10059,8 +11201,10 @@ static AstMapping *ReadSkyProjection( AstKeyMap *km, int inunit, int outunit,
       astError( AST__BYAML, "astRead(YamlChan): Expected KeyMap to hold "
                 "an ASDF sky projection but got a %s", status, GetAsdfClass(km,status) );
 
-/* Create the returned Mapping. */
-   } else {
+/* Create the returned Mapping. The class test passes for a sky projection
+   whose version it refuses, having reported an error, and the class
+   cannot then be got, so nothing more is done. */
+   } else if( astOK ) {
 
 /* Get the class of the sky projection. For safety, take a permanent copy. */
       km_class = GetAsdfClass( km, status );
@@ -10703,10 +11847,16 @@ static void ReadStep( AstYamlChan *this, AstKeyMap *km, int report,
    step, reporting an error if not present only if requested. Note the
    number of axes expected for the frame stored in the step.
    A YAML null is stored as the string "null" (not an AstObject), so we
-   check the key type and treat non-object entries as an absent transform. */
+   check the key type and treat non-object entries as an absent transform,
+   reporting the same error as for a missing transform if requested. */
       if( astMapHasKey( km, "transform" ) &&
           astMapType( km, "transform" ) != AST__OBJECTTYPE ) {
          subkm = NULL;
+         if( report && astOK ) {
+            astError( AST__BYAML, "astRead(YamlChan): Failed to find "
+                      "property '%s' in a '%s'.", status, "transform",
+                      GetAsdfClass( km, status ) );
+         }
       } else {
          subkm = Get0A( km, "transform", !report, NULL, "transform", status );
       }
@@ -10816,6 +11966,12 @@ static AstMapping *ReadTransform( AstYamlChan *this, AstKeyMap *km, int *status 
    double *ubnd_i;
    int *inperm;
    int *outperm;
+   double *constants;
+   double *fconst;
+   double *iconst;
+   int iin;
+   int nfconst;
+   int niconst;
    int ncoeff_f;
    int ncoeff_i;
    int nel;
@@ -10924,9 +12080,12 @@ static AstMapping *ReadTransform( AstYamlChan *this, AstKeyMap *km, int *status 
    "inverse". */
             astInvert( inverse );
 
-/* If both Mappings are PermMaps we can combine them into a single PermMap. */
+/* If both Mappings are PermMaps, the forward Mapping not inverted and
+   the inverse Mapping inverted only above, we can combine them into a
+   single PermMap. */
             new = NULL;
-            if( astIsAPermMap( result ) && astIsAPermMap( inverse ) ){
+            if( astIsAPermMap( result ) && astIsAPermMap( inverse ) &&
+                !astGetInvert( result ) && astGetInvert( inverse ) ){
 
 /* The number of outputs and the outperm array are defined by the forward
    transformation of the forward Mapping. */
@@ -10934,18 +12093,55 @@ static AstMapping *ReadTransform( AstYamlChan *this, AstKeyMap *km, int *status 
                outperm = astGetOutPerm( result );
 
 /* The number of inputs and the inperm array are defined by the inverse
-   transformation of the inverse Mapping. */
+   transformation of the inverse Mapping, which, the inverse Mapping
+   being inverted, is the forward transformation of the custom inverse
+   as it was read: each input of the new PermMap is fed by the output
+   that the custom inverse's outperm array gives. That array is stored as
+   the outperm array of the inverse Mapping, which holds one element for
+   each of its outputs as it was created, which is its number of inputs
+   now that it is inverted. So get the array with the PermMap returned
+   temporarily to its original state, in which astGetOutPerm returns all
+   of it. */
                nin = astGetNin( inverse );
-               inperm = astGetInPerm( inverse );
+               astInvert( inverse );
+               inperm = astGetOutPerm( inverse );
+               astInvert( inverse );
+
+/* The constants of the new PermMap are those of the forward Mapping,
+   which its outperm array refers to, followed by those of the inverse
+   Mapping, which its inperm array refers to, so renumber the constants
+   in the inperm array. */
+               fconst = astGetConstants( result );
+               iconst = astGetConstants( inverse );
+               nfconst = fconst ? (int) ( astSizeOf( fconst )/sizeof( *fconst ) ) : 0;
+               niconst = iconst ? (int) ( astSizeOf( iconst )/sizeof( *iconst ) ) : 0;
+               constants = NULL;
+               if( nfconst + niconst > 0 && astOK ) {
+                  constants = astMalloc( ( nfconst + niconst )*sizeof( *constants ) );
+                  if( astOK ) {
+                     if( nfconst ) memcpy( constants, fconst, nfconst*sizeof( *constants ) );
+                     if( niconst ) memcpy( constants + nfconst, iconst,
+                                           niconst*sizeof( *constants ) );
+                     for( iin = 0; iin < nin && inperm; iin++ ) {
+                        if( inperm[ iin ] < 0 ) inperm[ iin ] -= nfconst;
+                     }
+                  }
+               }
 
 /* Annul the original PermMaps and construct the returned PermMap. */
-               result = astAnnul( result );
-               inverse = astAnnul( inverse );
-               new  = (AstMapping *) astPermMap( nin, inperm, nout, outperm,
-                                                 NULL, " ", status );
+               if( inperm && astOK ) {
+                  result = astAnnul( result );
+                  inverse = astAnnul( inverse );
+                  new  = (AstMapping *) astPermMap( nin, inperm, nout, outperm,
+                                                    constants, " ", status );
+               }
+
 /* Free the arrays. */
                outperm = astFree( outperm );
                inperm = astFree( inperm );
+               fconst = astFree( fconst );
+               iconst = astFree( iconst );
+               constants = astFree( constants );
 
 /* If both Mappings are PolyMaps we can combine them into a single PolyMap. */
             } else if( astIsAPolyMap( result ) && astIsAPolyMap( inverse ) ){
@@ -11207,7 +12403,7 @@ static AstFrameSet *ReadWcs( AstYamlChan *this, AstKeyMap *km, int *status ){
 /* Local Variables: */
    AstFrame *frame;
    AstFrameSet *result;
-   AstMapping *map;
+   AstMapping *map = NULL;
    AstMapping *mapnext;
    AstMapping *pmap;
    AstMapping *totmap;
@@ -11240,8 +12436,10 @@ static AstFrameSet *ReadWcs( AstYamlChan *this, AstKeyMap *km, int *status ){
 
 /* Read the first step. Each step has a Frame plus a Mapping from
    that Frame to the Frame in the following step (except for the
-   last step, which should have no Mapping). */
-            ReadStep( this, (AstKeyMap *) steps[ 0 ], 1, 0, NULL, &frame, &map, status );
+   last step, which should have no Mapping). Report an error if the
+   Mapping is missing only if the first step is not also the last. */
+            ReadStep( this, (AstKeyMap *) steps[ 0 ], ( nstep > 1 ), 0, NULL,
+                      &frame, &map, status );
             steps[ 0 ] = astAnnul( steps[ 0 ] );
 
 /* Create a FrameSet containing the above Frame, setting its Ident or ID to
@@ -11411,6 +12609,71 @@ static void ReadYAMLAlias( AstYamlChan *this, AstKeyMap *km, const char *id,
    }
 }
 
+static int ReadSpecialDouble( const char *text, double *dval ){
+/*
+*  Name:
+*     ReadSpecialDouble
+
+*  Purpose:
+*     Read a YAML spelling of NaN or of an infinity.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "yamlchan.h"
+*     int ReadSpecialDouble( const char *text, double *dval )
+
+*  Class Membership:
+*     YamlChan member function
+
+*  Description:
+*     This function checks whether the text of a YAML scalar is one of the
+*     YAML 1.1 spellings of a floating point NaN (".nan", ".NaN", ".NAN")
+*     or infinity (".inf", ".Inf", ".INF", optionally signed). NaN is
+*     returned as AST__BAD, since AST takes a NaN to be a bad value, and
+*     FmtDouble writes AST__BAD as ".nan".
+
+*  Parameters:
+*     text
+*        The text of the scalar.
+*     dval
+*        Pointer to a double in which to return the value, if the text is
+*        one of the spellings.
+
+*  Returned Value:
+*     Non-zero if the text is one of the spellings, and zero otherwise.
+*/
+
+/* Local Variables: */
+   const char *p;
+   double sign;
+
+   if( !text ) return 0;
+
+   if( !strcmp( text, ".nan" ) || !strcmp( text, ".NaN" ) ||
+       !strcmp( text, ".NAN" ) ) {
+      *dval = AST__BAD;
+      return 1;
+   }
+
+   p = text;
+   sign = 1.0;
+   if( *p == '-' ) {
+      sign = -1.0;
+      p++;
+   } else if( *p == '+' ) {
+      p++;
+   }
+   if( !strcmp( p, ".inf" ) || !strcmp( p, ".Inf" ) ||
+       !strcmp( p, ".INF" ) ) {
+      *dval = sign*INFINITY;
+      return 1;
+   }
+
+   return 0;
+}
+
 static void ReadYAMLEvent( AstYamlChan *this, AstYamlParser *parser,
                            AstYamlEvent *event, AstKeyMap *km, const char *id,
                            int *status ){
@@ -11459,11 +12722,12 @@ static void ReadYAMLEvent( AstYamlChan *this, AstYamlParser *parser,
 
 /* Local Variables: */
    AstKeyMap *kmval;
-   char *anchor;
+   char *anchor = NULL;
    char *class;
    char *text;
    double dval;
    int ival;
+   int quoted;
    unsigned char bval;
 
 /* Check the global error status. */
@@ -11520,9 +12784,27 @@ static void ReadYAMLEvent( AstYamlChan *this, AstYamlParser *parser,
    } else if( event->type == YAML_SCALAR_EVENT ) {
       anchor = (char *) event->anchor;
       text = (char *) event->value;
-      dval = astChr2Double( text );
-      if( dval != AST__BAD ) {
-         if( strstr( text, "." ) ){
+
+/* The YAML spellings of NaN and the infinities are numbers only when the
+   scalar is not quoted. A quoted number is read as a number, as it
+   always has been, although YAML takes it to be a string. */
+      quoted = ( event->style == AST_YAML_STYLE_SINGLE_QUOTED ||
+                 event->style == AST_YAML_STYLE_DOUBLE_QUOTED );
+      if( !quoted && ReadSpecialDouble( text, &dval ) ) {
+         PutIntoKeyMap( km, id, AST__DOUBLETYPE, &dval, status );
+
+/* A finite number is a floating point value if it has a decimal point or
+   an exponent, or is too large to be an integer, and an integer
+   otherwise. YAML 1.1 takes a number with an exponent but no decimal
+   point to be a string; it is read as a floating point value, as YAML
+   1.2's core schema reads it. An "e" in a hexadecimal number is a digit, not an
+   exponent. A NaN or an infinity that is not spelt
+   as YAML spells it ("nan", "inf") is a string, as YAML takes it to be. */
+      } else if( dval = astChr2Double( text ),
+                 dval != AST__BAD && isfinite( dval ) ) {
+         if( strchr( text, '.' ) ||
+             ( strpbrk( text, "eE" ) && !strpbrk( text, "xX" ) ) ||
+             dval < (double) INT_MIN || dval > (double) INT_MAX ){
             PutIntoKeyMap( km, id, AST__DOUBLETYPE, &dval, status );
          } else {
             ival = (int) dval;
@@ -11624,9 +12906,14 @@ static void ReadYAMLItem( AstYamlChan *this, AstYamlParser *parser,
       AstYamlParserError( parser, status );
       /* LCOV_EXCL_STOP */
 
-/* Read data indicated by the event into the KeyMap. */
+/* Read data indicated by the event into the KeyMap. Keep the text of a
+   quoted scalar, or of a plain integer too large for an int, beside the
+   value read from it. */
    } else {
       ReadYAMLEvent( this, parser, &event, km, id, status );
+      if( event.type == YAML_SCALAR_EVENT ) {
+         StoreSourceText( km, &event, status );
+      }
    }
 
 /* Delete the event. */
@@ -11986,7 +13273,7 @@ static void ReadYAMLSequence( AstYamlChan *this, AstKeyMap *km, const char *id,
    key = astFree( key );
 }
 
-static void SetNotAsdf( AstCmpMap *map, int *status ){
+static void SetNotAsdf( AstCmpMap *map, int invert, int *status ){
 /*
 *  Name:
 *     SetNotAsdf
@@ -12000,18 +13287,31 @@ static void SetNotAsdf( AstCmpMap *map, int *status ){
 
 *  Synopsis:
 *     #include "Yamlchan.h"
-*     void SetNotAsdf( AstCmpMap *map, int *status )
+*     void SetNotAsdf( AstCmpMap *map, int invert, int *status )
 
 *  Description:
 *     This function sets the proxy pointer in the supplied CmpMap to
-*     NOTASDF, indicating that the CmpMap has been checked by IsAsdfTransform
-*     and found not to be equivalent to an ASDF atomic transform. If either
-*     of the components of the CmpMap are themselves CmpMaps, then they
-*     are also flagged in the same way.
+*     NOTASDF_FOR( invert ), indicating that the CmpMap has been checked by
+*     IsAsdfTransform and found not to be equivalent to an ASDF atomic
+*     transform when its Invert attribute is "invert".
+*
+*     A component that is itself a CmpMap is flagged in the same way only
+*     if astMapList expanded it into the list of Mappings IsAsdfTransform
+*     searched: a CmpMap applying its components in the same way (series
+*     or parallel) as the supplied CmpMap, and which may be simplified.
+*     Every sequence of Mappings such a component holds was then part of
+*     that search, so it too is not an ASDF transform. It is flagged for
+*     the Invert attribute the supplied CmpMap gives it when the supplied
+*     CmpMap's Invert attribute is "invert", which is the value WriteCmpMap
+*     gives it when it writes it. Any other component was searched only as
+*     a whole, and is left to be checked when it is written.
 
 *  Parameters:
 *     map
 *        A pointer to the CmpMap that is to be flagged.
+*     invert
+*        The value of the CmpMap's Invert attribute for which it was
+*        checked.
 *     status
 *        Pointer to the inherited status variable.
 
@@ -12023,25 +13323,356 @@ static void SetNotAsdf( AstCmpMap *map, int *status ){
    int series;
    int invert1;
    int invert2;
+   int old_invert;
 
 /* Check the global error status. */
    if ( !astOK ) return;
 
 /* Indicate the supplied CmpMap is not equivalent to an atomic ASDF
    transform. */
-   astSetProxy( map, NOTASDF );
+   astSetProxy( map, NOTASDF_FOR( invert ) );
 
-/* Get the two component Mappings inside the supplied CmpMap. */
+/* Get the two component Mappings inside the supplied CmpMap, with the
+   Invert attributes it gives them when its own Invert attribute is
+   "invert". */
+   old_invert = SaveInvert( (AstMapping *) map, status );
+   astSetInvert( map, invert );
    astDecompose( map, &map1, &map2, &series, &invert1, &invert2 );
+   RestoreInvert( (AstMapping *) map, old_invert, status );
 
-/* If either component is itself a CmpMap, call this function recursively
-   to flag it as not equivalent to an atomic ASDF transform. */
-   if( astIsACmpMap( map1 ) ) SetNotAsdf( (AstCmpMap *) map1, status );
-   if( astIsACmpMap( map2 ) ) SetNotAsdf( (AstCmpMap *) map2, status );
+/* If either component is a CmpMap that astMapList expanded into the list
+   IsAsdfTransform searched, call this function recursively to flag it as
+   not equivalent to an atomic ASDF transform. */
+   if( Expanded( map1, series, status ) ) {
+      SetNotAsdf( (AstCmpMap *) map1, invert1, status );
+   }
+   if( Expanded( map2, series, status ) ) {
+      SetNotAsdf( (AstCmpMap *) map2, invert2, status );
+   }
 
 /* Free resources. */
    map1 = astAnnul( map1 );
    map2 = astAnnul( map2 );
+}
+
+static int SaveInvert( AstMapping *map, int *status ){
+/*
+*  Name:
+*     SaveInvert
+
+*  Purpose:
+*     Record the state of a Mapping's Invert attribute.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     int SaveInvert( AstMapping *map, int *status )
+
+*  Description:
+*     This function returns a value that RestoreInvert uses to give a
+*     Mapping back the Invert attribute it had when this function was
+*     called: -1 if the attribute was not set, or its value if it was.
+*     The writer changes the Invert attribute of the Mappings it is given
+*     while it uses them, and must leave each attribute as it found it,
+*     set or not.
+
+*  Parameters:
+*     map
+*        Pointer to the Mapping.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     -1 if the Invert attribute is not set, or its value.
+
+*/
+   return astTestInvert( map ) ? astGetInvert( map ) : -1;
+}
+
+static void RestoreInvert( AstMapping *map, int saved, int *status ){
+/*
+*  Name:
+*     RestoreInvert
+
+*  Purpose:
+*     Give a Mapping back the Invert attribute SaveInvert recorded.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     void RestoreInvert( AstMapping *map, int saved, int *status )
+
+*  Description:
+*     This function clears the Invert attribute of the Mapping if
+*     "saved" is -1, and otherwise sets it to "saved".
+
+*  Parameters:
+*     map
+*        Pointer to the Mapping.
+*     saved
+*        The value SaveInvert returned for the Mapping.
+*     status
+*        Pointer to the inherited status variable.
+
+*/
+   if( saved < 0 ) {
+      astClearInvert( map );
+   } else {
+      astSetInvert( map, saved );
+   }
+}
+
+static int Expanded( AstMapping *map, int series, int *status ){
+/*
+*  Name:
+*     Expanded
+
+*  Purpose:
+*     Test if astMapList expands a component of a CmpMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     int Expanded( AstMapping *map, int series, int *status )
+
+*  Description:
+*     This function returns a flag indicating if astMapList, decomposing a
+*     CmpMap into Mappings applied in series (or in parallel), expands
+*     the supplied component of that CmpMap into the Mappings it holds,
+*     rather than placing it in the list as a single Mapping. It does so
+*     for a CmpMap that applies its own components in the same way and
+*     for which astDoNotSimplify returns zero (see cmpmap.c MapList).
+
+*  Parameters:
+*     map
+*        Pointer to the component Mapping.
+*     series
+*        Non-zero if the list holds Mappings applied in series, zero if
+*        it holds Mappings applied in parallel.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the component is expanded, zero otherwise.
+
+*/
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+   return astIsACmpMap( map ) &&
+          ( ( (AstCmpMap *) map )->series ? 1 : 0 ) == ( series ? 1 : 0 ) &&
+          !astDoNotSimplify( map );
+}
+
+static char *CopyString( char *copy, const char *text, int *status ){
+/*
+*  Name:
+*     CopyString
+
+*  Purpose:
+*     Replace a copy of a string.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     char *CopyString( char *copy, const char *text, int *status )
+
+*  Description:
+*     This function frees a dynamically allocated string and returns a
+*     newly allocated copy of another.
+
+*  Parameters:
+*     copy
+*        The string to free. May be NULL.
+*     text
+*        The string to copy. May be NULL.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     The copy of "text", to be freed with astFree, or NULL if "text" is
+*     NULL or an error occurs.
+
+*/
+
+   copy = astFree( copy );
+   if( !astOK || !text ) return copy;
+   return astStore( NULL, text, strlen( text ) + 1 );
+}
+
+static int AsdfConversion( AstKeyMap *km, int *status ){
+/*
+*  Name:
+*     AsdfConversion
+
+*  Purpose:
+*     Identify an ASDF transform that converts between radians and
+*     degrees.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     int AsdfConversion( AstKeyMap *km, int *status )
+
+*  Description:
+*     This function returns a flag indicating if the supplied ASDF
+*     transform converts from radians to degrees, from degrees to
+*     radians, or neither. A conversion is named "AST__DR2D" or
+*     "AST__DD2R" (see AddR2D and WriteZoomMap), and is either a scale or
+*     a concatenate of two conversions in the same direction. It has no
+*     custom inverse: a transform with one does something else in its
+*     inverse direction, so SimplifyAsdf may neither cancel it nor merge
+*     it into another transform, which would discard its inverse. The
+*     same holds for a concatenate holding such a transform, which may
+*     take one of the names from the ID or Ident attribute of the Mapping
+*     it was written from, and passes it on to its components.
+
+*  Parameters:
+*     km
+*        Pointer to a KeyMap holding the ASDF transform.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     1 if the transform converts from radians to degrees, -1 if it
+*     converts from degrees to radians, and zero otherwise.
+
+*/
+
+/* Local Variables: */
+   AstKeyMap *tr[ 2 ];
+   const char *name;
+   const char *tag;
+   int nel;
+   int result;
+
+/* Initialise */
+   result = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return result;
+
+/* Get the direction of conversion the name gives, if any. A transform
+   with a custom inverse is no conversion. */
+   name = NULL;
+   if( astMapGet0C( km, "name", &name ) && name &&
+       !astMapHasKey( km, "inverse" ) ) {
+      if( !strcmp( name, "AST__DR2D" ) ) {
+         result = 1;
+      } else if( !strcmp( name, "AST__DD2R" ) ) {
+         result = -1;
+      }
+   }
+
+/* Check the transform is a scale, or a concatenate of conversions in the
+   same direction. */
+   if( result ) {
+      tag = "";
+      astMapGet0C( km, "YAMLTAG", &tag );
+      if( strstr( tag, "/concatenate-" ) ) {
+         if( astMapGet1A( km, "forward", 2, &nel, (AstObject **) tr ) ) {
+            if( nel != 2 || AsdfConversion( tr[ 0 ], status ) != result ||
+                AsdfConversion( tr[ 1 ], status ) != result ) {
+               result = 0;
+            }
+            if( nel > 0 ) tr[ 0 ] = astAnnul( tr[ 0 ] );
+            if( nel > 1 ) tr[ 1 ] = astAnnul( tr[ 1 ] );
+         } else {
+            result = 0;
+         }
+
+      } else if( !strstr( tag, "/scale-" ) ) {
+         result = 0;
+      }
+   }
+
+   return result;
+}
+
+static int AsdfConversionAxes( AstKeyMap *km, int *status ){
+/*
+*  Name:
+*     AsdfConversionAxes
+
+*  Purpose:
+*     Return the number of axes of an ASDF identity or scaling transform.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "yamlchan.h"
+*     int AsdfConversionAxes( AstKeyMap *km, int *status )
+
+*  Description:
+*     This function returns the number of axes of an ASDF transform that
+*     SimplifyAsdf may remove from a compose: an identity, a scale (the
+*     form of a conversion between radians and degrees on one axis), or a
+*     concatenate of these (the form of such a conversion on several
+*     axes).
+
+*  Parameters:
+*     km
+*        Pointer to a KeyMap holding the ASDF transform.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     The number of axes, or zero if the transform is of any other kind.
+*/
+
+/* Local Variables: */
+   AstKeyMap *tr[ 2 ];
+   const char *tag;
+   int nax;
+   int nel;
+   int result;
+
+/* Initialise */
+   result = 0;
+
+/* Check the global error status. */
+   if ( !astOK || !km ) return result;
+
+/* Get the YAML tag describing the ASDF object in the supplied KeyMap. */
+   if( astMapGet0C( km, "YAMLTAG", &tag ) ) {
+
+/* An identity records its number of axes. */
+      if( strstr( tag, "/identity" ) ) {
+         if( astMapGet0I( km, "n_dims", &nax ) ) result = nax;
+
+/* A scale has one axis. */
+      } else if( strstr( tag, "/scale" ) ) {
+         result = 1;
+
+/* A concatenate has the axes of its two components, if both are of a
+   kind this function handles. */
+      } else if( strstr( tag, "/concatenate" ) ) {
+         if( astMapGet1A( km, "forward", 2, &nel, tr ) ) {
+            if( nel == 2 ) {
+               result = AsdfConversionAxes( tr[ 0 ], status );
+               nax = AsdfConversionAxes( tr[ 1 ], status );
+               result = ( result && nax ) ? result + nax : 0;
+            }
+            if( nel > 0 ) tr[ 0 ] = astAnnul( tr[ 0 ] );
+            if( nel > 1 ) tr[ 1 ] = astAnnul( tr[ 1 ] );
+         }
+      }
+   }
+
+/* Return the answer. */
+   return result;
 }
 
 static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
@@ -12062,9 +13693,11 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
 *  Description:
 *     This function returns a pointer to a new KeyMap holding a copy of
 *     the supplied ASDF transform, except that adjacent R2D and D2R
-*     conversions are removed (because they cancel out). If possible, any
-*     remaining R2D or D2R conersions are removed by absorbed into their
-*     neighbouring transforms. The supplied KeyMap pointer is anulled.
+*     conversions are removed (because they cancel out), and so are
+*     identities within a compose. If possible, any remaining R2D or D2R
+*     conversions are removed by absorbing them into their neighbouring
+*     transforms. A compose whose transforms all cancel or are identities
+*     becomes an ASDF identity. The supplied KeyMap pointer is annulled.
 
 *  Parameters:
 *     this
@@ -12075,7 +13708,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
 *        simplification occurs, the supplied KeyMap pointer is annulled
 *        on exit and a new KeyMap pointer returned in its place. If no
 *        simplification occurs, the supplied KeyMap pointer is returned
-*        unchanged.
+*        unchanged. A NULL pointer may be returned if an error occurs.
 *     status
 *        Pointer to the inherited status variable.
 
@@ -12098,6 +13731,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
    int ikm;
    int lr2d;
    int nel;
+   int ndim;
    int nkm;
    int nr2d_removed;
    int nr2d_found;
@@ -12193,6 +13827,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
    series. */
       km_list = NULL;
       nkm = 0;
+      ndim = 0;
       ExpandAsdf( this, *km, 1, &nkm, &km_list, status );
 
 
@@ -12211,10 +13846,12 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
          if( SimplifyAsdf( this, pkm, status ) ) ret = 1;
 
 /* If the current transform is an identity, annull it and store a NULL
-   pointer in its place. */
+   pointer in its place. An identity with a custom inverse is not an
+   identity in its inverse direction, so it is kept. */
          tag = "";
          astMapGet0C( *pkm, "YAMLTAG", &tag );
-         if( strstr( tag, "identity" ) ) {
+         if( strstr( tag, "identity" ) && !astMapHasKey( *pkm, "inverse" ) ) {
+            if( !ndim ) ndim = AsdfConversionAxes( pkm[ 0 ], status );
             pkm[ 0 ] = astAnnul( pkm[ 0 ] );
             ret = 1;
             fillgaps = 1;
@@ -12247,18 +13884,10 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
 
 /* Note if the current transform is used to convert from radians to
    degrees, degrees to radians, or neither. This is shown by its
-   "name" property being "AST__DR2D" or ""AST__DD2R"). */
-         r2d = 0;
-         name = NULL;
-         astMapGet0C( *pkm, "name", &name );
-         if( name ) {
-            if( !strcmp( name, "AST__DR2D" ) ) {
-               r2d = 1;
-            } else if( !strcmp( name, "AST__DD2R" ) ) {
-               r2d = -1;
-            }
-            nr2d_found++;
-         }
+   "name" property being "AST__DR2D" or ""AST__DD2R"), and by its having
+   no custom inverse (see AsdfConversion). */
+         r2d = AsdfConversion( *pkm, status );
+         if( r2d ) nr2d_found++;
 
 /* If the current transform is used to convert from radians to
    degrees we may be able to remove it. */
@@ -12274,6 +13903,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
 
 /*  Annull the cancelled transform pointers and replace them with
     NULL. */
+               if( !ndim ) ndim = AsdfConversionAxes( pkm[ 0 ], status );
                pkm[ -1 ] = astAnnul( pkm[ -1 ] );
                pkm[ 0 ] = astAnnul( pkm[ 0 ] );
 
@@ -12293,6 +13923,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
    degrees, they cancel. */
          } else if( r2d == -1 ){
             if( lr2d == 1 ) {
+               if( !ndim ) ndim = AsdfConversionAxes( pkm[ 0 ], status );
                pkm[ -1 ] = astAnnul( pkm[ -1 ] );
                pkm[ 0 ] = astAnnul( pkm[ 0 ] );
                ret = 1;
@@ -12332,26 +13963,17 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
       for( ikm = 0; ikm < nkm && nr2d_removed < nr2d_found; ikm++,pkm++ ) {
 
 /* Note if the current transform is used to convert from radians to
-   degrees, degrees to radians, or neither. This is shown by its
-   "name" property being "AST__DR2D" or ""AST__DD2R"). */
-         r2d = 0;
-         name = NULL;
-         astMapGet0C( *pkm, "name", &name );
-         if( name ) {
-            if( !strcmp( name, "AST__DR2D" ) ) {
-               r2d = 1;
-            } else if( !strcmp( name, "AST__DD2R" ) ) {
-               r2d = -1;
-            }
-         }
+   degrees, degrees to radians, or neither. */
+         r2d = AsdfConversion( *pkm, status );
 
 /* If the current transform is a rad:deg conversion we may be able
    to remove it. First try to merge the current transform with the
-   preceding transform. */
+   preceding transform. MergeAsdf is told whether the conversion is from
+   radians to degrees (r2d is 1) or from degrees to radians (r2d is -1). */
          if( r2d ) {
             new = NULL;
             if( ikm > 0 ) {
-               new = MergeAsdf( this, pkm[ -1 ], r2d, 0, status );
+               new = MergeAsdf( this, pkm[ -1 ], ( r2d == 1 ), 0, status );
 
 /* If successful, annull the original transforms and store the merged
    transform in place of the preceding transform. */
@@ -12368,7 +13990,7 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
 /* Otherwise, try to merge the current transform with the following
    transform. */
             if( !new && ikm < nkm - 1 ) {
-               new = MergeAsdf( this, pkm[ 1 ], r2d, 1, status );
+               new = MergeAsdf( this, pkm[ 1 ], ( r2d == 1 ), 1, status );
 
 /* If successful, annull the original transforms and store the merged
    transform in place of the following transform. */
@@ -12398,10 +14020,31 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
          }
       }
 
-/* If any simplification took place, create a new compose containing the
-   simplified list of transforms. Exclude the final transforn in the list
-   for the moment. */
-      if( ret ) {
+/* If every transform in the list was an identity or cancelled another,
+   the compose is an identity. Write it as one, with the number of axes
+   of the transforms removed and with any custom inverse and name from the
+   supplied transform. */
+      if( ret && nkm == 0 ) {
+         if( !astMapGet0C( *km, "name", &name ) ) name = NULL;
+         if( ndim > 0 ) {
+            new = WriteAsdfIdentity( this, ndim, (AstObject *) inv, name,
+                                     status );
+         } else {
+            new = NULL;
+            if( astOK ) {
+               astError( AST__INTER, "astWrite(YamlChan): Cannot find the "
+                         "number of axes of a compose that simplifies to "
+                         "an identity in SimplifyAsdf (internal AST "
+                         "programming error).", status );
+            }
+         }
+         (void) astAnnul( *km );
+         *km = new;
+
+/* If any other simplification took place, create a new compose containing
+   the simplified list of transforms. Exclude the final transforn in the
+   list for the moment. */
+      } else if( ret ) {
          pkm = km_list;
          new = astClone( *(pkm++) );
          for( ikm = 1; ikm < nkm - 1; ikm++,pkm++ ) {
@@ -12419,6 +14062,18 @@ static int SimplifyAsdf( AstYamlChan *this, AstKeyMap **km, int *status ){
             tmp = WriteAsdfCompose( this, (AstObject *) new,
                                     (AstObject *) *pkm, (AstObject *) inv,
                                     name, status );
+            (void) astAnnul( new );
+            new = tmp;
+
+/* If a single transform is left, it stands for the whole compose, so
+   give a copy of it any name and custom inverse of the supplied
+   transform. */
+         } else if( astMapGet0C( *km, "name", &name ) || inv ) {
+            tmp = astCopy( new );
+            if( astMapGet0C( *km, "name", &name ) ) {
+               Store0C( this, "name", 0, tmp, name, NULL, status );
+            }
+            if( inv ) astMapPut0A( tmp, "inverse", inv, NULL );
             (void) astAnnul( new );
             new = tmp;
          }
@@ -12642,8 +14297,10 @@ static void StartYamlDoc( AstYamlChan *this, AstYamlEmitter *emitter,
       /* LCOV_EXCL_STOP */
 
 /* If OK, register the sink function with the emitter and set the indent
-   increment. */
+   increment. Start with an empty line buffer (any text left by an earlier,
+   possibly aborted, write is discarded). */
    } else {
+      this->writelen = 0;
       astYamlEmitterSetOutput( emitter, AstYamlWriter, this );
       astYamlEmitterSetIndent( emitter, astGetIndent( this ) );
    }
@@ -12653,15 +14310,16 @@ static void StartYamlDoc( AstYamlChan *this, AstYamlEmitter *emitter,
       EMIT_CHECK(this, emitter, status, astYamlEmitStreamStart( emitter ));
    }
 
-/* Write the comment required by ASDF (the YAML backend cannot emit comments
-   so we need to format and write the line directly using our sink function).
+/* Write the comments required by ASDF (the YAML backend cannot emit comments
+   so we need to format and write the lines directly using our sink function).
    Also determine the tag prefix for the DOCUMENT-START event. */
    enc = astGetYamlEncoding( this );
    tag_prefix = NULL;
    if( enc == ASDF_ENCODING ) {
-      AstYamlWriter( this, (unsigned char *) ASDF_HEADER, strlen(ASDF_HEADER) );
-      AstYamlWriter( this, (unsigned char *) ASDF_STANDARD_HEADER,
-                     strlen(ASDF_STANDARD_HEADER) );
+      AstYamlWriter( this, (unsigned char *) ASDF_HEADER "\n",
+                     strlen( ASDF_HEADER "\n" ) );
+      AstYamlWriter( this, (unsigned char *) ASDF_STANDARD_HEADER "\n",
+                     strlen( ASDF_STANDARD_HEADER "\n" ) );
       tag_prefix = ASDF_TAG;
 
    } else if( enc == NATIVE_ENCODING ) {
@@ -13000,6 +14658,125 @@ static void StoreYaml0C( AstYamlChan *this, const char *key, int quote,
    if( fulltag != tag ) fulltag = astFree( (void *) fulltag );
 }
 
+static void StoreSourceText( AstKeyMap *km, AstYamlEvent *event,
+                             int *status ){
+/*
+*  Name:
+*     StoreSourceText
+
+*  Purpose:
+*     Keep the text of a scalar read into a KeyMap.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "yamlchan.h"
+*     void StoreSourceText( AstKeyMap *km, AstYamlEvent *event,
+*                           int *status )
+
+*  Class Membership:
+*     YamlChan member function
+
+*  Description:
+*     Invoke this immediately after ReadYAMLEvent has stored the value of
+*     a scalar that is the value of an item of a YAML mapping. If the
+*     scalar is quoted, or is a plain decimal integer that ReadYAMLEvent
+*     stored as a double because it is too large for an int, it stores
+*     the scalar's text, as the document spells it, in the KeyMap held in
+*     the SOURCE_TEXT entry of the supplied KeyMap, creating it if needed,
+*     under the key of the entry ReadYAMLEvent stored the value in. A
+*     NATIVE Object reads such an item from this text (see GetNextData),
+*     whatever type ReadYAMLEvent read the scalar as, so that a string
+*     that looks like a number keeps its text, and a 64-bit integer that
+*     a double cannot hold keeps all its digits.
+*
+*     For a key whose entry holds more than one value, a text is kept
+*     only for the first value, since GetNextData gives the first value.
+*     If the mapping has an item of its own named SOURCE_TEXT whose value
+*     is not a KeyMap, no texts are kept for the mapping. The value
+*     ReadYAMLEvent stored is unchanged, and it is what the ASDF reader
+*     reads.
+
+*  Parameters:
+*     km
+*        Pointer to the KeyMap holding the value read from the scalar.
+*     event
+*        Pointer to the libyaml scalar event.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   AstKeyMap *texts;
+   char *key;
+   const char *pkey;
+   const char *pt;
+   const char *text;
+   int integer;
+   int quoted;
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Get the text of the scalar, and note whether it is quoted, and whether
+   it is a plain decimal integer: an optional sign and one or more
+   digits. */
+   text = (const char *) event->value;
+   if( !text ) return;
+   quoted = ( event->style == AST_YAML_STYLE_SINGLE_QUOTED ||
+              event->style == AST_YAML_STYLE_DOUBLE_QUOTED );
+   integer = 0;
+   if( !quoted ) {
+      pt = text;
+      if( *pt == '+' || *pt == '-' ) pt++;
+      if( isdigit( (unsigned char) *pt ) ) {
+         while( isdigit( (unsigned char) *pt ) ) pt++;
+         integer = ( *pt == 0 );
+      }
+   }
+   if( !quoted && !integer ) return;
+
+/* Get the key of the entry ReadYAMLEvent stored the value in, which
+   PutIntoKeyMap records. */
+   if( !astMapGet0C( km, "PREVIOUS_KEY", &pkey ) ) return;
+   key = astStore( NULL, pkey, strlen( pkey ) + 1 );
+
+/* A plain integer's text is kept only when ReadYAMLEvent stored it as a
+   double, which it does for an integer too large for an int. */
+   if( integer && astMapType( km, key ) != AST__DOUBLETYPE ) {
+      key = astFree( key );
+      return;
+   }
+
+/* Return without action unless the value is the first in its entry. */
+   if( astMapLength( km, key ) != 1 ) {
+      key = astFree( key );
+      return;
+   }
+
+/* Get the KeyMap holding the texts, creating it if it does not exist,
+   and store the text unless one is already stored for the key. If the
+   document's mapping has an item of its own named SOURCE_TEXT, which is
+   not a KeyMap, no texts are kept for the mapping. */
+   if( astMapType( km, SOURCE_TEXT ) == AST__OBJECTTYPE ) {
+      astMapGet0A( km, SOURCE_TEXT, &texts );
+   } else if( !astMapHasKey( km, SOURCE_TEXT ) ) {
+      texts = astKeyMap( " ", status );
+      astMapPut0A( km, SOURCE_TEXT, texts, NULL );
+   } else {
+      key = astFree( key );
+      return;
+   }
+   if( key && !astMapHasKey( texts, key ) ) {
+      astMapPut0C( texts, key, text, NULL );
+   }
+
+/* Free resources. */
+   texts = astAnnul( texts );
+   key = astFree( key );
+}
+
 static void StoreAnchor( AstYamlChan *this, const char *anchor, AstKeyMap *km,
                          const char *id, int *status ){
 /*
@@ -13080,7 +14857,8 @@ static void Store1C( AstYamlChan *this, const char *key, int quote,
 *  Description:
 *     This function stores a vector of strings as a ASDF property in a
 *     KeyMap. See function WriteYamlObject for details of how the entries
-*     in the KeyMap are used.
+*     in the KeyMap are used. A vector of one element is marked to be
+*     written as a yaml sequence, not a scalar.
 
 *  Parameters:
 *     this
@@ -13114,8 +14892,9 @@ static void Store1C( AstYamlChan *this, const char *key, int quote,
 /* Check the global error status. Also check a KeyMap was supplied. */
    if( !astOK || !km ) return;
 
-/* Store the values. */
+/* Store the values, and record that a single value is a vector. */
    astMapPut1C( km, key, nval, values, NULL );
+   MarkSequence( km, key, nval, status );
 
 /* If required, store a related entry that indicates that the value
    should be quoted. */
@@ -13245,7 +15024,8 @@ static void Store1D( AstYamlChan *this, const char *key,
 *  Description:
 *     This function stores a vector of doubles as a ASDF property in a
 *     KeyMap. See function WriteYamlObject for details of how the entries
-*     in the KeyMap are used.
+*     in the KeyMap are used. A vector of one element is marked to be
+*     written as a yaml sequence, not a scalar.
 
 *  Parameters:
 *     this
@@ -13266,6 +15046,7 @@ static void Store1D( AstYamlChan *this, const char *key,
 
    if( !km ) return;
    astMapPut1D( km, key, nval, values, NULL );
+   MarkSequence( km, key, nval, status );
 }
 
 static void Store1I( AstYamlChan *this, const char *key,
@@ -13273,7 +15054,7 @@ static void Store1I( AstYamlChan *this, const char *key,
                      int *status ){
 /*
 *  Name:
-*     Store1D
+*     Store1I
 
 *  Purpose:
 *     Store a vector of ints as an ASDF property in a KeyMap.
@@ -13283,14 +15064,15 @@ static void Store1I( AstYamlChan *this, const char *key,
 
 *  Synopsis:
 *     #include "Yamlchan.h"
-*     void Store1D( AstYamlChan *this, const char *key,
+*     void Store1I( AstYamlChan *this, const char *key,
 *                   AstKeyMap *km, int nval, const int *values,
 *                   int *status )
 
 *  Description:
 *     This function stores a vector of ints as a ASDF property in a
 *     KeyMap. See function WriteYamlObject for details of how the entries
-*     in the KeyMap are used.
+*     in the KeyMap are used. A vector of one element is marked to be
+*     written as a yaml sequence, not a scalar.
 
 *  Parameters:
 *     this
@@ -13310,11 +15092,58 @@ static void Store1I( AstYamlChan *this, const char *key,
 */
    if( !km ) return;
    astMapPut1I( km, key, nval, values, NULL );
+
+/* Record that a single value is a vector. */
+   MarkSequence( km, key, nval, status );
+}
+
+static void MarkSequence( AstKeyMap *km, const char *key, int nval,
+                          int *status ){
+/*
+*  Name:
+*     MarkSequence
+
+*  Purpose:
+*     Mark a KeyMap entry holding a vector of one element as a vector.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "Yamlchan.h"
+*     void MarkSequence( AstKeyMap *km, const char *key, int nval,
+*                        int *status )
+
+*  Description:
+*     A KeyMap cannot tell a vector of one element from a scalar. If
+*     "nval" is one, this function stores the "<key>_SEQ" entry that tells
+*     WriteYamlEntry to write the entry as a yaml sequence (see
+*     WriteYamlObject).
+
+*  Parameters:
+*     km
+*        Pointer to the KeyMap.
+*     key
+*        The key of the entry holding the vector.
+*     nval
+*        The length of the vector.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   char *auxkey;
+   int nc;
+
+   if( !astOK || nval != 1 ) return;
+   auxkey = astAppendStringf( NULL, &nc, "%s_SEQ", key );
+   astMapPut0I( km, auxkey, 1, NULL );
+   auxkey = astFree( auxkey );
 }
 
 static void StoreYaml0D( AstYamlChan *this, const char *key,
                          AstYamlEmitter *emitter, int set, double value,
-                         int *status ){
+                         int exact, int *status ){
 /*
 *  Name:
 *     StoreYaml0D
@@ -13329,7 +15158,7 @@ static void StoreYaml0D( AstYamlChan *this, const char *key,
 *     #include "Yamlchan.h"
 *     void StoreYaml0D( AstYamlChan *this, const char *key,
 *                       AstYamlEmitter *emitter, int set, double value,
-*                       int *status )
+*                       int exact, int *status )
 
 *  Description:
 *     This function emits yaml events describing a scalar double.
@@ -13347,6 +15176,10 @@ static void StoreYaml0D( AstYamlChan *this, const char *key,
 *        commented out. Non-zero otherwise. Ignored if "key" is NULL.
 *     value
 *        The value to store.
+*     exact
+*        Passed to FmtDouble: non-zero to write all AST__DBL_DIG
+*        significant digits, as the NATIVE encoding does, zero to drop
+*        the last two as rounding error where FmtDouble does.
 *     status
 *        Pointer to the inherited status variable.
 */
@@ -13371,7 +15204,7 @@ static void StoreYaml0D( AstYamlChan *this, const char *key,
 
 /* Format and store the value as a YAML scalar. */
    if( astOK ) {
-      FmtDouble( value, sizeof(buff), buff );
+      FmtDouble( value, exact, sizeof(buff), buff );
       EMIT_CHECK(this, emitter, status,
                  astYamlEmitScalar( emitter, NULL, NULL,
                                     buff, strlen(buff), 1, 1,
@@ -13671,7 +15504,7 @@ static void StoreYaml1D( AstYamlChan *this, const char *key,
 /* Emit a scalar string holding each value. */
    pv = values;
    for( ival = 0; ival < nval && astOK; ival++,pv++ ) {
-      FmtDouble( *pv, sizeof(buff), buff );
+      FmtDouble( *pv, 0, sizeof(buff), buff );
       EMIT_CHECK(this, emitter, status,
                  astYamlEmitScalar( emitter, NULL, NULL,
                                     buff, strlen(buff), 1, 1,
@@ -14205,7 +16038,7 @@ static AstKeyMap *WriteAsdfCelestialFrame( AstYamlChan *this, AstSkyFrame *obj,
    if( values[ 0 ] && values [ 1 ] ) {
       Store1C( this, "axis_physical_types", 1, ret, 2, values, NULL,
                    status );
-   } else {
+   } else if( ret ) {
       ret = astAnnul( ret );
    }
 
@@ -14274,6 +16107,8 @@ static AstKeyMap *WriteAsdfCompose( AstYamlChan *this, AstObject *map1,
 
 /* Initilise. */
    ret = NULL;
+   km[ 0 ] = NULL;
+   km[ 1 ] = NULL;
 
 /* Check the global error status. */
    if ( !astOK ) return ret;
@@ -14380,6 +16215,8 @@ static AstKeyMap *WriteAsdfConcatenate( AstYamlChan *this, AstObject *map1,
 
 /* Initilise. */
    ret = NULL;
+   km[ 0 ] = NULL;
+   km[ 1 ] = NULL;
 
 /* Check the global error status. */
    if ( !astOK ) return ret;
@@ -14618,8 +16455,8 @@ static AstKeyMap *WriteAsdfFrame( AstYamlChan *this, AstFrame *obj, int *status 
 
 /* Local Variables: */
    AstKeyMap *ret;
+   char **copies;
    char *name;
-   const char *values[ MXDIM ];
    int iaxis;
    int naxes;
    int set;
@@ -14630,8 +16467,13 @@ static AstKeyMap *WriteAsdfFrame( AstYamlChan *this, AstFrame *obj, int *status 
 /* Check the global error status. */
    if ( !astOK ) return ret;
 
-/* Get the number of axes in the Frame. */
+/* Get the number of axes in the Frame, and allocate an array to hold a
+   string for each axis. Each string is a copy of the attribute value,
+   since the default value of an axis attribute is returned in a buffer
+   that the next call to get an attribute value overwrites. */
    naxes = astGetNaxes( obj );
+   copies = astCalloc( naxes, sizeof( *copies ) );
+   if( !astOK ) return ret;
 
 /* Create the returned KeyMap and store the appropriate ASDF tag. */
    if( naxes == 2 ) {
@@ -14653,9 +16495,11 @@ static AstKeyMap *WriteAsdfFrame( AstYamlChan *this, AstFrame *obj, int *status 
    set = 0;
    for( iaxis = 0; iaxis < naxes; iaxis++ ) {
       if( astTestSymbol( obj, iaxis ) ) set = 1;
-      values[ iaxis ] = astGetSymbol( obj, iaxis );
+      copies[ iaxis ] = CopyString( copies[ iaxis ],
+                                    astGetSymbol( obj, iaxis ), status );
    }
-   if( set ) Store1C( this, "axes_names", 0, ret, naxes, values, NULL, status );
+   if( set ) Store1C( this, "axes_names", 0, ret, naxes,
+                      (const char **) copies, NULL, status );
 
 /* Store the "unit" component of the required asdf structure as a
    vector using the key "unit". The value for each axis is the Unit
@@ -14663,10 +16507,11 @@ static AstKeyMap *WriteAsdfFrame( AstYamlChan *this, AstFrame *obj, int *status 
    set = 0;
    for( iaxis = 0; iaxis < naxes; iaxis++ ) {
       if( astTestUnit( obj, iaxis ) ) set = 1;
-      values[ iaxis ] = astGetUnit( obj, iaxis );
+      copies[ iaxis ] = CopyString( copies[ iaxis ],
+                                    astGetUnit( obj, iaxis ), status );
    }
-   if( set ) Store1C( this, "unit", 0, ret, naxes, values, "asdf/unit/unit-1.0.0",
-                      status );
+   if( set ) Store1C( this, "unit", 0, ret, naxes, (const char **) copies,
+                      "asdf/unit/unit-1.0.0", status );
 
 /* Store the "axis_physical_types" component of the required asdf structure
    as a vector using the key "axis_physical_types". The value for each axis is
@@ -14674,10 +16519,29 @@ static AstKeyMap *WriteAsdfFrame( AstYamlChan *this, AstFrame *obj, int *status 
    set = 0;
    for( iaxis = 0; iaxis < naxes; iaxis++ ) {
       if( astTestLabel( obj, iaxis ) ) set = 1;
-      values[ iaxis ] = astGetLabel( obj, iaxis );
+      copies[ iaxis ] = CopyString( copies[ iaxis ],
+                                    astGetLabel( obj, iaxis ), status );
    }
-   if( set ) Store1C( this, "axis_physical_types", 1, ret, naxes, values, NULL,
-                      status );
+   if( set ) Store1C( this, "axis_physical_types", 1, ret, naxes,
+                      (const char **) copies, NULL, status );
+
+/* If none of the above was stored, nothing gives the number of axes of a
+   frame other than a frame2d, which has two, unless the transform of its
+   step does. A frame of the only step of a wcs has none, so store the
+   number of axes as the "naxes" property. This is the property gwcs
+   writes, but gwcs reads it only with an "axes_type" property, which is
+   not stored here, so gwcs cannot build such a frame. */
+   if( naxes != 2 && !astMapHasKey( ret, "axes_names" ) &&
+       !astMapHasKey( ret, "unit" ) &&
+       !astMapHasKey( ret, "axis_physical_types" ) ) {
+      Store0I( this, "naxes", ret, naxes, status );
+   }
+
+/* Free resources. */
+   for( iaxis = 0; iaxis < naxes && copies; iaxis++ ) {
+      copies[ iaxis ] = astFree( copies[ iaxis ] );
+   }
+   copies = astFree( copies );
 
 /* Annul the returned object if an error occurred. */
    if( !astOK ) ret = astAnnul( ret );
@@ -14981,6 +16845,19 @@ static AstKeyMap *WriteAsdfPolynomial( AstYamlChan *this, int nin,
 /* Allocate space to hold the 2-d array of coefficients for all input powers,
    including any that are zero. Use astCalloc so that they are initialised
    to zero. */
+/* A polynomial of two inputs is written as a two-dimensional array with
+   one row per power of the first input, and a polynomial of one input as
+   a flat list. A KeyMap cannot tell a vector of one element from a
+   scalar, so a row holding a single coefficient would be written as a
+   scalar, and a column of them would read back as a flat list: a
+   polynomial of one input, under a domain of two axes. A flat list of one
+   coefficient would be written as a scalar too, which the ASDF ndarray
+   schema does not allow for inline data. Give such a polynomial a second
+   column, or a second coefficient. The extra coefficients are zero, and
+   the reader keeps only the non-zero ones. */
+   if( nin > 1 && mxpow[ 1 ] < 1 ) mxpow[ 1 ] = 1;
+   if( nin == 1 && mxpow[ 0 ] < 1 ) mxpow[ 0 ] = 1;
+
    dims[ 1 ] = mxpow[ 0 ] + 1;
    if( nin > 1 ) {
       dims[ 0 ] =  mxpow[ 1 ] + 1;
@@ -15025,9 +16902,15 @@ static AstKeyMap *WriteAsdfPolynomial( AstYamlChan *this, int nin,
                                    status );
       }
 
-/* Create a KeyMap holding an NdArray of coefficient valuess and store
-   the KeyMap in the returned KeyMap with key "coefficients". */
-      km = WriteAsdfNdArray( this, 2, dims, cofs, status );
+/* Create a KeyMap holding an NdArray of coefficient values and store
+   the KeyMap in the returned KeyMap with key "coefficients". ASDF stores
+   the coefficients of a polynomial of one input as a one-dimensional
+   array, so write them that way rather than as rows of one value. */
+      if( nin > 1 ) {
+         km = WriteAsdfNdArray( this, 2, dims, cofs, status );
+      } else {
+         km = WriteAsdfNdArray( this, 1, dims + 1, cofs, status );
+      }
       ret = StoreKeyMap( this, "coefficients", ret, &km, status );
 
 /* Free resources */
@@ -15566,6 +17449,12 @@ static AstKeyMap *WriteAsdfStep( AstYamlChan *this, AstFrame *frame, AstMapping 
    if( map ) {
       km_transform = WriteMapping( this, map, NULL, NULL, status );
 
+/* If the Mapping cannot be written, neither can the step. */
+      if( !km_transform ) {
+         if( km_frame ) km_frame = astAnnul( km_frame );
+         return ret;
+      }
+
 /* If the supplied frame is a SkyFrame, the corresponding ASDF frame will
    represent (lon,lat) in degrees. But the supplied AST Mapping will assume
    it is being fed radians. So include a suitable unit-changing mapping
@@ -15809,6 +17698,7 @@ static AstKeyMap *WriteAsdfWcs( AstYamlChan *this, AstFrameSet *fs, int *status 
    Otherwise annull the returned KeyMap. */
    if( astOK && ok ) {
       astMapPut1A( ret, "steps", nstep, steps, NULL );
+      MarkSequence( ret, "steps", nstep, status );
    }  else {
       ret = astAnnul( ret );
    }
@@ -15891,15 +17781,15 @@ static AstKeyMap *WriteCmpMap( AstYamlChan *this, AstCmpMap *map,
    ASDF transform. Otherwise, proceed to write out the two component Mappings
    contained in the CmpMap. */
    ret = IsAsdfTransform( this, map, mapinv, name, &newmap, status );
-   if( !ret ){
+   if( !ret && astOK ){
 
 /* Decompose the CmpMap. into its two component Mappings. */
       astDecompose( newmap, &map1, &map2, &series, &invert1, &invert2 );
 
 /* Temporarily set the Invert flags in the component Mappings to the
    required values, recording the old values first. */
-      old_invert1 = astGetInvert( map1 );
-      old_invert2 = astGetInvert( map2 );
+      old_invert1 = SaveInvert( map1, status );
+      old_invert2 = SaveInvert( map2, status );
       astSetInvert( map1, invert1 );
       astSetInvert( map2, invert2 );
 
@@ -15917,8 +17807,8 @@ static AstKeyMap *WriteCmpMap( AstYamlChan *this, AstCmpMap *map,
       }
 
 /* Reinstate the original invert flags. */
-      astSetInvert( map1, old_invert1 );
-      astSetInvert( map2, old_invert2 );
+      RestoreInvert( map1, old_invert1, status );
+      RestoreInvert( map2, old_invert2, status );
 
 /* Free pointers. */
       map1 = astAnnul( map1 );
@@ -15970,7 +17860,7 @@ static AstKeyMap *WriteFrame( AstYamlChan *this, AstFrame *obj, int *status ) {
 
 /* Local Variables: */
    const char *class;
-   AstKeyMap *ret;
+   AstKeyMap *ret = NULL;
 
 /* Check the global error status. */
    if( !astOK ) return NULL;
@@ -16216,8 +18106,14 @@ static AstKeyMap *WriteMatrixMap( AstYamlChan *this, AstMatrixMap *map,
 /* Check the global error status. */
    if ( !astOK ) return ret;
 
-/* Check the MatrixMap is square and 2-dimensional. */
-   if( astGetNin( map ) == 2 && astGetNout( map ) == 2 ){
+/* Check the MatrixMap is square and 2-dimensional, and that its forward
+   transformation is defined. An inverted MatrixMap whose matrix is
+   singular has no matrix to write. Nor can an affine describe a matrix
+   holding a bad value that stands for the reciprocal of a zero in the
+   inverse matrix. */
+   if( astGetNin( map ) == 2 && astGetNout( map ) == 2 &&
+       astGetTranForward( map ) &&
+       !LostInverse( (AstMapping *) map, astGetInvert( map ), status ) ){
 
 /* Get the forward matrix applied by the MatrixMap. */
       matrix = astMtrGet( map, 1, 1, &form );
@@ -16260,6 +18156,20 @@ static AstKeyMap *WritePermMap( AstYamlChan *this, AstPermMap *map,
 *  Description:
 *     This function converts an AST PermMap to a set of ASDF properties
 *     stored in a KeyMap.
+*
+*     A PermMap whose forward transformation gives no output a constant
+*     value is written as an ASDF remap_axes. One that has a single
+*     output, which is constant, and one or two inputs is written as an
+*     ASDF constant. Any other PermMap that gives some output a constant
+*     value is written as an ASDF compose of a remap_axes and a
+*     concatenate, as astropy writes Mapping((...)) | (Identity(n) &
+*     Const1D(c) & ...). The remap_axes has an output for each output of
+*     the PermMap: the input that feeds it, or the first input for a
+*     constant output. The concatenate passes each run of non-constant
+*     outputs through an ASDF identity and replaces each constant output
+*     with an ASDF constant of one input, which is the form of constant
+*     that astropy reads. A PermMap with no inputs cannot be written in
+*     this form, and NULL is returned for it.
 
 *  Parameters:
 *     this
@@ -16289,28 +18199,22 @@ static AstKeyMap *WritePermMap( AstYamlChan *this, AstPermMap *map,
 */
 
 /* Local Variables: */
+   AstKeyMap *kmcat;
+   AstKeyMap *kmnew;
+   AstKeyMap *kmremap;
    AstKeyMap *ret;
-   AstMapping *map2;
-   AstMapping *map1;
-   AstMapping *pmnoncon;
-   AstMapping *pmcon;
-   AstMapping *tmp;
-   AstPermMap *pm;
+   AstKeyMap *tmp;
+   AstPermMap *uninv;
    double *constants;
    double con;
-   int *noncon;
    int *outperm;
-   int *total_outperm;
+   int *remap;
    int annull_mapinv;
    int i;
-   int icon;
-   int inon;
-   int iout_con;
-   int iout_noncon;
+   int j;
    int nfixed;
    int nin;
    int nout;
-   int nvariable;
 
 /* Initialise */
    ret = NULL;
@@ -16340,126 +18244,117 @@ static AstKeyMap *WritePermMap( AstYamlChan *this, AstPermMap *map,
 
 /* Write out the forward transformation of the supplied PermMap as one or
    more ASDF transforms. First get the properties of the forward
-   transformation of the supplied PermMap. */
-   outperm = astGetOutPerm( map );
-   nin = astGetNin( map );
-   nout = astGetNout( map );
-   constants = astGetConstants( map );
+   transformation of the supplied PermMap. The arrays a PermMap returns
+   are those it was created with, whatever its Invert attribute, but the
+   numbers of elements the access functions copy follow Invert. So for an
+   inverted PermMap, read the arrays from an uninverted copy, in which the
+   forward transformation of the supplied PermMap is the inverse
+   transformation, defined by the copy's InPerm array. */
+   if( astGetInvert( map ) ) {
+      uninv = astCopy( map );
+      astInvert( uninv );
+      outperm = astGetInPerm( uninv );
+      nin = astGetNout( uninv );
+      nout = astGetNin( uninv );
+      constants = astGetConstants( uninv );
+      uninv = astAnnul( uninv );
+   } else {
+      outperm = astGetOutPerm( map );
+      nin = astGetNin( map );
+      nout = astGetNout( map );
+      constants = astGetConstants( map );
+   }
 
-/* Check if the forward transformation of the supplied PermMap assigns constant
-   values to any of its outputs. Record the first used constant value in "con". */
+/* Count the outputs to which the forward transformation of the supplied
+   PermMap assigns a constant value. Record the last used constant value
+   in "con". A PermMap with no constants gives AST__BAD for an output with
+   a negative index, as it does for one with an index beyond the last
+   input. */
    nfixed = 0;
+   con = AST__BAD;
    if( astOK ) {
       for( i = 0; i < nout; i++ ) {
          if( outperm[ i ] < 0 ) {
             nfixed++;
-            con = constants[ -outperm[ i ] - 1 ];
+            con = constants ? constants[ -outperm[ i ] - 1 ] : AST__BAD;
          } else if( outperm[ i ] >= nin ) {
             nfixed++;
             con = AST__BAD;
          }
       }
    }
-/* Create an array to hold the indices of the input axes that feed the
-   non-constant outputs. */
-   nvariable = nout - nfixed;
-   noncon = astMalloc( nvariable*sizeof(noncon) );
 
-/* Create an array to hold the indices of the first Mapping outputs feed
-   the outputs of the total compose. */
-   total_outperm = astMalloc( nout*sizeof(total_outperm) );
-
-/* If there are any fixed outputs, the resulting ASDF transform needs to be
-   a combination of ASDF remap_axes and constant transforms. The one
-   exception is if the supplied PermMap has a single output, which is
-   fixed. In this case we can write it out as an ASDF constant. */
-   if( nfixed == 1 && nout== 1 ) {
+/* A single output that is constant, of a PermMap with one or two inputs,
+   can be written as an ASDF constant. */
+   if( nfixed == 1 && nout == 1 && ( nin == 1 || nin == 2 ) ) {
       ret = WriteAsdfConstant( this, nin, con, mapinv,
                                GetName( this, name, (AstMapping *) map, status ),
                                status );
 
-/* Now handle the more complicated case of a mix of constant and
-   non-constant outputs. */
+/* Any other mix of constant and non-constant outputs is written as a
+   compose of a remap_axes, which gives each output the input that feeds
+   it (or the first input, for a constant output), and a concatenate of
+   identities and constants of one input. An output must be fed by some
+   input, so this cannot be done if there are no inputs. */
    } else if( nfixed > 0 && astOK ) {
-
-/* The forward transformation of the total PermMap is represented in ASDF
-   as a compose containing two Mappings in series: the first is a
-   parallel CmpMap containing the AST equivalent of a single remap_axes that
-   selects the non-coantsnt inputs, plus a set of constants that each
-   create one of the constant output values. The second Mapping in the
-   compose is the AST equivalent of a remap_axes transform that reorders
-   the outputs from the first Mapping into the required order. Create the
-   first Mapping (the parallel CmpMap) first. Loop through all the
-   outputs. */
-      iout_con = 0;
-      iout_noncon = nfixed;
-      inon = 0;
-      pmcon = NULL;
-      for( i = 0; i < nout; i++ ) {
-
-/* If this output is constant, create a PermMap that generates a single
-   constant output from the Nin inputs. The inverse transformation is not
-   used. Then add the PermMap in parallel with the PermMaps generated for
-   previous constants. */
-         if( outperm[ i ] < 0 || outperm[ i ] >= nin ) {
-            if( outperm[ i ] < 0 ) {
-               con = constants[ -outperm[ i ] - 1 ];
-            } else if( outperm[ i ] >= nin ) {
-               con = AST__BAD;
+      if( nin > 0 ) {
+         remap = astMalloc( nout*sizeof( *remap ) );
+         if( astOK ) {
+            for( i = 0; i < nout; i++ ) {
+               remap[ i ] = ( outperm[ i ] < 0 || outperm[ i ] >= nin ) ?
+                            0 : outperm[ i ];
             }
-            icon = -1;
-            pm = astPermMap( nin, NULL, 1, &icon, &con, " ", status );
-
-            if( pmcon ) {
-               tmp = (AstMapping *) astCmpMap( pmcon, pm, 0, " ", status );
-               pm = astAnnul( pm );
-               pmcon = astAnnul( pmcon );
-               pmcon = tmp;
-            } else {
-               pmcon = (AstMapping *) pm;
-            }
-
-/* Append the index of the current output to the array that is used to
-   reorder the outputs of the first Mapping in the compose (the parallel
-   CmpMap being created at he moment). */
-            total_outperm[ iout_con++ ] = i;
-
-/* If this output is non constant, add it into the outperm array for the
-   non-constants PermMap. */
-         } else {
-            noncon[ inon++ ] = outperm[ i ];
-
-/* Append the index of the current output to the array that is used to
-   reorder the outputs of the first Mapping in the compose (the parallel
-   CmpMap being created at he moment). */
-            total_outperm[ iout_noncon++ ] = i;
          }
-      }
+         kmremap = WriteAsdfRemapAxes( this, nin, nout, remap, NULL, NULL,
+                                       status );
+         remap = astFree( remap );
 
-/* Create the non-constants PermMap. */
-      pmnoncon = (AstMapping *) astPermMap( nin, NULL, nvariable, noncon,
-                                            NULL, " ", status );
+/* Build the concatenate from the first output on, adding a constant for
+   each constant output and an identity for each run of non-constant
+   outputs. */
+         kmcat = NULL;
+         i = 0;
+         while( i < nout && astOK ) {
+            if( outperm[ i ] < 0 ) {
+               con = constants ? constants[ -outperm[ i ] - 1 ] : AST__BAD;
+               kmnew = WriteAsdfConstant( this, 1, con, NULL, NULL, status );
+               i++;
+            } else if( outperm[ i ] >= nin ) {
+               kmnew = WriteAsdfConstant( this, 1, AST__BAD, NULL, NULL,
+                                          status );
+               i++;
+            } else {
+               j = i + 1;
+               while( j < nout && outperm[ j ] >= 0 && outperm[ j ] < nin ) j++;
+               kmnew = WriteAsdfIdentity( this, j - i, NULL, NULL, status );
+               i = j;
+            }
 
-/* Put it in parallel with the constants PermMaps. */
-      map1 = (AstMapping *) astCmpMap( pmcon, pmnoncon, 0, " ", status );
-      pmcon = astAnnul( pmcon );
-      pmnoncon = astAnnul( pmnoncon );
-
-/* Now we need to create the second Mapping for the compose. This is a
-   PermMap that reorders the outputs from the first mapping (the parallel
-   CmpMap created above) into the required order. */
-      map2 = (AstMapping *) astPermMap( nout, NULL, nout, total_outperm, NULL,
-                                        " ", status );
+            if( kmcat ) {
+               tmp = WriteAsdfConcatenate( this, (AstObject *) kmcat,
+                                           (AstObject *) kmnew, NULL, NULL,
+                                           status );
+               kmcat = astAnnul( kmcat );
+               kmnew = astAnnul( kmnew );
+               kmcat = tmp;
+            } else {
+               kmcat = kmnew;
+            }
+         }
 
 /* Write out the ASDF compose. */
-      ret = WriteAsdfCompose( this, (AstObject *) map1, (AstObject *) map2,
-                              mapinv, GetName( this, name, (AstMapping *) map,
-                                               status ),
-                              status );
+         if( kmremap && kmcat ) {
+            ret = WriteAsdfCompose( this, (AstObject *) kmremap,
+                                    (AstObject *) kmcat, mapinv,
+                                    GetName( this, name, (AstMapping *) map,
+                                             status ),
+                                    status );
+         }
 
-/* Annul the component Mappings. */
-      map1 = astAnnul( map1 );
-      map2 = astAnnul( map2 );
+/* Annul the components. */
+         if( kmremap ) kmremap = astAnnul( kmremap );
+         if( kmcat ) kmcat = astAnnul( kmcat );
+      }
 
 /* If the forward transformation of the supplied PermMap does not assign
    a constant value to any of its outputs, the ASDF can be a single
@@ -16472,10 +18367,8 @@ static AstKeyMap *WritePermMap( AstYamlChan *this, AstPermMap *map,
 
 /* Free resources */
    if( annull_mapinv ) mapinv = astAnnul( mapinv );
-   total_outperm = astFree( total_outperm );
    outperm = astFree( outperm );
    constants = astFree( constants );
-   noncon = astFree( noncon );
 
 /* Annul the returned object if an error occurred. */
    if( !astOK ) ret = astAnnul( ret );
@@ -16625,15 +18518,22 @@ static AstKeyMap *WritePolyMap( AstYamlChan *this, AstPolyMap *map,
    concatenate. */
             km_all = WriteAsdfPolynomial( this, nin, nout, 0, ncoeff, coeffs,
                                           ischeby, lbnd, ubnd, NULL, NULL, status );
-            for( iout = 1; iout < nout; iout++ ) {
+            for( iout = 1; iout < nout && km_all; iout++ ) {
                km_op = WriteAsdfPolynomial( this, nin, nout, iout, ncoeff,
                                             coeffs, ischeby, lbnd, ubnd, NULL,
                                             NULL, status );
-               km_tmp = WriteAsdfConcatenate( this, (AstObject *) km_all,
-                                              (AstObject *) km_op, NULL,
-                                              NULL, status );
+
+/* If any output cannot be written as a polynomial (for instance, because
+   it has no terms), the PolyMap cannot be written. */
+               if( km_op ) {
+                  km_tmp = WriteAsdfConcatenate( this, (AstObject *) km_all,
+                                                 (AstObject *) km_op, NULL,
+                                                 NULL, status );
+                  km_op = astAnnul( km_op );
+               } else {
+                  km_tmp = NULL;
+               }
                km_all = astAnnul( km_all );
-               km_op = astAnnul( km_op );
                km_all = km_tmp;
             }
 
@@ -16641,7 +18541,7 @@ static AstKeyMap *WritePolyMap( AstYamlChan *this, AstPolyMap *map,
    duplicates the input axes so that its output axes can feed the
    ASDF concatenate created above. First allocate space for the axis
    permutation array. */
-            outperm = astMalloc( nin*nout*sizeof(*outperm) );
+            outperm = km_all ? astMalloc( nin*nout*sizeof(*outperm) ) : NULL;
             if( outperm ){
 
 /* Each PolyMap transformation output requires a complete set of input
@@ -16727,6 +18627,12 @@ static AstKeyMap *WriteProxyDivide( AstYamlChan *this, AstKeyMap *km,
    AstObject *oa = NULL;
    AstObject *ob = NULL;
    AstKeyMap *ret = NULL;
+
+/* The stored operands describe the forward direction, so an inverted
+   Mapping is left to be written out in some other way. */
+   if( astGetInvert( map ) )
+      return ret;
+
    astMapGet0A( km, "DIVIDE_MAPA", &oa );
    astMapGet0A( km, "DIVIDE_MAPB", &ob );
    if( oa && ob ) {
@@ -17055,8 +18961,8 @@ static AstKeyMap *WriteTranMap( AstYamlChan *this, AstTranMap *map,
 
 /* Temporarily set the Invert flags in the component Mappings to the
    required values, recording the old values first. */
-   old_invert1 = astGetInvert( map1 );
-   old_invert2 = astGetInvert( map2 );
+   old_invert1 = SaveInvert( map1, status );
+   old_invert2 = SaveInvert( map2, status );
    astSetInvert( map1, invert1 );
    astSetInvert( map2, invert2 );
 
@@ -17081,8 +18987,8 @@ static AstKeyMap *WriteTranMap( AstYamlChan *this, AstTranMap *map,
                        status );
 
 /* Reinstate the original invert flags. */
-   astSetInvert( map1, old_invert1 );
-   astSetInvert( map2, old_invert2 );
+   RestoreInvert( map1, old_invert1, status );
+   RestoreInvert( map2, old_invert2, status );
 
 /* Free pointers. */
    map1 = astAnnul( map1 );
@@ -17447,6 +19353,7 @@ static AstKeyMap *WriteWcsMap( AstYamlChan *this, AstWcsMap *map,
    AstPermMap *pm;
    AstUnitMap *um;
    const char *class;
+   int *inperm;
    int *outperm;
    int iin;
    int ilat;
@@ -17484,32 +19391,36 @@ static AstKeyMap *WriteWcsMap( AstYamlChan *this, AstWcsMap *map,
    the supplied WcsMap. */
       pix2sky = astGetInvert( map );
 
-/* If there are no extra axes, we can write the WcsMap out as an ASDF
-   projection of a suitable class. */
-      if( nax == 2 ) {
+/* If there are no extra axes, and the longitude axis is the first, we
+   can write the WcsMap out as an ASDF projection of a suitable class,
+   whose first input and output are the longitude. */
+      if( nax == 2 && ilon == 0 ) {
          ret = WriteAsdfProjection( this, class, pix2sky, km_pv, mapinv,
                                     GetName( this, name, (AstMapping *) map,
                                              status ), status );
 
-/* If there are any extra axes, we must use an ASDF projection in
-   parallel with an identity transform, with suitable remap_axes
-   transforms before and after, which will reorder the axes to be like
-   those of the WcsMap. */
+/* If there are any extra axes, or the latitude axis is the first, we
+   must use an ASDF projection, in parallel with an identity transform of
+   any extra axes, with suitable remap_axes transforms before and after,
+   which will reorder the axes to be like those of the WcsMap. */
       } else {
 
 /* Create a KeyMap holding the ASDF properties of the projection. */
          km_proj = WriteAsdfProjection( this, class, pix2sky, km_pv, NULL, NULL,
                                         status );
 
-/* Create a suitable UnitMap to place in parallel with the above
-   projection. */
-         um = astUnitMap( nax - 2, " ", status );
-
-/* Create an ASDF concatenate that puts the Unitmap and projection in
-   parallel. */
-         km_conc = WriteAsdfConcatenate( this, (AstObject *) km_proj,
-                                         (AstObject *) um, NULL, NULL,
-                                         status );
+/* If there are extra axes, create a suitable UnitMap to place in
+   parallel with the above projection, and an ASDF concatenate that puts
+   the Unitmap and projection in parallel. */
+         if( nax > 2 ) {
+            um = astUnitMap( nax - 2, " ", status );
+            km_conc = WriteAsdfConcatenate( this, (AstObject *) km_proj,
+                                            (AstObject *) um, NULL, NULL,
+                                            status );
+         } else {
+            um = NULL;
+            km_conc = astClone( km_proj );
+         }
 
 /* Create a PermMap that reorders the inputs to those expected by the
    above concatenate. */
@@ -17531,8 +19442,15 @@ static AstKeyMap *WriteWcsMap( AstYamlChan *this, AstWcsMap *map,
                }
             }
 
-/* Create the PermMap. Only the forward transformation is used. */
-            pm = astPermMap( nax, NULL, nax, outperm, NULL, " ", status );
+/* Create an array holding the zero-based index of the output that feeds
+   each input in the inverse direction, which undoes the reordering. */
+            inperm = astMalloc( nax*sizeof(*inperm ) );
+            if( inperm ) {
+               for( iout = 0; iout < nax; iout++ ) inperm[ outperm[ iout ] ] = iout;
+            }
+
+/* Create the PermMap. */
+            pm = astPermMap( nax, inperm, nax, outperm, NULL, " ", status );
 
 /* Create an ASDF compose that puts the PermMap and the ASDF concatenate
    in series. */
@@ -17552,11 +19470,12 @@ static AstKeyMap *WriteWcsMap( AstYamlChan *this, AstWcsMap *map,
                                              status ), status );
 /* Free resources. */
             pm = astAnnul( pm );
+            inperm = astFree( inperm );
             outperm = astFree( outperm );
             km_comp = astAnnul( km_comp );
          }
 
-         um = astAnnul( um );
+         if( um ) um = astAnnul( um );
          km_proj = astAnnul( km_proj );
          km_conc = astAnnul( km_conc );
       }
@@ -17774,10 +19693,16 @@ static void WriteYamlObject( AstYamlChan *this, const char *key, AstKeyMap *obj,
 *        to associate with the yaml strings. If missing, <BASENAME> values
 *        have no tag.
 *
+*        - "<BASENAME>_SEQ":  If present, the KeyMap entry with key
+*        <BASENAME> is written out as a yaml sequence even if it holds a
+*        single value. A KeyMap cannot tell a vector of one element from
+*        a scalar, so this records that the value is a vector.
+*
 *        - Anything else: Entries with keys that do not match any of the
 *        previous cases are written out as yaml "key: value" mapping
 *        entries, where the vector length of the KeyMap value determines
-*        if a yaml scalar or sequence is written out. Nested KeyMaps are
+*        if a yaml scalar or sequence is written out, unless a
+*        "<BASENAME>_SEQ" entry says it is a sequence. Nested KeyMaps are
 *        written out by calling this function recursively.
 *
 *     emitter
@@ -17824,7 +19749,8 @@ static void WriteYamlObject( AstYamlChan *this, const char *key, AstKeyMap *obj,
 /* Write out the KeyMap entry as yaml, ignoring it if it gives metadata
    describing how other values should be written out. */
       if( strcmp( key, "YAMLSEQ" ) && strcmp( key, "YAMLTAG" ) &&
-          !strstr( key, "_QUOTE" ) && !strstr( key, "_TAG" ) ) {
+          !strstr( key, "_QUOTE" ) && !strstr( key, "_TAG" ) &&
+          !strstr( key, "_SEQ" ) ) {
          WriteYamlEntry( this, obj, key, key, isseq?NULL:key, emitter, status );
       }
    }
@@ -17900,6 +19826,7 @@ static void WriteYamlEntry( AstYamlChan *this, AstKeyMap *km, const char *kmkey,
    int nc;
    int nel;
    int quote;
+   int seq;
    int type;
    size_t clen;
 
@@ -17909,6 +19836,11 @@ static void WriteYamlEntry( AstYamlChan *this, AstKeyMap *km, const char *kmkey,
 /* Get the length and type of the KeyMap entry value. */
    nel = astMapLength( km, kmkey );
    type = astMapType( km, kmkey );
+
+/* See if a single value is to be written as a sequence. */
+   cval = astAppendStringf( NULL, &nc, "%s_SEQ", base );
+   seq = astMapHasKey( km, cval );
+   cval = astFree( (void *) cval );
 
 /* If the type is string, see if the yaml strings should be quoted and
    get any tag to associate with them. */
@@ -17923,10 +19855,10 @@ static void WriteYamlEntry( AstYamlChan *this, AstKeyMap *km, const char *kmkey,
    }
 
 /* Write out scalars. */
-   if( nel == 1 ) {
+   if( nel == 1 && !seq ) {
       if( type == AST__DOUBLETYPE ){
          astMapGet0D( km, kmkey, &dval );
-         StoreYaml0D( this, yamlkey, emitter, 1, dval, status );
+         StoreYaml0D( this, yamlkey, emitter, 1, dval, 0, status );
 
       } else if( type == AST__INTTYPE ){
          astMapGet0I( km, kmkey, &ival );
@@ -18183,7 +20115,7 @@ static void WriteDouble( AstChannel *this_channel, const char *name,
       if( Use( this, set, helpful, status ) ) {
 
 /* Write out the YAML */
-         StoreYaml0D( this, name, this->emitter, set, value, status );
+         StoreYaml0D( this, name, this->emitter, set, value, 1, status );
 
 /* Initialise a flag to indicate that the next "IsA" item should be
    written. */
@@ -18954,7 +20886,9 @@ static AstKeyMap *WriteAsdfDivide( AstYamlChan *this,
 *        Pointer to the inherited status variable.
 
 *  Returned Value:
-*     A new KeyMap holding the ASDF transform properties, or NULL on error.
+*     A new KeyMap holding the ASDF transform properties, or NULL if
+*     either sub-transform or the supplied inverse cannot be written, or
+*     an error occurs.
 
 */
 
@@ -18972,11 +20906,7 @@ static AstKeyMap *WriteAsdfDivide( AstYamlChan *this,
 /* Check the global error status. */
    if( !astOK ) return ret;
 
-/* Create the returned KeyMap with the divide tag. */
-   ret = StartAsdfTransform( this, mapinv, name,
-                             "asdf/transform/divide-1.2.0", status );
-
-/* Serialize the two sub-transforms.  The ASDF divide schema does not
+/* Serialise the two sub-transforms.  The ASDF divide schema does not
    require sub-transforms to have inverses, so we temporarily tag each
    sub-transform with NOINV (if it has no proxy yet) to prevent
    WritePermMap from auto-generating a custom inverse from an undefined
@@ -18992,11 +20922,19 @@ static AstKeyMap *WriteAsdfDivide( AstYamlChan *this,
    if( !old_proxy_a ) astSetProxy( mapa, NULL );
    if( !old_proxy_b ) astSetProxy( mapb, NULL );
 
-/* Store them as the "forward" array. */
+/* A divide needs both of its sub-transforms, so it can be written only
+   if both can. If so, create the returned KeyMap with the divide tag and
+   store them as the "forward" array. StartAsdfTransform returns NULL if
+   the supplied inverse cannot be written, in which case the divide cannot
+   be written either. */
    if( kma && kmb ) {
-      fwd[ 0 ] = (AstObject *) kma;
-      fwd[ 1 ] = (AstObject *) kmb;
-      astMapPut1A( ret, "forward", 2, fwd, NULL );
+      ret = StartAsdfTransform( this, mapinv, name,
+                                "asdf/transform/divide-1.2.0", status );
+      if( ret ) {
+         fwd[ 0 ] = (AstObject *) kma;
+         fwd[ 1 ] = (AstObject *) kmb;
+         astMapPut1A( ret, "forward", 2, fwd, NULL );
+      }
    }
 
 /* Free resources. */
@@ -19004,7 +20942,7 @@ static AstKeyMap *WriteAsdfDivide( AstYamlChan *this,
    if( kmb ) kmb = astAnnul( kmb );
 
 /* Annul the returned object if an error occurred. */
-   if( !astOK ) ret = astAnnul( ret );
+   if( !astOK && ret ) ret = astAnnul( ret );
 
 /* Return the answer. */
    return ret;
@@ -19230,6 +21168,7 @@ static AstKeyMap *WriteZoomMap( AstYamlChan *this, AstZoomMap *map,
    AstMapping *map1;
    AstMapping *map2;
    double factor;
+   double zoom;
    int nin;
 
 /* Initialise */
@@ -19238,18 +21177,24 @@ static AstKeyMap *WriteZoomMap( AstYamlChan *this, AstZoomMap *map,
 /* Check the global error status. */
    if ( !astOK ) return ret;
 
-/* Get the ZoomMap scale factor. */
-   factor = astGetZoom( map );
+/* Get the Zoom attribute of the ZoomMap. */
+   zoom = astGetZoom( map );
 
 /* If the ZoomMap looks like a angle conversion, set its name to indicate
-   this. */
+   this. The Zoom attribute is tested, and the direction of the conversion
+   swapped if the ZoomMap is inverted. */
    if( !name ) {
-      if( fabs( factor - AST__DD2R ) < 1.0E-12 ) {
+      if( fabs( zoom - AST__DD2R ) < 1.0E-12 ) {
          name = astGetInvert( map ) ? "AST__DR2D" : "AST__DD2R";
-      } else if( fabs( factor - AST__DR2D ) < 1.0E-8 ) {
+      } else if( fabs( zoom - AST__DR2D ) < 1.0E-8 ) {
          name = astGetInvert( map ) ? "AST__DD2R" : "AST__DR2D";
       }
    }
+
+/* Get the scale factor the ZoomMap applies in the direction in which it
+   is used, which is the reciprocal of its Zoom attribute if it is
+   inverted. */
+   factor = astGetInvert( map ) ? 1.0/zoom : zoom;
 
 /* If the ZoomMap is 1-dimensional, write it out as an ASF scale
    transform. */
@@ -19428,8 +21373,10 @@ static AstObject *YamlToAst( AstYamlChan *this, AstKeyMap *km,
       key = astMapKey( km, ikey );
 
 /* The required entry must hold a KeyMap so will have a type of
-   AST__OBJECTTYPE. */
-      if( astMapType( km, key ) == AST__OBJECTTYPE ){
+   AST__OBJECTTYPE. The entry holding the texts of the scalars is not
+   one. */
+      if( astMapType( km, key ) == AST__OBJECTTYPE &&
+          strcmp( key, SOURCE_TEXT ) ){
 
 /* The current entry may hold a vector of KeyMaps. Search through them
    all. */
@@ -19604,7 +21551,7 @@ f     affects the behaviour of the AST_WRITE routine  when
 *     barycentricmeanecliptic.
 *     - Earth locations must be specified using the WGS84 ellipsoid.
 *     - Times must be specified in one of the following formats: iso,
-*     byear, jyear, jd, mjd.
+*     byear, byear_str, jyear, jyear_str, jd, mjd.
 *     - Only the following transform classes are supported:
 *     identity, scale, multiplyscale, remap_axes, shift, compose,
 *     concatenate, constant, divide, fix_inputs, affine, rotate2d,
@@ -20360,6 +22307,8 @@ AstYamlChan *astInitYamlChan_( void *mem, size_t size, int init,
       new->readbuf = NULL;
       new->readlen = 0;
       new->readoff = 0;
+      new->writebuf = NULL;
+      new->writelen = 0;
 
 /* If an error occurred, clean up by deleting the new object. */
       if ( !astOK ) new = astDelete( new );
@@ -20503,7 +22452,7 @@ AstYamlChan *astLoadYamlChan_( void *mem, size_t size,
       if ( TestPreserveName( new, status ) ) SetPreserveName( new, new->preservename, status );
 
       text = astReadString( channel, "yamlenc", UNKNOWN_STRING );
-      if( strcmp( text, UNKNOWN_STRING ) ) {
+      if( text && strcmp( text, UNKNOWN_STRING ) ) {
          new->yamlencoding = FindString( MAX_ENCODING + 1, xencod, text,
                                          "the YamlChan component 'YamlEnc'",
                                          "astRead", astGetClass( channel ),
@@ -20525,6 +22474,8 @@ AstYamlChan *astLoadYamlChan_( void *mem, size_t size,
       new->readbuf = NULL;
       new->readlen = 0;
       new->readoff = 0;
+      new->writebuf = NULL;
+      new->writelen = 0;
    }
 
 /* If an error occurred, clean up by deleting the new YamlChan. */

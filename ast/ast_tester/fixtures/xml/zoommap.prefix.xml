@@ -1,0 +1,5 @@
+<ast:ZoomMap xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Nin" value="2"/>
+   <ast:_isa class="Mapping"/>
+   <ast:_attribute name="Zoom" value="1.5"/>
+</ast:ZoomMap>

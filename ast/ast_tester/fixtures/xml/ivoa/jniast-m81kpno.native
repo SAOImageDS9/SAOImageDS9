@@ -1,0 +1,510 @@
+ Begin StcObsDataLocation 	# Observation coverage
+    Ident = "M81" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+#   Title = "4-d compound coordinate system" 	# Title of coordinate system
+#   Naxes = 4 	# Number of coordinate axes
+#   Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#   Epoch = 2004.5362079498975 	# Julian epoch of observation
+#   Lbl1 = "Right ascension" 	# Label for axis 1
+#   Lbl2 = "Declination" 	# Label for axis 2
+#   Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#   Lbl4 = "Wavelength" 	# Label for axis 4
+#   System = "Compound" 	# Coordinate system type
+#   Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#   Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#   Uni3 = "s" 	# Units for axis 3 (second)
+#   Uni4 = "Angstrom" 	# Units for axis 4
+#   Dir1 = 0 	# Plot axis 1 in reverse direction
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin CmpFrame 	# Compound coordinate system description
+          Ident = "ICRS-TT-WAVELENGTH-TOPO" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+#         Title = "4-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 4 	# Number of coordinate axes
+#         Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+          Epoch = 2004.5362079498975 	# Julian epoch of observation
+#         Lbl1 = "Right ascension" 	# Label for axis 1
+#         Lbl2 = "Declination" 	# Label for axis 2
+#         Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#         Lbl4 = "Wavelength" 	# Label for axis 4
+#         Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#         Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#         Uni3 = "s" 	# Units for axis 3 (second)
+#         Uni4 = "Angstrom" 	# Units for axis 4
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+       IsA Frame 	# Coordinate system description
+          FrameA = 	# First component Frame
+             Begin CmpFrame 	# Compound coordinate system description
+                Epoch = 2004.5362079498975 	# Julian epoch of observation
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin SkyFrame 	# Description of celestial coordinate system
+                      Title = "Equatorial" 	# Title of coordinate system
+                      Naxes = 2 	# Number of coordinate axes
+                      Epoch = 2004.5362079498975 	# Julian epoch of observation
+                      System = "ICRS" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                      Ax2 = 	# Axis number 2
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                   IsA Frame 	# Coordinate system description
+                   End SkyFrame
+                FrameB = 	# Second component Frame
+                   Begin TimeFrame 	# Description of time coordinate system
+                      Title = "Time" 	# Title of coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 2004.5362079498975 	# Julian epoch of observation
+                      System = "MJD" 	# Coordinate system type
+                      ObsLat = 0.55778279432785982 	# Observers geodetic latitude (rads)
+                      ObsLon = 4.3354956003920258 	# Observers geodetic longitude (rads)
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "s" 	# Axis units (second)
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                      TmOrg = 53201.349953703699 	# Time offset
+                   End TimeFrame
+             End CmpFrame
+          FrameB = 	# Second component Frame
+             Begin SpecFrame 	# Description of spectral coordinate system
+                Title = "Wavelength" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+                Epoch = 2004.5362079498975 	# Julian epoch of observation
+                System = "WAVE" 	# Coordinate system type
+                ObsLat = 0.55778279432785982 	# Observers geodetic latitude (rads)
+                ObsLon = 4.3354956003920258 	# Observers geodetic longitude (rads)
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                      Unit = "Angstrom" 	# Axis units
+                   End Axis
+             IsA Frame 	# Coordinate system description
+                SoR = "Topocentric" 	# Standard of rest
+                RefRA = 2.5985894194015962 	# Reference RA (rads, FK5 J2000)
+                RefDec = 1.2054166296097384 	# Reference Dec (rads, FK5 J2000)
+                UWave = "Angstrom" 	# Preferred units for wavelength
+             End SpecFrame
+       End CmpFrame
+    RegAxes = 4 	# Number of axes spanned by the Region
+ IsA Region 	# An area within a coordinate system
+    Region = 	# STC Region
+       Begin Prism 	# Region extrusion into higher dimensions
+          Ident = "M81Image" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+#         Title = "4-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 4 	# Number of coordinate axes
+#         Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#         Epoch = 2004.5362079498975 	# Julian epoch of observation
+#         Lbl1 = "Right ascension" 	# Label for axis 1
+#         Lbl2 = "Declination" 	# Label for axis 2
+#         Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#         Lbl4 = "Wavelength" 	# Label for axis 4
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#         Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#         Uni3 = "s" 	# Units for axis 3 (second)
+#         Uni4 = "Angstrom" 	# Units for axis 4
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          RegAxes = 4 	# Number of axes spanned by the Region
+       IsA Region 	# An area within a coordinate system
+          RegionA = 	# First component Region
+             Begin Box 	# Axis intervals
+#               Title = "Equatorial" 	# Title of coordinate system
+#               Naxes = 2 	# Number of coordinate axes
+#               Domain = "SKY" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+#               System = "ICRS" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+#               Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#               Top2 = 1.5707963267948966 	# Highest legal axis value
+             IsA Frame 	# Coordinate system description
+                Closed = 1 	# Boundary is inside
+                Adapt = 1 	# Region adapts to coord sys changes
+                Frm = 	# Coordinate system
+                   Begin SkyFrame 	# Description of celestial coordinate system
+                      Title = "Equatorial" 	# Title of coordinate system
+                      Naxes = 2 	# Number of coordinate axes
+#                     Domain = "SKY" 	# Coordinate system domain
+                      Epoch = 2004.5362079498975 	# Julian epoch of observation
+#                     Lbl1 = "Right ascension" 	# Label for axis 1
+#                     Lbl2 = "Declination" 	# Label for axis 2
+                      System = "ICRS" 	# Coordinate system type
+#                     Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#                     Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#                     Dir1 = 0 	# Plot axis 1 in reverse direction
+#                     Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#                     Top2 = 1.5707963267948966 	# Highest legal axis value
+                      Ax1 = 	# Axis number 1
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                      Ax2 = 	# Axis number 2
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                   IsA Frame 	# Coordinate system description
+#                     SkyTol = 0.001 	# Smallest significant separation [arc-sec]
+                   End SkyFrame
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 2 	# Number of coordinates per point
+                      X1 = 2.5985894819007465 	# Coordinate values...
+                      X2 = 1.2054167093447146
+                      X3 = 2.6108067866647069
+                      X4 = 1.2097800324747003
+                   End PointSet
+                Unc = 	# Region defining positional uncertainties.
+                   Begin Box 	# Axis intervals
+#                     Title = "Equatorial" 	# Title of coordinate system
+#                     Naxes = 2 	# Number of coordinate axes
+#                     Domain = "SKY" 	# Coordinate system domain
+#                     Epoch = 2004.5362079498975 	# Julian epoch of observation
+#                     Lbl1 = "Right ascension" 	# Label for axis 1
+#                     Lbl2 = "Declination" 	# Label for axis 2
+#                     System = "ICRS" 	# Coordinate system type
+#                     Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#                     Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#                     Dir1 = 0 	# Plot axis 1 in reverse direction
+#                     Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#                     Top2 = 1.5707963267948966 	# Highest legal axis value
+                   IsA Frame 	# Coordinate system description
+                      Adapt = 1 	# Region adapts to coord sys changes
+                      Frm = 	# Coordinate system
+                         Begin SkyFrame 	# Description of celestial coordinate system
+                            Title = "Equatorial" 	# Title of coordinate system
+                            Naxes = 2 	# Number of coordinate axes
+#                           Domain = "SKY" 	# Coordinate system domain
+                            Epoch = 2004.5362079498975 	# Julian epoch of observation
+#                           Lbl1 = "Right ascension" 	# Label for axis 1
+#                           Lbl2 = "Declination" 	# Label for axis 2
+                            System = "ICRS" 	# Coordinate system type
+#                           Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#                           Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#                           Dir1 = 0 	# Plot axis 1 in reverse direction
+#                           Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#                           Top2 = 1.5707963267948966 	# Highest legal axis value
+                            Ax1 = 	# Axis number 1
+                               Begin SkyAxis 	# Celestial coordinate axis
+                               End SkyAxis
+                            Ax2 = 	# Axis number 2
+                               Begin SkyAxis 	# Celestial coordinate axis
+                               End SkyAxis
+                         IsA Frame 	# Coordinate system description
+#                           SkyTol = 0.001 	# Smallest significant separation [arc-sec]
+                         End SkyFrame
+                      Points = 	# Points defining the shape
+                         Begin PointSet 	# Container for a set of points
+                            Npoint = 2 	# Number of points
+                            Ncoord = 2 	# Number of coordinates per point
+                            X1 = 2.5985894819007465 	# Coordinate values...
+                            X2 = 1.2054167093447146
+                            X3 = 2.5985968089810112
+                            X4 = 1.2054193273222442
+                         End PointSet
+                   IsA Region 	# An area within a coordinate system
+                   End Box
+             IsA Region 	# An area within a coordinate system
+             End Box
+          RegionB = 	# Second component Region
+             Begin Box 	# Axis intervals
+#               Title = "2-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 2 	# Number of coordinate axes
+#               Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 1
+#               Lbl2 = "Wavelength" 	# Label for axis 2
+#               System = "Compound" 	# Coordinate system type
+#               Uni1 = "s" 	# Units for axis 1 (second)
+#               Uni2 = "Angstrom" 	# Units for axis 2
+             IsA Frame 	# Coordinate system description
+                Closed = 1 	# Boundary is inside
+                Adapt = 1 	# Region adapts to coord sys changes
+                Frm = 	# Coordinate system
+                   Begin CmpFrame 	# Compound coordinate system description
+#                     Title = "2-d compound coordinate system" 	# Title of coordinate system
+#                     Naxes = 2 	# Number of coordinate axes
+#                     Domain = "TIME-SPECTRUM" 	# Coordinate system domain
+                      Epoch = 2004.5362079498975 	# Julian epoch of observation
+#                     Lbl1 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 1
+#                     Lbl2 = "Wavelength" 	# Label for axis 2
+#                     Uni1 = "s" 	# Units for axis 1 (second)
+#                     Uni2 = "Angstrom" 	# Units for axis 2
+                   IsA Frame 	# Coordinate system description
+                      FrameA = 	# First component Frame
+                         Begin TimeFrame 	# Description of time coordinate system
+                            Title = "Time" 	# Title of coordinate system
+                            Naxes = 1 	# Number of coordinate axes
+                            Epoch = 2004.5362079498975 	# Julian epoch of observation
+                            System = "MJD" 	# Coordinate system type
+                            ObsLat = 0.55778279432785982 	# Observers geodetic latitude (rads)
+                            ObsLon = 4.3354956003920258 	# Observers geodetic longitude (rads)
+                            Ax1 = 	# Axis number 1
+                               Begin Axis 	# Coordinate axis
+                                  Unit = "s" 	# Axis units (second)
+                               End Axis
+                         IsA Frame 	# Coordinate system description
+                            TmScl = "TT" 	# Time scale
+                            TmOrg = 53201.349953703699 	# Time offset
+                         End TimeFrame
+                      FrameB = 	# Second component Frame
+                         Begin SpecFrame 	# Description of spectral coordinate system
+                            Title = "Wavelength" 	# Title of coordinate system
+                            Naxes = 1 	# Number of coordinate axes
+                            Epoch = 2004.5362079498975 	# Julian epoch of observation
+                            System = "WAVE" 	# Coordinate system type
+                            ObsLat = 0.55778279432785982 	# Observers geodetic latitude (rads)
+                            ObsLon = 4.3354956003920258 	# Observers geodetic longitude (rads)
+                            Ax1 = 	# Axis number 1
+                               Begin Axis 	# Coordinate axis
+                                  Unit = "Angstrom" 	# Axis units
+                               End Axis
+                         IsA Frame 	# Coordinate system description
+                            SoR = "Topocentric" 	# Standard of rest
+                            RefRA = 2.5985894194015962 	# Reference RA (rads, FK5 J2000)
+                            RefDec = 1.2054166296097384 	# Reference Dec (rads, FK5 J2000)
+                            UWave = "Angstrom" 	# Preferred units for wavelength
+                         End SpecFrame
+                   End CmpFrame
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 2 	# Number of coordinates per point
+                      X1 = 3.14321368932724e-07 	# Coordinate values...
+                      X2 = 4600
+                      X3 = 380.00000019092113
+                      X4 = 4800
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+       End Prism
+    Ncoord = 1 	# Number of AstroCoords elements
+    Coord1 = 	# AstroCoords number 1
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 10 	# Total member count
+          Key1 = "Error" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin Box 	# Axis intervals
+#               Title = "4-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 4 	# Number of coordinate axes
+#               Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+#               Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#               Lbl4 = "Wavelength" 	# Label for axis 4
+#               System = "Compound" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Uni3 = "s" 	# Units for axis 3 (second)
+#               Uni4 = "Angstrom" 	# Units for axis 4
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 4 	# Number of coordinates per point
+                      X1 = 2.5985894819007465 	# Coordinate values...
+                      X2 = 1.2054167093447146
+                      X3 = 3.14321368932724e-07
+                      X4 = 4600
+                      X5 = 2.5985968089807154
+                      X6 = 1.2054193273300802
+                      X7 = 3.14321368932724e-07
+                      X8 = 4600
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+          Key2 = "Name" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Nel2 = 4 	# Vector length
+          V2_1 = "RA,Dec" 	# Item values
+          V2_2 = "RA,Dec"
+          V2_3 = "Time"
+          V2_4 = "Lambda"
+          Key3 = "PixSize" 	# Item name
+          Typ3 = 4 	# Item data type (AST Object)
+          Val3 = 	# Item value
+             Begin Box 	# Axis intervals
+#               Title = "4-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 4 	# Number of coordinate axes
+#               Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+#               Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#               Lbl4 = "Wavelength" 	# Label for axis 4
+#               System = "Compound" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Uni3 = "s" 	# Units for axis 3 (second)
+#               Uni4 = "Angstrom" 	# Units for axis 4
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 4 	# Number of coordinates per point
+                      X1 = 2.5985894819007465 	# Coordinate values...
+                      X2 = 1.2054167093447146
+                      X3 = 3.14321368932724e-07
+                      X4 = 4600
+                      X5 = 2.5985919242608584
+                      X6 = 1.2054175820078006
+                      X7 = 0.0057873513584059798
+                      X8 = 4800
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+          Key4 = "Resolution" 	# Item name
+          Typ4 = 4 	# Item data type (AST Object)
+          Val4 = 	# Item value
+             Begin Box 	# Axis intervals
+#               Title = "4-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 4 	# Number of coordinate axes
+#               Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+#               Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#               Lbl4 = "Wavelength" 	# Label for axis 4
+#               System = "Compound" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Uni3 = "s" 	# Units for axis 3 (second)
+#               Uni4 = "Angstrom" 	# Units for axis 4
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 4 	# Number of coordinates per point
+                      X1 = 2.5985894819007465 	# Coordinate values...
+                      X2 = 1.2054167093447146
+                      X3 = 3.14321368932724e-07
+                      X4 = 4600
+                      X5 = 2.5985955877995353
+                      X6 = 1.2054188909986974
+                      X7 = 3.14321368932724e-07
+                      X8 = 4800
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+          Key5 = "Value" 	# Item name
+          Typ5 = 4 	# Item data type (AST Object)
+          Val5 = 	# Item value
+             Begin PointList 	# Collection of points
+#               Title = "4-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 4 	# Number of coordinate axes
+#               Domain = "SKY-TIME-SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2004.5362079498975 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+#               Lbl3 = "Modified Julian Date offset from 2004-07-15 08:23:56" 	# Label for axis 3
+#               Lbl4 = "Wavelength" 	# Label for axis 4
+#               System = "Compound" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Uni3 = "s" 	# Units for axis 3 (second)
+#               Uni4 = "Angstrom" 	# Units for axis 4
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 1 	# Number of points
+                      Ncoord = 4 	# Number of coordinates per point
+                      X1 = 2.5985894819007465 	# Coordinate values...
+                      X2 = 1.2054167093447146
+                      X3 = 0
+                      X4 = 4600
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End PointList
+       End KeyMap
+ IsA Stc 	# An IVOA Space-Time-Coords object
+    ObsLoc = 	# Observatory position
+       Begin PointList 	# Collection of points
+#         Title = "3-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 3 	# Number of coordinate axes
+#         Domain = "GEO_D-TIME" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Geodetic longitude" 	# Label for axis 1
+#         Lbl2 = "Geodetic latitude" 	# Label for axis 2
+#         Lbl3 = "Modified Julian Date" 	# Label for axis 3
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "degrees" 	# Units for axis 1
+#         Uni2 = "degrees" 	# Units for axis 2
+#         Uni3 = "d" 	# Units for axis 3 (day)
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin CmpFrame 	# Compound coordinate system description
+                Ident = "ICRS-TT-TOPO" 	# Permanent Object identification string
+             IsA Object 	# AST Object
+#               Title = "3-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 3 	# Number of coordinate axes
+#               Domain = "GEO_D-TIME" 	# Coordinate system domain
+#               Lbl1 = "Geodetic longitude" 	# Label for axis 1
+#               Lbl2 = "Geodetic latitude" 	# Label for axis 2
+#               Lbl3 = "Modified Julian Date" 	# Label for axis 3
+#               Uni1 = "degrees" 	# Units for axis 1
+#               Uni2 = "degrees" 	# Units for axis 2
+#               Uni3 = "d" 	# Units for axis 3 (day)
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin SkyFrame 	# Description of celestial coordinate system
+                      Title = "GeoLongLatAlt" 	# Title of coordinate system
+                      Naxes = 2 	# Number of coordinate axes
+                      Domain = "GEO_D" 	# Coordinate system domain
+                      System = "Unknown" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin SkyAxis 	# Celestial coordinate axis
+                            Label = "Geodetic longitude" 	# Axis Label
+                         IsA Axis 	# Coordinate axis
+                         End SkyAxis
+                      Ax2 = 	# Axis number 2
+                         Begin SkyAxis 	# Celestial coordinate axis
+                            Label = "Geodetic latitude" 	# Axis Label
+                         IsA Axis 	# Coordinate axis
+                         End SkyAxis
+                   IsA Frame 	# Coordinate system description
+                   End SkyFrame
+                FrameB = 	# Second component Frame
+                   Begin TimeFrame 	# Description of time coordinate system
+                      Title = "Time" 	# Title of coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                            Unit = "d" 	# Axis units (day)
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                   End TimeFrame
+             End CmpFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 1 	# Number of points
+                Ncoord = 3 	# Number of coordinates per point
+                X1 = 4.3354956003920258 	# Coordinate values...
+                X2 = 0.55778279432785982
+                X3 = 0
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End PointList
+ End StcObsDataLocation

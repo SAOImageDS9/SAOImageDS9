@@ -33,6 +33,7 @@
 #include <plplot.h>
 
 #include "ast.h"
+#include "plplotutil.h"
 
 
 /* Maximum number of PLplot devices to support; 64 is more than enough */

@@ -116,6 +116,27 @@ f     The CmpRegion class does not define any new routines beyond those
 *     21-NOV-2012 (DSB):
 *        Map the regions returned by RegSplit into the current Frame of the
 *        CmpRegion.
+*     9-OCT-2026 (TIMJ):
+*        CmpRegionList: add a component CmpRegion that is equivalent to an
+*        XOR as a single Region. Its stored operator is OR, so an OR
+*        CmpRegion containing it used to merge its two XORed Regions into
+*        its own OR list, so that "A OR (B XOR C)" was listed as
+*        "A OR B OR C".
+*     13-NOV-2026 (TIMJ):
+*        In astLoadCmpRegion, check that the dump supplied a valid operator
+*        and two component Regions that have the axes of the CmpRegion.
+*     19-NOV-2026 (TIMJ):
+*        RegBaseMesh: correct the spelling of "because" in two error
+*        messages.
+*     19-NOV-2026 (TIMJ):
+*        GetBounded: the intersection of two Regions that are not bounded is
+*        no longer reported as bounded if one is inside the other or they
+*        are the same. It is then the inner Region, which is not bounded,
+*        and it has no boundary mesh.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -183,12 +204,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(CmpRegion)
+astMAKE_INITGLOBALS(CmpRegion) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(CmpRegion,Class_Init)
@@ -359,11 +378,14 @@ int CmpRegionList( AstCmpRegion *this, int *nreg, AstRegion ***reg_list,
 
 /* If the first component of the supplied CmpRegion is itself a CmpRegion
    that uses the same boolean operator as "this", call this function
-   recursively to add its component Regions to the returned list. */
+   recursively to add its component Regions to the returned list. A
+   CmpRegion equivalent to an XOR is stored as an OR, but it does not use
+   the OR operator of "this", so it is added as a single Region. */
       add = 1;
       if( astIsACmpRegion( this->region1 ) ) {
          cmpreg = (AstCmpRegion *) this->region1;
-         if( cmpreg->oper == this->oper ) {
+         XORCheck( cmpreg, status );
+         if( cmpreg->oper == this->oper && !cmpreg->xor1 ) {
             (void) CmpRegionList( cmpreg, nreg, reg_list, status );
             add = 0;
          }
@@ -383,7 +405,8 @@ int CmpRegionList( AstCmpRegion *this, int *nreg, AstRegion ***reg_list,
       add = 1;
       if( astIsACmpRegion( this->region2 ) ) {
          cmpreg = (AstCmpRegion *) this->region2;
-         if( cmpreg->oper == this->oper ) {
+         XORCheck( cmpreg, status );
+         if( cmpreg->oper == this->oper && !cmpreg->xor1 ) {
             (void) CmpRegionList( cmpreg, nreg, reg_list, status );
             add = 0;
          }
@@ -745,7 +768,6 @@ static int GetBounded( AstRegion *this_region, int *status ) {
    int neg1;                  /* Negated flag to use with first component */
    int neg2;                  /* Negated flag to use with second component */
    int oper;                  /* Combination operator */
-   int overlap;               /* Nature of overlap between components */
    int reg1b;                 /* Is the first component Region bounded?*/
    int reg2b;                 /* Is the second component Region bounded?*/
    int result;                /* Returned result */
@@ -800,15 +822,14 @@ static int GetBounded( AstRegion *this_region, int *status ) {
             result = 1;
 
 /* If neither of the two components is bounded, then the AND region is
-   unbounded if there is partial or no overlap between them and is bounded
-   otherwise. */
+   taken to be unbounded. It is unbounded if one component is inside the
+   other, or they are the same, since it is then the inner component. If
+   the components overlap in part, or not at all, the AND region can in
+   fact be bounded or empty, but neither component has a boundary mesh
+   from which a mesh for it could be made, so it is not reported as
+   bounded. */
          } else {
-            overlap = astOverlap( reg1, reg2 );
-            if( overlap == 1 || overlap == 4 || overlap == 6 ) {
-               result = 0;
-            } else {
-               result = 1;
-            }
+            result = 0;
          }
 
 /* If the regions are ORed... */
@@ -1235,51 +1256,51 @@ void astInitCmpRegionVtab_(  AstCmpRegionVtab *vtab, const char *name, int *stat
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
-   parent_getdefunc = region->GetDefUnc;
+   astSaveParent( parent_getdefunc, region->GetDefUnc );
    region->GetDefUnc = GetDefUnc;
 
-   parent_setregfs = region->SetRegFS;
+   astSaveParent( parent_setregfs, region->SetRegFS );
    region->SetRegFS = SetRegFS;
 
-   parent_resetcache = region->ResetCache;
+   astSaveParent( parent_resetcache, region->ResetCache );
    region->ResetCache = ResetCache;
 
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_clearclosed = region->ClearClosed;
+   astSaveParent( parent_clearclosed, region->ClearClosed );
    region->ClearClosed = ClearClosed;
 
-   parent_clearmeshsize = region->ClearMeshSize;
+   astSaveParent( parent_clearmeshsize, region->ClearMeshSize );
    region->ClearMeshSize = ClearMeshSize;
 
-   parent_setclosed = region->SetClosed;
+   astSaveParent( parent_setclosed, region->SetClosed );
    region->SetClosed = SetClosed;
 
-   parent_setmeshsize = region->SetMeshSize;
+   astSaveParent( parent_setmeshsize, region->SetMeshSize );
    region->SetMeshSize = SetMeshSize;
 
-   parent_getfillfactor = region->GetFillFactor;
+   astSaveParent( parent_getfillfactor, region->GetFillFactor );
    region->GetFillFactor = GetFillFactor;
 
-   parent_regsetattrib = region->RegSetAttrib;
+   astSaveParent( parent_regsetattrib, region->RegSetAttrib );
    region->RegSetAttrib = RegSetAttrib;
 
-   parent_regclearattrib = region->RegClearAttrib;
+   astSaveParent( parent_regclearattrib, region->RegClearAttrib );
    region->RegClearAttrib = RegClearAttrib;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1930,7 +1951,7 @@ static AstPointSet *RegBaseMesh( AstRegion *this_region, int *status ){
 /* If neither Region has a mesh we cannot produce a mesh. */
       if( !hasMesh1 && !hasMesh2 && astOK ) {
          astError( AST__INTER, "astRegBaseMesh(%s): No mesh can be "
-                   "produced for the %s bacause neither of its component "
+                   "produced for the %s because neither of its component "
                    "Regions has a mesh (internal AST programming error).", status,
                    astGetClass( this ), astGetClass( this ) );
 
@@ -1938,7 +1959,7 @@ static AstPointSet *RegBaseMesh( AstRegion *this_region, int *status ){
    boolean operator is not OR. */
       } else if( ( !hasMesh1 || !hasMesh2 ) && this->oper == AST__OR && astOK ) {
          astError( AST__INTER, "astRegBaseMesh(%s): No mesh can be produced "
-                   "for the %s bacause one its component Regions has no "
+                   "for the %s because one its component Regions has no "
                    "mesh and the union of the Regions is required (internal "
                    "AST programming error).", status, astGetClass( this ), astGetClass( this ) );
       }
@@ -4973,6 +4994,7 @@ AstCmpRegion *astLoadCmpRegion_( void *mem, size_t size,
    AstRegion *creg;              /* Pointer to component Region */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    int i;                        /* Loop count */
+   int nax;                      /* No. of axes in the base Frame */
    int oper;                     /* The operator to include in the dump */
 
 /* Initialise. */
@@ -5029,10 +5051,28 @@ AstCmpRegion *astLoadCmpRegion_( void *mem, size_t size,
 /* First Region. */
 /* -------------- */
       reg1 = astReadObject( channel, "regiona", NULL );
+      astCheckLoaded( reg1, Region, 1, name, "first component Region" );
 
 /* Second Region. */
 /* --------------- */
       reg2 = astReadObject( channel, "regionb", NULL );
+      astCheckLoaded( reg2, Region, 1, name, "second component Region" );
+
+/* Check the operator, and that both component Regions have the axes of
+   the base Frame of the CmpRegion, in which they are both defined. */
+      if( astOK ) {
+         nax = astGetNin( ((AstRegion *) new)->frameset );
+         if( oper != AST__AND && oper != AST__OR && oper != AST__XOR ) {
+            astError( AST__LDERR, "astLoadCmpRegion(%s): Illegal boolean "
+                      "operator value (%d) read for a %s.", status, name,
+                      oper, name );
+         } else if( astGetNaxes( reg1 ) != nax || astGetNaxes( reg2 ) != nax ) {
+            astError( AST__LDERR, "astLoadCmpRegion(%s): The component "
+                      "Regions read for a %s have %d and %d axes, but the "
+                      "%s has %d.", status, name, name, astGetNaxes( reg1 ),
+                      astGetNaxes( reg2 ), name, nax );
+         }
+      }
 
 /* Initialised cached values to show they have not yet been found. */
       for( i = 0; i < 2; i++ ) {

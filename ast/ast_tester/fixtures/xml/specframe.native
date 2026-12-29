@@ -1,0 +1,17 @@
+ Begin SpecFrame 	# Description of spectral coordinate system
+#   Title = "Frequency (LSRK)" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Domain = "SPECTRUM" 	# Coordinate system domain
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Frequency" 	# Label for axis 1
+    System = "FREQ" 	# Coordinate system type
+#   Uni1 = "GHz" 	# Units for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+          Unit = "GHz" 	# Axis units
+       End Axis
+ IsA Frame 	# Coordinate system description
+    SoR = "LSRK" 	# Standard of rest
+    RstFrq = 345800000000 	# Rest frequency (Hz)
+    UFreq = "GHz" 	# Preferred units for frequency
+ End SpecFrame

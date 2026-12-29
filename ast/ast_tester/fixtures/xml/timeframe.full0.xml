@@ -1,0 +1,16 @@
+<TimeFrame xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Description of time coordinate system-->
+   <_attribute name="Title" value="Modified Julian Date [TAI] offset from 2000-01-01 00:00:00" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="1" desc="Number of coordinate axes"/>
+   <_attribute name="Domain" value="TIME" desc="Coordinate system domain" default="true"/>
+   <_attribute name="Epoch" value="1999.9986320944522" desc="Julian epoch of observation" default="true"/>
+   <_attribute name="Lbl1" value="Modified Julian Date offset from 2000-01-01 " desc="Label for axis 1" default="true"/>
+   <_attribute name="System" value="MJD" desc="Coordinate system type"/>
+   <_attribute name="Uni1" value="d" desc="Units for axis 1 (day)" default="true"/>
+   <Axis label="Ax1" desc="Axis number 1">
+      <!--Coordinate axis-->
+   </Axis>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="TmScl" value="TAI" desc="Time scale"/>
+   <_attribute name="TmOrg" value="51544" desc="Time offset"/>
+</TimeFrame>

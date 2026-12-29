@@ -1,0 +1,26 @@
+<ast:KeyMap xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="MapSz" value="16"/>
+   <ast:_attribute name="MemCnt" value="10"/>
+   <ast:_attribute name="Key1" value="D"/>
+   <ast:_attribute name="Typ1" value="2"/>
+   <ast:_attribute name="Val1" value="1.5"/>
+   <ast:_attribute name="Key2" value="I"/>
+   <ast:_attribute name="Typ2" value="1"/>
+   <ast:_attribute name="Val2" value="3"/>
+   <ast:_attribute name="Key3" value="O"/>
+   <ast:_attribute name="Typ3" value="4"/>
+   <ast:ZoomMap label="Val3">
+      <ast:_attribute name="Nin" value="1"/>
+      <ast:_isa class="Mapping"/>
+      <ast:_attribute name="Zoom" value="2"/>
+   </ast:ZoomMap>
+   <ast:_attribute name="Key4" value="S"/>
+   <ast:_attribute name="Typ4" value="3"/>
+   <ast:_attribute name="Val4" value="text"/>
+   <ast:_attribute name="Key5" value="V"/>
+   <ast:_attribute name="Typ5" value="2"/>
+   <ast:_attribute name="Nel5" value="3"/>
+   <ast:_attribute name="V5_1" value="1"/>
+   <ast:_attribute name="V5_2" value="2"/>
+   <ast:_attribute name="V5_3" value="3"/>
+</ast:KeyMap>

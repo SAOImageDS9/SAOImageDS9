@@ -1,0 +1,62 @@
+# The XML corpus: one row per case, read by check_xml_corpus and by the
+# XmlChan tests of the Rust port.  See README.md for the fields and files.
+
+# Objects, each written through an XmlChan in every setting and read back.
+frameset             kind=object    # the FrameSet testxmlchan.c builds
+frame-escapes        kind=object    # a Title holding the five characters XML escapes
+zoommap              kind=object    # a ZoomMap
+interval-bad         kind=object    # an Interval with one unbounded limit, for <bad>
+keymap               kind=object    # string, integer, double, vector and Object entries
+cmpmap3              kind=object    # a CmpMap of three Mappings
+cmpmap-deep          kind=object    # a ZoomMap in six CmpMaps, whose closing tags outrun XmlLength=60
+skyframe             kind=object    # a SkyFrame with several attributes set
+specframe            kind=object    # a SpecFrame
+timeframe            kind=object    # a TimeFrame
+circle-unc           kind=object    # a Circle with an uncertainty Region
+polygon              kind=object    # a Polygon
+stcschan             kind=object    # an StcsChan, a Channel saved through another
+xmlchan-default      kind=object    # an XmlChan with its attributes at their defaults
+xmlchan              kind=object    # an XmlChan with its three attributes set
+
+# Documents the reader refuses.
+unknown-element      kind=rejected  skip=0  # an element no class reads inside a Frame
+attribute-no-value   kind=rejected  skip=0  # an _attribute without a value
+bad-double           kind=rejected  skip=0  # a value that is not a double
+bad-int              kind=rejected  skip=0  # a value that is not an integer
+isa-no-class         kind=rejected  skip=0  # an _isa without a class
+foreign-first-skip0  kind=rejected  skip=0  # a foreign element before the Object
+ivoa-skip0           kind=rejected  skip=0  # an IVOA element before the Object
+text-before-skip0    kind=rejected  skip=0  # text before the Object
+text-before-skip1    kind=rejected  skip=1  # text before the Object, refused at Skip 1 too
+cdata-before-skip0   kind=rejected  skip=0  # a CDATA section before the Object
+text-in-frame        kind=rejected  skip=0  # text inside a Frame
+cdata-in-frame       kind=rejected  skip=0  # a CDATA section inside a Frame
+pi-in-frame          kind=rejected  skip=0  # a processing instruction inside a Frame
+native-as-ivoa       kind=rejected  skip=0  format=ivoa  # a NATIVE document read as IVOA
+ivoa-sibling-skip1   kind=rejected  skip=1  # an IVOA element passed over makes the format IVOA
+unclosed-tag         kind=rejected  skip=0  # a start tag the source ends inside
+mismatched-end       kind=rejected  skip=0  # an end tag naming another element
+unterminated-quote   kind=rejected  skip=0  # an attribute value whose quote is not closed
+teststc-eg1-strict   kind=rejected  skip=0  strict=1  # teststc.c Example 1 under Strict=1, which refuses its Position2D
+stc-long-unit        kind=rejected  skip=0  # testcorruptinput.c: corruptinput-stc with a 300 character spectral unit
+stc-long-timescale   kind=rejected  skip=0  # testcorruptinput.c: corruptinput-stc with a 300 character time scale
+stc-long-time        kind=rejected  skip=0  # testcorruptinput.c: corruptinput-stc with a 300 character start time
+
+# Documents holding several Objects, read in turn.
+two-objects          kind=wrapped   skip=0  n=2  # two Objects at the top level
+wrapper-prefix       kind=wrapped   skip=1  n=3  # three Objects in a foreign wrapper
+
+# IVOA (STC-X) documents.
+teststc-eg1          kind=ivoa  # teststc.c Example 1 and 1b: an STCResourceProfile with five warnings
+teststc-eg2          kind=ivoa  # teststc.c Example 2
+teststc-eg3          kind=ivoa  # teststc.c Example 3
+teststc-eg4          kind=ivoa  # teststc.c Example 4
+teststc-eg5          kind=ivoa  # teststc.c Example 5
+teststc-eg6          kind=ivoa  # teststc.c Example 6
+teststc-eg7          kind=ivoa  # teststc.c Example 7
+teststc-eg8          kind=ivoa  # teststc.c Example 8
+teststc-eg9          kind=ivoa  # teststc.c Example 9
+teststc-eg10         kind=ivoa  # teststc.c Example 10
+jniast-chandra       kind=ivoa  # jniast's StcTest.java: ChandraSTCResource.xml
+jniast-m81kpno       kind=ivoa  # jniast's StcTest.java: M81KPNO.xml
+corruptinput-stc     kind=ivoa  # testcorruptinput.c: the stc[] document it reads

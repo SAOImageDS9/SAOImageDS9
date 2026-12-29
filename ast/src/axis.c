@@ -98,6 +98,31 @@ f     only within textual output (e.g. from AST_WRITE).
 *        attribute when no simplification can be performed, and it covers
 *        both a blank Unit and the sexagesimal formats used by some Axis
 *        classes.
+*     13-NOV-2026 (TIMJ):
+*        Check that a Format string asks "sprintf" for nothing but the
+*        axis value, and report an error if not. The string can come from
+*        a file, and was used as given, so a "%s" in it made astFormat
+*        read through a wild pointer and a "%n" made it write through
+*        one. Also stop AxisFormat writing beyond the end of its buffer
+*        when the formatted value is too long for it.
+*     16-NOV-2026 (TIMJ):
+*        Dump: use snprintf to format the comment that holds the label of
+*        the axis units.
+*     19-NOV-2026 (TIMJ):
+*        AxisFields: look for the end of a decimal value from the end of the
+*        string. The number of leading spaces was added to it first, so the
+*        search began beyond the end of the string and the length of the
+*        field was too large.
+*     10-DEC-2026 (TIMJ):
+*        AxisFormat: mark the format taken from the Format attribute as
+*        a run-time format for -Wformat-nonliteral.
+*     11-DEC-2026 (TIMJ):
+*        Format values with snprintf into the size of the buffer rather
+*        than sprintf (-Wdeprecated-declarations on macOS).
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -159,16 +184,14 @@ static const char *log_txt  = "10^";
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetDefaultFormat_Buff[ 0 ] = 0; \
-   globals->AxisFormat_Buff[ 0 ] = 0; \
-   globals->GetAxisNormUnit_Buff[ 0 ] = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Axis)
+astMAKE_INITGLOBALS(Axis) {
+   globals->Class_Init = 0;
+   globals->GetDefaultFormat_Buff[ 0 ] = 0;
+   globals->AxisFormat_Buff[ 0 ] = 0;
+   globals->GetAxisNormUnit_Buff[ 0 ] = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Axis,Class_Init)
@@ -218,6 +241,7 @@ static const char *GetAxisInternalUnit( AstAxis *, int * );
 static const char *GetAxisNormUnit( AstAxis *, int * );
 static const char *GetDefaultFormat( AstAxis *, int * );
 static char *ParseAxisFormat( const char *, int, int *, int *, int *, int *, int * );
+static int ValidAxisFormat( const char *, int * );
 static double AxisDistance( AstAxis *, double, double, int * );
 static double AxisCentre( AstAxis *, double, double, int * );
 static double AxisGap( AstAxis *, double, int *, int * );
@@ -614,8 +638,9 @@ static int AxisFields( AstAxis *this, const char *fmt0, const char *str,
             while( *p == ' ' ) p++;
             fields[ 0 ] = (char *) p;
 
-/* Find the last non-blank character. */
-            p += len;
+/* Find the last non-blank character, working back from the end of the
+   string. */
+            p = str + len;
             while( p[ -1 ] == ' ' ) p--;
 
 /* Return the number of characters in the field. */
@@ -779,7 +804,8 @@ static const char *AxisFormat( AstAxis *this, double value, int *status ) {
                log_del = log_txt;
             }
 
-            nc += sprintf( axisformat_buff + nc, "%s", log_del );
+            nc += snprintf( axisformat_buff + nc,
+                            sizeof( axisformat_buff ) - nc, "%s", log_del );
 
 /* Round small exponents to zero. */
             if( fabs( x ) < 1.0E-10 ) x = 0.0;
@@ -790,17 +816,36 @@ static const char *AxisFormat( AstAxis *this, double value, int *status ) {
    a standard "sprintf" format. */
       if ( astOK ) {
          errno = 0;
-         if( integ ) {
-            ncc = sprintf( axisformat_buff + nc, fmt, (int) x );
+         if( nc > AST__AXIS_AXISFORMAT_BUFF_LEN ) {
+            ncc = 0;
          } else {
-            ncc = sprintf( axisformat_buff + nc, fmt, x );
+
+/* The format is derived from the user-supplied Format attribute value, so
+   it cannot be a string literal. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+            if( integ ) {
+               ncc = snprintf( axisformat_buff + nc,
+                               sizeof( axisformat_buff ) - nc, fmt, (int) x );
+            } else {
+               ncc = snprintf( axisformat_buff + nc,
+                               sizeof( axisformat_buff ) - nc, fmt, x );
+            }
+#pragma GCC diagnostic pop
          }
          nc += ncc;
 
 /* If log format is being used, terminate the string with an escape
    sequence which resets the graphical attributes to what they were at the
    start of the string. */
-         if( log ) nc += sprintf( axisformat_buff + nc, "%%+" );
+         if( log ) {
+            if( nc < AST__AXIS_AXISFORMAT_BUFF_LEN ) {
+               nc += snprintf( axisformat_buff + nc,
+                               sizeof( axisformat_buff ) - nc, "%%+" );
+            } else {
+               nc += 2;
+            }
+         }
 
 /* The possibilities for error detection are limited here, but check if an
    error value was returned and report an error. Include information from
@@ -823,9 +868,8 @@ static const char *AxisFormat( AstAxis *this, double value, int *status ) {
                       AST__DBL_DIG, value, stat? " - " : "", errstat );
             astError( AST__FMTER, "The format string was \"%s\".", status, fmt );
 
-/* Also check that the result buffer did not overflow. If it did, memory will
-   probably have been corrupted but this cannot be prevented with "sprintf".
-   Report the error and abort. */
+/* Also check that the whole result fitted into the buffer. "nc" is the
+   length that it would have had. Report an error if it did not. */
          } else if ( nc > AST__AXIS_AXISFORMAT_BUFF_LEN ) {
             astError( AST__FMTER, "astAxisFormat(%s): Internal buffer "
                       "overflow while formatting a coordinate value of %1.*G "
@@ -1756,7 +1800,8 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
    if ( !strcmp( attrib, "digits" ) ) {
       digits = astGetAxisDigits( this );
       if ( astOK ) {
-         (void) sprintf( getattrib_buff, "%d", digits );
+         (void) snprintf( getattrib_buff, sizeof( getattrib_buff ), "%d",
+                          digits );
          result = getattrib_buff;
       }
 
@@ -1765,7 +1810,8 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
    } else if ( !strcmp( attrib, "direction" ) ) {
       direction = astGetAxisDirection( this );
       if ( astOK ) {
-         (void) sprintf( getattrib_buff, "%d", direction );
+         (void) snprintf( getattrib_buff, sizeof( getattrib_buff ), "%d",
+                          direction );
          result = getattrib_buff;
       }
 
@@ -1774,7 +1820,8 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
    } else if ( !strcmp( attrib, "top" ) ) {
       dval = astGetAxisTop( this );
       if ( astOK ) {
-         (void) sprintf( getattrib_buff, "%.*g", AST__DBL_DIG, dval );
+         (void) snprintf( getattrib_buff, sizeof( getattrib_buff ), "%.*g",
+                          AST__DBL_DIG, dval );
          result = getattrib_buff;
       }
 
@@ -1783,7 +1830,8 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
    } else if ( !strcmp( attrib, "bottom" ) ) {
       dval = astGetAxisBottom( this );
       if ( astOK ) {
-         (void) sprintf( getattrib_buff, "%.*g", AST__DBL_DIG, dval );
+         (void) snprintf( getattrib_buff, sizeof( getattrib_buff ), "%.*g",
+                          AST__DBL_DIG, dval );
          result = getattrib_buff;
       }
 
@@ -1877,7 +1925,8 @@ static const char *GetDefaultFormat( AstAxis *this, int *status ){
 
 /* Create the default format value and store it in the "format_buff"
    static variable. */
-   (void) sprintf( getdefaultformat_buff, "%%1.%dG", astGetAxisDigits( this ) );
+   (void) snprintf( getdefaultformat_buff, sizeof( getdefaultformat_buff ),
+                    "%%1.%dG", astGetAxisDigits( this ) );
 
 /* Return a pointer to the "format_buff" static variable. */
    return getdefaultformat_buff;
@@ -1999,15 +2048,15 @@ void astInitAxisVtab_(  AstAxisVtab *vtab, const char *name, int *status ) {
    them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
 /* Declare the destructor, copy constructor and dump function. */
@@ -2230,7 +2279,7 @@ static char *ParseAxisFormat( const char *fmt0, int digs, int *log, int *sign,
 
 /* Put the precision into the new string, following the field width. */
             b = new + ( a - result );
-            b += sprintf( b, ".%d", digs );
+            b += snprintf( b, rlen + 22 - ( b - new ), ".%d", digs );
 
 /* Copy the remainder of the original format string to the new format
    string. */
@@ -2243,9 +2292,101 @@ static char *ParseAxisFormat( const char *fmt0, int digs, int *log, int *sign,
       }
    }
 
+/* The string that is left is used as a "printf" format with the axis value
+   as the only argument, so it must not ask for any other argument, nor
+   for one of a different type. A Format string can come from a file. One
+   that had a "%s" in it would read from wherever the bits of the value
+   happened to point, and one with a "%n" would write there. */
+   if( result && astOK && !ValidAxisFormat( result, status ) ) {
+      astError( AST__FMTER, "astFormat: The Format string \"%s\" cannot be "
+                "used to format an axis value. It should have no more than "
+                "one conversion specification, for a floating point or "
+                "integer value.", status, fmt0 );
+      result = astFree( result );
+   }
+
 /* Return the result. */
    return result;
 
+}
+
+static int ValidAxisFormat( const char *fmt, int *status ) {
+/*
+*  Name:
+*     ValidAxisFormat
+
+*  Purpose:
+*     Check that a string can safely be used to format an axis value.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "axis.h"
+*     int ValidAxisFormat( const char *fmt, int *status )
+
+*  Class Membership:
+*     Axis member function.
+
+*  Description:
+*     This function checks a string that is to be given to "sprintf" as
+*     the format for a single axis value, which is passed as a double, or
+*     as an int if ParseAxisFormat finds an integer conversion code. The
+*     string can hold any text, with each literal percent sign written as
+*     "%%", and no more than one conversion specification. That
+*     specification can have flags, a field width and a precision, each
+*     given as digits rather than as "*", followed by one of the
+*     floating point conversion codes (e, E, f, F, g, G, a or A,
+*     optionally preceded by "l") or one of the integer conversion codes
+*     (d, i, u, o, x, X or c).
+
+*  Parameters:
+*     fmt
+*        Pointer to the null-terminated format string.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the string is safe to use, and zero otherwise.
+*/
+
+/* Local Variables: */
+   const char *p;                /* Pointer to the next character */
+   int nconv;                    /* Number of conversion specifications */
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+/* Look at each percent sign in turn. */
+   nconv = 0;
+   p = fmt;
+   while( ( p = strchr( p, '%' ) ) ) {
+      p++;
+
+/* A second percent sign makes a literal percent sign. */
+      if( *p == '%' ) {
+         p++;
+
+/* Otherwise skip any flags, field width and precision. */
+      } else {
+         while( *p && strchr( "-+ #0'", *p ) ) p++;
+         while( isdigit( (unsigned char) *p ) ) p++;
+         if( *p == '.' ) {
+            p++;
+            while( isdigit( (unsigned char) *p ) ) p++;
+         }
+
+/* What follows must be a conversion code for the type of value that is
+   passed. An "l" before a floating point code changes nothing. */
+         if( *p == 'l' && p[ 1 ] && strchr( "eEfFgGaA", p[ 1 ] ) ) p++;
+         if( !*p || !strchr( "eEfFgGaAdiuoxXc", *p ) ) return 0;
+         p++;
+         nconv++;
+      }
+   }
+
+/* There can be only one value to convert. */
+   return ( nconv <= 1 );
 }
 
 static void SetAttrib( AstObject *this_object, const char *setting, int *status ) {
@@ -2937,9 +3078,9 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 /* Construct a comment including the above label (but only if it is not
    the same as the unit string) . */
    if( lab && strcmp( lab, sval ) ) {
-      (void) sprintf( comment, "Axis units (%s)", lab );
+      (void) snprintf( comment, sizeof( comment ), "Axis units (%s)", lab );
    } else {
-      (void) sprintf( comment, "Axis units" );
+      strcpy( comment, "Axis units" );
    }
 
 /* Write out the Unit value. */

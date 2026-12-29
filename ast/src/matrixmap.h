@@ -64,6 +64,12 @@
 *           Multiply a MatrixMap by another MatrixMap.
 *        astMtrRot
 *           Rotate a MatrixMap.
+*        astMtrSolve
+*           Invert a square matrix and solve simultaneous equations.
+*        astMtrSolveVec
+*           Solve simultaneous equations without inverting the matrix.
+*        astMtrTranShift
+*           Transform the shift terms of a WinMap.
 
 *  Other Class Functions:
 *     Public:
@@ -138,6 +144,13 @@
 *        astMtrMult and astMtrRot made protected instead of public.
 *     8-JAN-2003 (DSB):
 *        Added protected astInitMatrixMapVtab method.
+*     21-NOV-2026 (TIMJ):
+*        Added protected function astMtrTranShift.
+*     22-DEC-2026 (TIMJ):
+*        Added protected functions astMtrSolve and astMtrSolveVec.
+*     26-DEC-2026 (TIMJ):
+*        Moved the limits used by astMtrSolveVec here from matrixmap.c, for
+*        use by classes that solve two equations in their own loops.
 *-
 */
 
@@ -156,10 +169,26 @@
 /* --------------- */
 #if defined(astCLASS)            /* Protected */
 #include <stddef.h>
+#include <float.h>
 #endif
 
 /* Macros */
 /* ====== */
+
+#if defined(astCLASS)            /* Protected */
+
+/* astMtrSolveVec takes a 2x2 or 3x3 matrix to be singular if its determinant
+   is less than this fraction of the sum of the absolute values of the terms
+   that are added to form it. It allows for errors of a few times DBL_EPSILON
+   in each element. */
+#define MTRSOLVE_DETTOL (16*DBL_EPSILON)
+
+/* The range of that sum for which astMtrSolveVec evaluates the terms
+   directly. The terms may underflow or overflow outside it. */
+#define MTRSOLVE_MINSUM 1.0E-200
+#define MTRSOLVE_MAXSUM 1.0E200
+
+#endif
 
 /* Define a dummy __attribute__ macro for use on non-GNU compilers. */
 #ifndef __GNUC__
@@ -259,9 +288,15 @@ AstMatrixMap *astLoadMatrixMap_( void *, size_t, AstMatrixMapVtab *,
 AstMatrixMap *astMtrRot_( AstMatrixMap *, double, const double[], int * );
 AstMatrixMap *astMtrMult_( AstMatrixMap *, AstMatrixMap *, int * );
 AstMatrixMap *astMtrZoom_( AstMatrixMap *,  double, int * );
+AstMatrixMap *astMtrProduct_( AstMatrixMap *, AstMatrixMap *, int * );
+int astMtrUsable_( AstMatrixMap *, int, int * );
+int *astMtrSplitInputs_( AstMatrixMap *, int, const int *, int *, int * );
 int astMtrEuler_( AstMatrixMap *, int, double[3], int * );
 double *astMtrGet_( AstMatrixMap *, int, int, int *, int * );
 int astIsDiagonal_( AstMatrixMap *, int * );
+AstPointSet *astMtrTranShift_( AstMatrixMap *, AstPointSet *, int, int * );
+int astMtrSolve_( int, double *, double *, double *, int * );
+int astMtrSolveVec_( int, double *, double *, int * );
 #endif
 
 /* Function interfaces. */
@@ -320,6 +355,15 @@ astINVOKE(O,astMtrMult_(astCheckMatrixMap(this),astCheckMatrixMap(a),STATUS_PTR)
 #define astMtrZoom(this,zoom) \
 astINVOKE(O,astMtrZoom_(astCheckMatrixMap(this),zoom,STATUS_PTR))
 
+#define astMtrUsable(this,invert) \
+astINVOKE(V,astMtrUsable_(astCheckMatrixMap(this),invert,STATUS_PTR))
+
+#define astMtrProduct(this,a) \
+astINVOKE(O,astMtrProduct_(astCheckMatrixMap(this),astCheckMatrixMap(a),STATUS_PTR))
+
+#define astMtrSplitInputs(this,nout,out,nin) \
+astINVOKE(V,astMtrSplitInputs_(astCheckMatrixMap(this),nout,out,nin,STATUS_PTR))
+
 #define astMtrEuler(this,order,euler) \
 astINVOKE(V,astMtrEuler_(astCheckMatrixMap(this),order,euler,STATUS_PTR))
 
@@ -328,6 +372,12 @@ astINVOKE(V,astMtrGet_(astCheckMatrixMap(this),fwd,expand,form,STATUS_PTR))
 
 #define astIsDiagonal(this) \
 astINVOKE(V,astIsDiagonal_(astCheckMatrixMap(this),STATUS_PTR))
+
+#define astMtrTranShift(this,in,forward) \
+astINVOKE(O,astMtrTranShift_(astCheckMatrixMap(this),astCheckPointSet(in),forward,STATUS_PTR))
+
+#define astMtrSolve(n,a,y,det) astMtrSolve_(n,a,y,det,STATUS_PTR)
+#define astMtrSolveVec(n,a,y) astMtrSolveVec_(n,a,y,STATUS_PTR)
 
 #endif
 #endif

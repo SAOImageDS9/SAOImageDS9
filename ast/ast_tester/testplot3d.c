@@ -38,7 +38,6 @@
 *     - File-based channel replaces Fortran OPEN/READ.
 */
 
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,11 +201,13 @@ int main( int argc, char **argv ) {
 
    /* === Test 2: Load a FrameSet and draw a 3D grid === */
    const char *srcdir = getenv( "srcdir" );
-   char path[PATH_MAX];
+   char *path;
+   int nc;
    if( !srcdir ) srcdir = ".";
-   snprintf( path, sizeof(path),
-             "%s/fixtures/programs/testplot3d/plot3d-test1.ast", srcdir );
-   fset = readTest( path, &status );
+   path = astAppendStringf( NULL, &nc, "%s/fixtures/programs/testplot3d/"
+                            "plot3d-test1.ast", srcdir );
+   fset = path ? readTest( path, &status ) : NULL;
+   astFree( path );
 
    if( fset && status == 0 ) {
       bbox[0] = 0.5;    bbox[1] = 0.5;    bbox[2] = 0.5;

@@ -1,0 +1,12 @@
+Union ICRS GEOCENTER (
+   Circle 180 10 20
+   Circle 190 10 20
+   Intersection (
+      Circle 120 -10 20
+      Difference (
+         Circle 130 -10 20
+         Circle 125 -10 2
+      )
+      Not (Circle 118 -8 3)
+   )
+)

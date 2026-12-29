@@ -1,0 +1,115 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "AREA" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin Interval 	# Axis intervals
+#         Title = "3-d compound coordinate system" 	# Title of coordinate system
+#         Naxes = 3 	# Number of coordinate axes
+#         Domain = "TIME-SKY" 	# Coordinate system domain
+#         Epoch = 1995.9986310746458 	# Julian epoch of observation
+#         Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#         Lbl2 = "Right ascension" 	# Label for axis 2
+#         Lbl3 = "Declination" 	# Label for axis 3
+#         System = "Compound" 	# Coordinate system type
+#         Uni1 = "d" 	# Units for axis 1 (day)
+#         Uni2 = "hh:mm:ss.s" 	# Units for axis 2
+#         Uni3 = "ddd:mm:ss" 	# Units for axis 3
+#         Dir2 = 0 	# Plot axis 2 in reverse direction
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin CmpFrame 	# Compound coordinate system description
+#               Title = "3-d compound coordinate system" 	# Title of coordinate system
+#               Naxes = 3 	# Number of coordinate axes
+#               Domain = "TIME-SKY" 	# Coordinate system domain
+#               Lbl1 = "Modified Julian Date offset from 1996-01-01 " 	# Label for axis 1
+#               Lbl2 = "Right ascension" 	# Label for axis 2
+#               Lbl3 = "Declination" 	# Label for axis 3
+#               Uni1 = "d" 	# Units for axis 1 (day)
+#               Uni2 = "hh:mm:ss.s" 	# Units for axis 2
+#               Uni3 = "ddd:mm:ss" 	# Units for axis 3
+#               Dir2 = 0 	# Plot axis 2 in reverse direction
+             IsA Frame 	# Coordinate system description
+                FrameA = 	# First component Frame
+                   Begin TimeFrame 	# Description of time coordinate system
+                      Naxes = 1 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      Ax1 = 	# Axis number 1
+                         Begin Axis 	# Coordinate axis
+                         End Axis
+                   IsA Frame 	# Coordinate system description
+                      TmScl = "TT" 	# Time scale
+                      TmOrg = 50083 	# Time offset
+                   End TimeFrame
+                FrameB = 	# Second component Frame
+                   Begin SkyFrame 	# Description of celestial coordinate system
+                      Naxes = 2 	# Number of coordinate axes
+                      Epoch = 1995.9986310746458 	# Julian epoch of observation
+                      System = "ICRS" 	# Coordinate system type
+                      Ax1 = 	# Axis number 1
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                      Ax2 = 	# Axis number 2
+                         Begin SkyAxis 	# Celestial coordinate axis
+                         End SkyAxis
+                   IsA Frame 	# Coordinate system description
+                   End SkyFrame
+             End CmpFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 2 	# Number of points
+                Ncoord = 3 	# Number of coordinates per point
+                X1 = 0 	# Coordinate values...
+                X4 = 0.020833333335758653
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End Interval
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 4 	# Total member count
+          Key1 = "SPACE_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                KyErr = 0 	# Report non-existant keys?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 4 	# Total member count
+                Key1 = "FRAME" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "ICRS" 	# Item value
+                Key2 = "ID" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "AllSky" 	# Item value
+             End KeyMap
+          Key2 = "TIME_PROPS" 	# Item name
+          Typ2 = 4 	# Item data type (AST Object)
+          Val2 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 12 	# Total member count
+                Key1 = "ID" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "TimeInterval" 	# Item value
+                Key2 = "MJDSTART" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Val2 = 50083 	# Item value
+                Key3 = "MJDSTOP" 	# Item name
+                Typ3 = 2 	# Item data type (double)
+                Val3 = 50083.020833333336 	# Item value
+                Key4 = "START" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "1996-01-01T00:00:00" 	# Item value
+                Key5 = "STOP" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "1996-01-01T00:30:00" 	# Item value
+                Key6 = "TIMESCALE" 	# Item name
+                Typ6 = 3 	# Item data type (string)
+                Val6 = "TT" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

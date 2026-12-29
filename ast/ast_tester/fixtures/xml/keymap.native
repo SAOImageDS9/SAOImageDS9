@@ -1,0 +1,27 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 10 	# Total member count
+    Key1 = "D" 	# Item name
+    Typ1 = 2 	# Item data type (double)
+    Val1 = 1.5 	# Item value
+    Key2 = "I" 	# Item name
+    Typ2 = 1 	# Item data type (int)
+    Val2 = 3 	# Item value
+    Key3 = "O" 	# Item name
+    Typ3 = 4 	# Item data type (AST Object)
+    Val3 = 	# Item value
+       Begin ZoomMap 	# Zoom about the origin
+          Nin = 1 	# Number of input coordinates
+       IsA Mapping 	# Mapping between coordinate systems
+          Zoom = 2 	# Zoom factor
+       End ZoomMap
+    Key4 = "S" 	# Item name
+    Typ4 = 3 	# Item data type (string)
+    Val4 = "text" 	# Item value
+    Key5 = "V" 	# Item name
+    Typ5 = 2 	# Item data type (double)
+    Nel5 = 3 	# Vector length
+    V5_1 = 1 	# Item values
+    V5_2 = 2
+    V5_3 = 3
+ End KeyMap

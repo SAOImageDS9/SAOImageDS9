@@ -1,0 +1,20 @@
+SIMPLE  =                    T / PVi_4 and LATPOLE differ
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2
+NAXIS1  =                  100
+NAXIS2  =                   80
+CTYPE1  = 'RA---SFL'
+CRPIX1  =                 40.0
+CDELT1  =                 -0.2
+CRVAL1  =                 10.0
+CTYPE2  = 'DEC--SFL'
+CRPIX2  =                 30.0
+CDELT2  =                  0.2
+CRVAL2  =                 50.0
+RADESYS = 'ICRS    '
+PV1_0   =                  1.0 / Put the fiducial point at the origin
+PV1_1   =                  0.0 / Native longitude of the fiducial point
+PV1_2   =                 20.0 / Native latitude of the fiducial point
+PV1_4   =                -30.0 / Used in preference to LATPOLE
+LATPOLE =                 90.0
+END

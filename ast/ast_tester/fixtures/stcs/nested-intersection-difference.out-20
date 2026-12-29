@@ -1,0 +1,12 @@
+Intersection ICRS 
+   TOPOCENTER ( 
+      Circle 10 20 5
+      Circle 12 20 5
+      Not ( 
+         Polygon 
+   10.92903 20.99665
+   13.07097 20.99665
+   13.05745 18.997 
+   10.94255 18.997 
+      ) 
+   ) 

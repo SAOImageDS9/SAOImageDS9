@@ -1,0 +1,85 @@
+# Plot3D logging tests -- pipe-delimited.
+# Each row runs testplot3dlog with the logging grf3d module and compares the
+# grf3d call log byte for byte with plot3d/expected/<name>.log, and the Native
+# dump of the Plot3D with plot3d/expected/<name>.dump (through compare_dumps).
+# Fields: name | input | attr | box | bbox | mm | actions | camera | erase
+#   input:   fixture path relative to fixtures/; a .head file is read through a
+#            FitsChan, anything else as a Native dump.
+#   attr:    Plot3D attribute settings passed to astPlot3D.
+#   box:     the six graphics box values given to astPlot3D.
+#   bbox:    the six physical (base Frame) box values given to astPlot3D.
+#   mm:      millimetres per world unit for the text size (blank: 200).
+#   actions: space-separated actions performed in order; see testplot3dlog.c.
+#            A "~" in a text action stands for a space.
+#   camera:  blank for no SVG, "auto" for the auto camera, or ten numbers
+#            "ex ey ez tx ty tz ux uy uz screen" for astGrf3DLogSetCamera after
+#            the auto camera.  With a camera the test also writes
+#            plot3dlog_<name>.svg and checks that it is a complete SVG document.
+#   erase:   "0" to draw each text in the SVG without blanking its box
+#            first; blank (the default) blanks it, as the PGPLOT backend
+#            does.  Erasing is not a graphics call, so the log is unchanged.
+test1 | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# Each of the eight RootCorner values labels a different set of edges; the
+# number in the name is the corner index (bit 0 = axis 1 upper, bit 1 = axis 2
+# upper, bit 2 = axis 3 upper).  Corners ULU and UUU put the Dec labels on
+# an edge that only two Dec curves cross, so the sky plane's Plot would fall
+# back to interior labelling; Plot3D forces exterior labels so that the tick
+# positions it hands to the other planes lie on the shared edge.
+rootcorner0 | programs/testplot3d/plot3d-test1.ast | RootCorner=LLL | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner1 | programs/testplot3d/plot3d-test1.ast | RootCorner=ULL | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner2 | programs/testplot3d/plot3d-test1.ast | RootCorner=LUL | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner3 | programs/testplot3d/plot3d-test1.ast | RootCorner=UUL | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner4 | programs/testplot3d/plot3d-test1.ast | RootCorner=LLU | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner5 | programs/testplot3d/plot3d-test1.ast | RootCorner=ULU | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner6 | programs/testplot3d/plot3d-test1.ast | RootCorner=LUU | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+rootcorner7 | programs/testplot3d/plot3d-test1.ast | RootCorner=UUU | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# Text and markers drawn in the plane given by a non-default Norm.  The input
+# is a plain 3D pixel Frame, so positions are in pixel coordinates.
+norm | plot3d/inputs/frame3d.ast | Norm(1)=1,Norm(2)=1,Norm(3)=0 | 0 0 0 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | text:Hello~3D:78,54,820:0,0,1:BL mark:3:78,54,820/100,60,900 | |
+# Per-plane attributes and axis-3 attributes.  Colour_YZ colours the lines of
+# the YZ plane (constant x) and Width_XZ widens those of the XZ plane
+# (constant y); Grid_XY draws the grid lines of the XY plane only.
+planes | programs/testplot3d/plot3d-test1.ast | Grid_XY=1,Colour_YZ=2,Width_XZ=2,Gap(3)=200,Label(3)=Z axis,LabelUp(3)=1 | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# Plot attributes that a Plot3D ignores: the log equals test1.log.
+ignored | programs/testplot3d/plot3d-test1.ast | Edge(1)=right,DrawTitle=1,TitleGap=0.5,Title=ignored | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# Explicit Gap and MinTick on each axis.
+ticks | programs/testplot3d/plot3d-test1.ast | Gap(1)=0.001,Gap(2)=0.002,Gap(3)=50,MinTick(1)=4,MinTick(2)=2,MinTick(3)=5 | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# Interior labelling draws the ticks handed between planes inside the plot.
+# The planes it hands them to cannot use positions on an interior curve, so
+# they compute their own ticks.
+ticks_interior | programs/testplot3d/plot3d-test1.ast | Labelling=interior | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | |
+# A FrameSet read from a 3D FITS header (RA, Dec, frequency).
+cube | wcsconv/inputs/skyspec3d.head |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 100.5 100.5 100.5 |  | grid | |
+# The current Frame changed after construction: a grid in pixel coordinates.
+setcurrent | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | setcurrent:2 grid | |
+# A Frame removed and the current Frame cleared before the grid.  Frame 2 is
+# the pixel Frame that defines the mapping onto the graphics box and cannot
+# be removed, so Frame 3 goes.
+removeframe | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | removeframe:3 clearcurrent grid | |
+# A non-unit graphics box with a matching scale: 2 mm per world unit keeps
+# the characters 0.02 of the box.  The physical box gives the
+# graphics-to-pixel WinMaps power-of-two scales and zero shifts, so their
+# dumped coefficients are exact: a scale of 1.55 made the shift differ by
+# a few ULP between FMA and non-FMA builds.
+bigbox | programs/testplot3d/plot3d-test1.ast |  | 0 0 0 100 100 100 | 0 0 0 200 100 1600 | 2 | grid | |
+border | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | border | |
+markers | plot3d/inputs/frame3d.ast |  | 0 0 0 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | mark:2:40,40,500/60,50,700/100,70,1100 mark:-4:70,40,400 | |
+refused | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | refused | |
+# The outline of a 3D Box drawn on a Plot3D over a plain Frame.
+outline | plot3d/inputs/frame3d.ast |  | 0 0 0 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | outline:plot3d/inputs/box3d.ast | |
+# A Plot3D built over a Region: its side planes hold CmpFrames with Region
+# components, which must survive the astEqual round trip the program makes.
+region_plot | plot3d/inputs/box3d.ast |  | 0 0 0 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | border | |
+# SVG pictures at fixed cameras, for comparison by eye and by the Rust port.
+# svg_ortho looks from the auto camera's direction without perspective, so it
+# and svg_persp differ only in the projection.
+svg_ortho | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | 4.9 3.5 3.5 0 0 0 0 0 1 0 |
+svg_persp | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | auto |
+svg_rootcorner5 | programs/testplot3d/plot3d-test1.ast | RootCorner=ULU | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | auto |
+# Text seen from behind (the eye is on the -Z side of a +Z text plane) and
+# upside down (the camera's up vector is -Y), so both getTextAxes flips show.
+svg_behind | plot3d/inputs/frame3d.ast | Norm(1)=0,Norm(2)=0,Norm(3)=1 | 0 0 0 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | text:Behind:70,50,750:0,1,0:BL text:Also:40,30,400:1,0,0:TL grid | 0 0 -10 0 0 0 0 -1 0 0 |
+# The svg_persp picture without the box under each text blanked, for the eye
+# and for the Rust port's comparison of its erase polygons.  The log is
+# test1.log: erasing is not a graphics call.
+svg_noerase | programs/testplot3d/plot3d-test1.ast |  | -1 -1 -1 1 1 1 | 0.5 0.5 0.5 155.5 107.5 1640.5 |  | grid | auto | 0

@@ -56,19 +56,34 @@
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,221 644,221 648,221 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,212 644,212 648,212 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="72,337 113,337 154,337 195,337 237,337 278,337 319,337 360,337 401,337 442,337 483,337 525,337 566,337 607,337 648,337 648,328 648,318 648,308 648,299 648,289 648,280 648,270 648,260 648,251 648,241 648,232 648,222 648,212 648,203 607,203 566,203 525,203 483,203 442,203 401,203 360,203 319,203 278,203 237,203 195,203 154,203 113,203 72,203 72,212 72,222 72,232 72,241 72,251 72,260 72,270 72,280 72,289 72,299 72,308 72,318 72,328 72,337 "/>
+<polygon fill="black" points="103,356 183,356 183,344 103,344 "/>
 <text x="143" y="344" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">2015-04-16</text>
+<polygon fill="black" points="117,365 182,365 182,354 117,354 "/>
 <text x="149" y="354" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">18:00:00</text>
+<polygon fill="black" points="228,356 292,356 292,344 228,344 "/>
 <text x="260" y="344" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">        </text>
+<polygon fill="black" points="292,372 357,372 357,361 292,361 "/>
 <text x="325" y="361" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">00:00:00</text>
+<polygon fill="black" points="377,356 442,356 442,344 377,344 "/>
 <text x="410" y="344" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">        </text>
+<polygon fill="black" points="442,372 507,372 507,361 442,361 "/>
 <text x="475" y="361" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">06:00:00</text>
+<polygon fill="black" points="556,356 598,356 598,344 556,344 "/>
 <text x="577" y="344" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">   17</text>
+<polygon fill="black" points="563,365 627,365 627,354 563,354 "/>
 <text x="595" y="354" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">12:00:00</text>
+<polygon fill="black" points="53,344 63,344 63,332 53,332 "/>
 <text x="63" y="337" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="end" dominant-baseline="central">3</text>
+<polygon fill="black" points="37,299 63,299 63,288 37,288 "/>
 <text x="63" y="292" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="end" dominant-baseline="central">3.1</text>
+<polygon fill="black" points="37,254 63,254 63,243 37,243 "/>
 <text x="63" y="248" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="end" dominant-baseline="central">3.2</text>
+<polygon fill="black" points="37,209 63,209 63,198 37,198 "/>
 <text x="63" y="203" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="end" dominant-baseline="central">3.3</text>
+<polygon fill="black" points="308,397 412,397 412,386 308,386 "/>
 <text x="360" y="386" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">Date/Time (d)</text>
-<text x="17" y="270" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,17,270)">Data up-loaded (GB)</text>
+<polygon fill="black" points="19,326 19,214 4,214 4,326 "/>
+<text x="17" y="270" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,17,270)">Data up-loaded (GB)</text>
+<polygon fill="black" points="316,191 404,191 404,179 316,179 "/>
 <text x="360" y="189" font-family="sans-serif" font-size="13" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic">A FITS test</text>
 </svg>

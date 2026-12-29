@@ -1,0 +1,23 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "SPECTRAL_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 8 	# Total member count
+          Key1 = "HILIMIT" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "7000" 	# Item value
+          Key2 = "ID" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "SpectralInterval" 	# Item value
+          Key3 = "LOLIMIT" 	# Item name
+          Typ3 = 3 	# Item data type (string)
+          Val3 = "4000" 	# Item value
+          Key4 = "UNIT" 	# Item name
+          Typ4 = 3 	# Item data type (string)
+          Val4 = "Angstrom" 	# Item value
+       End KeyMap
+ End KeyMap

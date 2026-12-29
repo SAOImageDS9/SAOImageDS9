@@ -1,0 +1,27 @@
+<SkyFrame xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Description of celestial coordinate system-->
+   <_attribute name="Title" value="FK4 equatorial coordinates; mean equinox B1950.0; epoch B1985.50097" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="2" desc="Number of coordinate axes"/>
+   <_attribute name="Domain" value="SKY" desc="Coordinate system domain" default="true"/>
+   <_attribute name="Epoch" value="1985.5" desc="Julian epoch of observation"/>
+   <_attribute name="Lbl1" value="Right ascension" desc="Label for axis 1" default="true"/>
+   <_attribute name="Lbl2" value="Dec" desc="Label for axis 2" default="true"/>
+   <_attribute name="System" value="FK4" desc="Coordinate system type"/>
+   <_attribute name="Uni1" value="ddd:mm:ss.ss" desc="Units for axis 1" default="true"/>
+   <_attribute name="Uni2" value="ddd:mm:ss" desc="Units for axis 2" default="true"/>
+   <_attribute name="Dir1" value="0" desc="Plot axis 1 in reverse direction" default="true"/>
+   <_attribute name="Bot2" value="-1.5707963267948966" desc="Lowest legal axis value" default="true"/>
+   <_attribute name="Top2" value="1.5707963267948966" desc="Highest legal axis value" default="true"/>
+   <SkyAxis label="Ax1" desc="Axis number 1">
+      <!--Celestial coordinate axis-->
+      <_attribute name="Format" value="dms.2" desc="Format specifier"/>
+   </SkyAxis>
+   <SkyAxis label="Ax2" desc="Axis number 2">
+      <!--Celestial coordinate axis-->
+      <_attribute name="Label" value="Dec" desc="Axis Label"/>
+      <_isa class="Axis" desc="Coordinate axis"/>
+   </SkyAxis>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="SkyTol" value="0.001" desc="Smallest significant separation [arc-sec]" default="true"/>
+   <_attribute name="Eqnox" value="1950" desc="Besselian epoch of mean equinox"/>
+</SkyFrame>

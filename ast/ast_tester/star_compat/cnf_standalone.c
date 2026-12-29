@@ -5,8 +5,7 @@
  * 32-bit pointer-table index stored by psx_malloc/psx_calloc back into
  * the actual C pointer, for use with Fortran's %val() construct.
  *
- * CNF_PAR declares CNF_PVAL as INTEGER*8 (returns 64-bit value), so we
- * return intptr_t regardless of how the index is stored.
+ * CNF_PAR declares CNF_PVAL with the native address width.
  *
  * The argument is POINTER (int*, 4-byte) because all AST test files
  * declare their PSX pointer variables as plain INTEGER (4 bytes).
@@ -21,11 +20,11 @@ extern void *psx_ptrtab_get( int idx );
 
 /*
  * CNF_PVAL -- Convert a PSX pointer-table index to a C pointer value.
- * Fortran: INTEGER*8 FUNCTION CNF_PVAL( FPTR )
+ * Fortran: INTEGER(KIND=KIND(SIZEOF(0))) FUNCTION CNF_PVAL( FPTR )
  *
  * The argument is a 4-byte table index (POINTER = int*).
  * The return type must be intptr_t (64-bit on 64-bit platforms) to match
- * Fortran's INTEGER*8 declaration in CNF_PAR and to carry the full address.
+ * Fortran's pointer-sized integer declaration in CNF_PAR and to carry the full address.
  * We cannot use F77_POINTER_FUNCTION here because F77_POINTER_TYPE is int
  * (4 bytes), which is correct for passing PSX handle arguments but wrong
  * for a function that returns an actual pointer value.

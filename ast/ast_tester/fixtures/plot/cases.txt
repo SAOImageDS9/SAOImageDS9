@@ -9,6 +9,10 @@
 #                    rounded x coordinate moves by one between builds that
 #                    contract a multiply and add into an FMA and builds that
 #                    do not.  Reproduce with -ffp-contract=off.
+# tsc has a gap of 2 hours between meridians, as the default of 3 puts some of
+#                    them exactly along the edges of the cube's faces, where
+#                    rounding decides on which of two faces a label is drawn.
+#                    gridgeom_tsc keeps the default.
 # The attr, fattr and box columns are also the settings the legacy tcsh
 # harness passes to plotter.f, so a change here must be matched by
 # regenerating the .svg references in plot/expected/.
@@ -29,6 +33,18 @@ serpens | wcsconv/inputs/serpens.head | border=1 |  | 0.5 0.5 150.5 120.5 | plot
 specflux | wcsconv/inputs/specflux.head | system=freq,logplot=1,loggap(1)=100 |  | 1 3 1.0E-8 9 | plot/expected/specflux.svg |
 timeplot | wcsconv/inputs/timeplot.head | minticklen=0.02,majticklen=0.05,gap(2)=0.1,NumLabGap=0.05,textlabgap=0.1,size=0.9 |  | 0.046 3.0 1.008 3.3 | plot/expected/timeplot.svg |
 tnx | wcsconv/inputs/tnx.head | Grid=1,textlabgap=0.1,border=0 |  | 0.0 0.0 2048.0 4096.0 | plot/expected/tnx.svg |
-tsc | wcsconv/inputs/tsc.head | border=1 |  | 1 1 1600 1600 | plot/expected/tsc.svg |
+tsc | wcsconv/inputs/tsc.head | border=1,gap(1)=0.523598775598299 |  | 1 1 1600 1600 | plot/expected/tsc.svg |
 zpn | wcsconv/inputs/zpn.head | tol=0.0001 |  | 1 1 200.0 200.0 | plot/expected/zpn.svg |
 zpx | wcsconv/inputs/zpx.head | Grid=1,style(grid1)=2,size(textlab2)=2 |  |  | plot/expected/zpx.svg |
+# The whole-sky images of issue 114, over which astGrid drew straight lines
+# across the gaps between HPX facets and across the seam at the edge of the
+# Aitoff ellipse.  Only System is set, as in the issue; testgridgap draws the
+# same four grids and checks every line drawn.
+# hpxsky-gal is smoke-only: the only points of the bottom edge that are on the
+# sky are the tips of the four southern facets, where every meridian of a
+# facet meets, so which one is labelled there is a tie that macOS and Linux
+# break differently (135 or 180, 270 or 315, 180 or 225).
+hpxsky-gal | wcsconv/inputs/hpx-wholesky.head | System=Galactic |  |  | plot/expected/hpxsky-gal.svg | yes
+hpxsky-fk5 | wcsconv/inputs/hpx-wholesky.head | System=FK5 |  |  | plot/expected/hpxsky-fk5.svg |
+chipass-fk5 | wcsconv/inputs/hpx-chipass.head | System=FK5 |  |  | plot/expected/chipass-fk5.svg |
+aitsky-fk5 | wcsconv/inputs/ait-wholesky.head | System=FK5 |  |  | plot/expected/aitsky-fk5.svg |

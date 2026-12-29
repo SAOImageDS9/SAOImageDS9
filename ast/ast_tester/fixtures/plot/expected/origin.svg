@@ -56,41 +56,78 @@
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,83 644,83 648,83 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,68 644,68 648,68 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="72,486 113,486 154,486 195,486 237,486 278,486 319,486 360,486 401,486 442,486 483,486 525,486 566,486 607,486 648,486 648,455 648,424 648,393 648,363 648,332 648,301 648,270 648,239 648,208 648,177 648,147 648,116 648,85 648,54 607,54 566,54 525,54 483,54 442,54 401,54 360,54 319,54 278,54 237,54 195,54 154,54 113,54 72,54 72,85 72,116 72,147 72,177 72,208 72,239 72,270 72,301 72,332 72,363 72,393 72,424 72,455 72,486 "/>
+<polygon fill="black" points="30,505 50,505 50,492 30,492 "/>
 <text x="40" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">23</text>
+<polygon fill="black" points="50,499 58,499 58,490 50,490 "/>
 <text x="54" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">h</text>
+<polygon fill="black" points="58,505 78,505 78,492 58,492 "/>
 <text x="68" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">59</text>
+<polygon fill="black" points="78,499 86,499 86,490 78,490 "/>
 <text x="82" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">m</text>
+<polygon fill="black" points="86,505 106,505 106,492 86,492 "/>
 <text x="96" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">00</text>
+<polygon fill="black" points="106,499 114,499 114,490 106,490 "/>
 <text x="110" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">s</text>
+<polygon fill="black" points="202,505 222,505 222,492 202,492 "/>
 <text x="212" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">30</text>
+<polygon fill="black" points="222,499 230,499 230,490 222,490 "/>
 <text x="226" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">s</text>
+<polygon fill="black" points="322,505 334,505 334,492 322,492 "/>
 <text x="328" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">0</text>
+<polygon fill="black" points="334,499 342,499 342,490 334,490 "/>
 <text x="338" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">h</text>
+<polygon fill="black" points="342,505 362,505 362,492 342,492 "/>
 <text x="352" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">00</text>
+<polygon fill="black" points="362,499 370,499 370,490 362,490 "/>
 <text x="366" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">m</text>
+<polygon fill="black" points="370,505 390,505 390,492 370,492 "/>
 <text x="380" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">00</text>
+<polygon fill="black" points="390,499 398,499 398,490 390,490 "/>
 <text x="394" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">s</text>
+<polygon fill="black" points="490,505 510,505 510,492 490,492 "/>
 <text x="500" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">30</text>
+<polygon fill="black" points="510,499 518,499 518,490 510,490 "/>
 <text x="514" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">s</text>
+<polygon fill="black" points="620,505 640,505 640,492 620,492 "/>
 <text x="630" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">01</text>
+<polygon fill="black" points="640,499 648,499 648,490 640,490 "/>
 <text x="644" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">m</text>
+<polygon fill="black" points="648,505 668,505 668,492 648,492 "/>
 <text x="658" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">00</text>
+<polygon fill="black" points="668,499 676,499 676,490 668,490 "/>
 <text x="672" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">s</text>
+<polygon fill="black" points="654,422 674,422 674,409 654,409 "/>
 <text x="654" y="415" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">-0</text>
+<polygon fill="black" points="674,415 681,415 681,407 674,407 "/>
 <text x="674" y="411" font-family="sans-serif" font-size="8" fill="#ff0000" text-anchor="start" dominant-baseline="central">o</text>
+<polygon fill="black" points="681,422 701,422 701,409 681,409 "/>
 <text x="681" y="415" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">10</text>
+<polygon fill="black" points="701,420 711,420 711,409 701,409 "/>
 <text x="701" y="413" font-family="sans-serif" font-size="12" fill="#ff0000" text-anchor="start" dominant-baseline="central">'</text>
+<polygon fill="black" points="654,350 674,350 674,337 654,337 "/>
 <text x="654" y="342" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">05</text>
+<polygon fill="black" points="674,347 684,347 684,336 674,336 "/>
 <text x="674" y="341" font-family="sans-serif" font-size="12" fill="#ff0000" text-anchor="start" dominant-baseline="central">'</text>
+<polygon fill="black" points="654,278 665,278 665,265 654,265 "/>
 <text x="654" y="271" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">0</text>
+<polygon fill="black" points="665,271 672,271 672,263 665,263 "/>
 <text x="665" y="267" font-family="sans-serif" font-size="8" fill="#ff0000" text-anchor="start" dominant-baseline="central">o</text>
+<polygon fill="black" points="672,278 692,278 692,265 672,265 "/>
 <text x="672" y="271" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">00</text>
+<polygon fill="black" points="692,276 702,276 702,265 692,265 "/>
 <text x="692" y="269" font-family="sans-serif" font-size="12" fill="#ff0000" text-anchor="start" dominant-baseline="central">'</text>
+<polygon fill="black" points="654,206 674,206 674,193 654,193 "/>
 <text x="654" y="198" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">05</text>
+<polygon fill="black" points="674,203 684,203 684,192 674,192 "/>
 <text x="674" y="197" font-family="sans-serif" font-size="12" fill="#ff0000" text-anchor="start" dominant-baseline="central">'</text>
+<polygon fill="black" points="654,134 674,134 674,121 654,121 "/>
 <text x="654" y="126" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="start" dominant-baseline="central">10</text>
+<polygon fill="black" points="674,131 684,131 684,120 674,120 "/>
 <text x="674" y="125" font-family="sans-serif" font-size="12" fill="#ff0000" text-anchor="start" dominant-baseline="central">'</text>
+<polygon fill="black" points="294,523 426,523 426,510 294,510 "/>
 <text x="360" y="510" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">Right ascension</text>
-<text x="719" y="270" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,719,270)">Declination</text>
+<polygon fill="black" points="717,233 717,307 734,307 734,233 "/>
+<text x="719" y="270" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,719,270)">Declination</text>
+<polygon fill="black" points="311,32 409,32 409,19 311,19 "/>
 <text x="360" y="30" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic">A FITS test</text>
 </svg>

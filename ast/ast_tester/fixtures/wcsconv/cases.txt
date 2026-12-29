@@ -1,10 +1,11 @@
 # WCS converter regression tests -- pipe-delimited
 # Fields: name | input | reference | encoding | attrs | skip_string_compare
-# Four rows below carry a source velocity or a shift-and-PV chain whose value is
-# amplified by cancellation, so it moves by more than a few ulp once the compiler
-# contracts a multiply and an add -- which clang does by default and gcc does at
-# -march=x86-64-v3.  They need astEQUAL rather than the default tolerance:
-# tnx-cheb, jan_fits-class_ast, multi-wcs-spec, class-noproj.
+# Seven rows below carry a source velocity, a shift-and-PV chain or a grism scale
+# whose value is amplified by cancellation, so it moves by more than a few ulp
+# once the compiler contracts a multiply and an add -- which clang does by
+# default and gcc does at -march=x86-64-v3.  They need astEQUAL rather than the
+# default tolerance: tnx-cheb, jan_fits-class_ast, multi-wcs-spec, class-noproj,
+# class-spec, class-hel, awav-gra-hydra_native.
 #
 # skip_string_compare: blank    = compare the output against the reference, with
 #                                 numeric tokens equal to within 4 ULP.  The
@@ -34,11 +35,15 @@ dss_fits-dss_ast | wcsconv/inputs/dss.fits-dss | wcsconv/inputs/dss.ast | ast | 
 dss_ast_dss | wcsconv/inputs/dss.ast | wcsconv/expected/dss.dss | dss | FitsDigits=8 |
 dss_ast_fits-wcs | wcsconv/inputs/dss.ast | wcsconv/expected/dss.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=8 |
 degen1_fits-wcs | wcsconv/inputs/degen1.ast | wcsconv/expected/degen1.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=8 |
+# The AP and BP terms written for sip2, lsst and sip-mosaic are fitted, and
+# differ between platforms by up to 2 parts in 10^8.  Those rows use FitsDigits=5,
+# at which no term is close enough to a rounding boundary for that to show.
+# testfitssip checks the positions that such headers give.
 sip_fits-wcs | wcsconv/inputs/sip.head | wcsconv/expected/sip.fits-wcs | fits-wcs | cdmatrix=1,sipreplace=0,FitsDigits=8 |
-sip2_fits-wcs | wcsconv/inputs/sip2.head | wcsconv/expected/sip2.fits-wcs | fits-wcs | cdmatrix=1,sipreplace=0,FitsDigits=8 |
+sip2_fits-wcs | wcsconv/inputs/sip2.head | wcsconv/expected/sip2.fits-wcs | fits-wcs | cdmatrix=1,sipreplace=0,FitsDigits=5 |
 sip-3d_fits-wcs | wcsconv/inputs/sip-3d.head | wcsconv/expected/sip-3d.fits-wcs | fits-wcs | cdmatrix=1,sipreplace=0,SipOK=1,FitsDigits=8 |
 sip-3d-swap_fits-wcs | wcsconv/inputs/sip-3d-swap.head | wcsconv/expected/sip-3d-swap.fits-wcs | fits-wcs | cdmatrix=1,sipreplace=0,SipOK=1,FitsDigits=8 |
-lsst_fits-wcs | wcsconv/inputs/lsst.ast | wcsconv/expected/lsst.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=8 |
+lsst_fits-wcs | wcsconv/inputs/lsst.ast | wcsconv/expected/lsst.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=5 |
 # lsst2_fits-wcs: the pixels-to-sky FrameSet of a DP2 difference image
 # (visit=2025042400322, detector=150).  Its pixel-to-tangent-plane leg
 # contains a SplineMap, so there is no exact FITS-WCS representation; the
@@ -79,11 +84,78 @@ zpx_native | wcsconv/inputs/zpx.head | wcsconv/expected/zpx.native | native |  |
 freq-log_native | wcsconv/inputs/freq-log.head | wcsconv/expected/freq-log.native | native |  |
 freq-f2w_native | wcsconv/inputs/freq-f2w.head | wcsconv/expected/freq-f2w.native | native |  |
 tan-pv0_native | wcsconv/inputs/tan-pv0.head | wcsconv/expected/tan-pv0.native | native |  |
+# In the fiducial-* headers a non-zero PVi_0 on the longitude axis moves the
+# fiducial point, which has the CRPIX and CRVAL values, away from the
+# reference point of the projection.  fiducial-lonpole and fiducial-latpole
+# also give a PVi_3 or PVi_4 that differs from the LONPOLE or LATPOLE keyword,
+# and fiducial-defpole and fiducial-defpole180 rely on the default LONPOLE.
+# The fiducial-nopv0* headers have no PVi_0, so the reference point of the
+# projection stays at CRPIX, but CRVAL applies to the fiducial point.  In
+# fiducial-southpole the fiducial point is the south pole of the celestial and
+# of the native coordinates, and in fiducial-nearpole it is 0.7 arcsec from the
+# native north pole.
+fiducial-ait_native | wcsconv/inputs/fiducial-ait.head | wcsconv/expected/fiducial-ait.native | native |  |
+fiducial-ait_fits-wcs | wcsconv/inputs/fiducial-ait.head | wcsconv/expected/fiducial-ait.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-bon_native | wcsconv/inputs/fiducial-bon.head | wcsconv/expected/fiducial-bon.native | native |  |
+fiducial-bon_fits-wcs | wcsconv/inputs/fiducial-bon.head | wcsconv/expected/fiducial-bon.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-car_native | wcsconv/inputs/fiducial-car.head | wcsconv/expected/fiducial-car.native | native |  |
+fiducial-car_fits-wcs | wcsconv/inputs/fiducial-car.head | wcsconv/expected/fiducial-car.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-cea_native | wcsconv/inputs/fiducial-cea.head | wcsconv/expected/fiducial-cea.native | native |  |
+fiducial-cea_fits-wcs | wcsconv/inputs/fiducial-cea.head | wcsconv/expected/fiducial-cea.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-coe_native | wcsconv/inputs/fiducial-coe.head | wcsconv/expected/fiducial-coe.native | native |  |
+fiducial-coe_fits-wcs | wcsconv/inputs/fiducial-coe.head | wcsconv/expected/fiducial-coe.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-cube_native | wcsconv/inputs/fiducial-cube.head | wcsconv/expected/fiducial-cube.native | native |  |
+fiducial-cube_fits-wcs | wcsconv/inputs/fiducial-cube.head | wcsconv/expected/fiducial-cube.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-defpole_native | wcsconv/inputs/fiducial-defpole.head | wcsconv/expected/fiducial-defpole.native | native |  |
+fiducial-defpole_fits-wcs | wcsconv/inputs/fiducial-defpole.head | wcsconv/expected/fiducial-defpole.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-defpole180_native | wcsconv/inputs/fiducial-defpole180.head | wcsconv/expected/fiducial-defpole180.native | native |  |
+fiducial-defpole180_fits-wcs | wcsconv/inputs/fiducial-defpole180.head | wcsconv/expected/fiducial-defpole180.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-hpx_native | wcsconv/inputs/fiducial-hpx.head | wcsconv/expected/fiducial-hpx.native | native |  |
+fiducial-hpx_fits-wcs | wcsconv/inputs/fiducial-hpx.head | wcsconv/expected/fiducial-hpx.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-latpole_native | wcsconv/inputs/fiducial-latpole.head | wcsconv/expected/fiducial-latpole.native | native |  |
+fiducial-latpole_fits-wcs | wcsconv/inputs/fiducial-latpole.head | wcsconv/expected/fiducial-latpole.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-lonpole_native | wcsconv/inputs/fiducial-lonpole.head | wcsconv/expected/fiducial-lonpole.native | native |  |
+fiducial-lonpole_fits-wcs | wcsconv/inputs/fiducial-lonpole.head | wcsconv/expected/fiducial-lonpole.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-nearpole_native | wcsconv/inputs/fiducial-nearpole.head | wcsconv/expected/fiducial-nearpole.native | native |  |
+fiducial-nearpole_fits-wcs | wcsconv/inputs/fiducial-nearpole.head | wcsconv/expected/fiducial-nearpole.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-nopv0_native | wcsconv/inputs/fiducial-nopv0.head | wcsconv/expected/fiducial-nopv0.native | native |  |
+fiducial-nopv0_fits-wcs | wcsconv/inputs/fiducial-nopv0.head | wcsconv/expected/fiducial-nopv0.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-nopv0-tan_native | wcsconv/inputs/fiducial-nopv0-tan.head | wcsconv/expected/fiducial-nopv0-tan.native | native |  |
+fiducial-nopv0-tan_fits-wcs | wcsconv/inputs/fiducial-nopv0-tan.head | wcsconv/expected/fiducial-nopv0-tan.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-sfl_native | wcsconv/inputs/fiducial-sfl.head | wcsconv/expected/fiducial-sfl.native | native |  |
+fiducial-sfl_fits-wcs | wcsconv/inputs/fiducial-sfl.head | wcsconv/expected/fiducial-sfl.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-southpole_native | wcsconv/inputs/fiducial-southpole.head | wcsconv/expected/fiducial-southpole.native | native |  |
+fiducial-southpole_fits-wcs | wcsconv/inputs/fiducial-southpole.head | wcsconv/expected/fiducial-southpole.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-szp_native | wcsconv/inputs/fiducial-szp.head | wcsconv/expected/fiducial-szp.native | native |  |
+fiducial-szp_fits-wcs | wcsconv/inputs/fiducial-szp.head | wcsconv/expected/fiducial-szp.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-tan_native | wcsconv/inputs/fiducial-tan.head | wcsconv/expected/fiducial-tan.native | native |  |
+fiducial-tan_fits-wcs | wcsconv/inputs/fiducial-tan.head | wcsconv/expected/fiducial-tan.fits-wcs | fits-wcs | FitsDigits=8 |
+fiducial-tsc_native | wcsconv/inputs/fiducial-tsc.head | wcsconv/expected/fiducial-tsc.native | native |  |
+fiducial-tsc_fits-wcs | wcsconv/inputs/fiducial-tsc.head | wcsconv/expected/fiducial-tsc.fits-wcs | fits-wcs | FitsDigits=8 |
 tnx-cheb_native | wcsconv/inputs/tnx-cheb.head | wcsconv/expected/tnx-cheb.native | native |  | astequal
 grism_native | wcsconv/inputs/grism.head | wcsconv/expected/grism.native | native |  |
 grism_fits-wcs | wcsconv/inputs/grism.head | wcsconv/expected/grism.fits-wcs | fits-wcs | FitsDigits=8 |
-class-spec_native | wcsconv/inputs/class-spec.head | wcsconv/expected/class-spec.native | native |  |
-class-hel_native | wcsconv/inputs/class-spec-hel.head | wcsconv/expected/class-spec-hel.native | native |  |
+# The three awav-gra-* headers are the KPNO examples printed with Figs. 3-5 of
+# FITS-WCS Paper III.  wave-gra and awav-gri use the Fig. 5 grism parameters
+# with a vacuum S system on an air grism and the reverse, so that the
+# air/vacuum conversion sits inside the grism chain.
+# awav-gra-hydra_native: an order-11 echelle at 64.8 degrees incidence.  The
+# grism scale depends on cos(beta_r), found from sin(beta_r) = k2*wave_r - k1,
+# a difference of terms near 1.79 and 0.90 that is about 0.88, so a contracted
+# multiply-add moves the scale, and the WinMap terms derived from it, by about
+# 5 ulp.
+awav-gra-coude_native | wcsconv/inputs/awav-gra-coude.head | wcsconv/expected/awav-gra-coude.native | native |  |
+awav-gra-coude_fits-wcs | wcsconv/inputs/awav-gra-coude.head | wcsconv/expected/awav-gra-coude.fits-wcs | fits-wcs | FitsDigits=8 |
+awav-gra-hydra_native | wcsconv/inputs/awav-gra-hydra.head | wcsconv/expected/awav-gra-hydra.native | native |  | astequal
+awav-gra-hydra_fits-wcs | wcsconv/inputs/awav-gra-hydra.head | wcsconv/expected/awav-gra-hydra.fits-wcs | fits-wcs | FitsDigits=8 |
+awav-gra-mars_native | wcsconv/inputs/awav-gra-mars.head | wcsconv/expected/awav-gra-mars.native | native |  |
+awav-gra-mars_fits-wcs | wcsconv/inputs/awav-gra-mars.head | wcsconv/expected/awav-gra-mars.fits-wcs | fits-wcs | FitsDigits=8 |
+wave-gra_native | wcsconv/inputs/wave-gra.head | wcsconv/expected/wave-gra.native | native |  |
+wave-gra_fits-wcs | wcsconv/inputs/wave-gra.head | wcsconv/expected/wave-gra.fits-wcs | fits-wcs | FitsDigits=8 |
+awav-gri_native | wcsconv/inputs/awav-gri.head | wcsconv/expected/awav-gri.native | native |  |
+awav-gri_fits-wcs | wcsconv/inputs/awav-gri.head | wcsconv/expected/awav-gri.fits-wcs | fits-wcs | FitsDigits=8 |
+class-spec_native | wcsconv/inputs/class-spec.head | wcsconv/expected/class-spec.native | native |  | astequal
+class-hel_native | wcsconv/inputs/class-spec-hel.head | wcsconv/expected/class-spec-hel.native | native |  | astequal
 multi-wcs_native | wcsconv/inputs/multi-wcs.head | wcsconv/expected/multi-wcs.native | native |  |
 multi-wcs_fits-wcs | wcsconv/inputs/multi-wcs.head | wcsconv/expected/multi-wcs.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=8 |
 degen-wcsaxes_native | wcsconv/inputs/degen-wcsaxes.head | wcsconv/expected/degen-wcsaxes.native | native |  |
@@ -105,6 +177,17 @@ cname_fits-wcs | wcsconv/inputs/cname.head | wcsconv/expected/cname.fits-wcs | f
 skyref_native | wcsconv/inputs/skyref.head | wcsconv/expected/skyref.native | native |  | astequal
 fits-pc-unit_native | wcsconv/inputs/fits-pc-unit.head | wcsconv/expected/fits-pc-unit.native | native |  |
 gls_native | wcsconv/inputs/gls.head | wcsconv/expected/gls.native | native |  |
+gls_fits-wcs | wcsconv/inputs/gls.head | wcsconv/expected/gls.fits-wcs | fits-wcs | FitsDigits=8 |
+gls_fits-aips++ | wcsconv/inputs/gls.head | wcsconv/expected/gls.fits-aips++ | fits-aips++ | FitsDigits=8 |
+gls_fits-aips | wcsconv/inputs/gls.head | wcsconv/expected/gls.fits-aips | fits-aips | FitsDigits=8 |
+gls-rotated_native | wcsconv/inputs/gls-rotated.head | wcsconv/expected/gls-rotated.native | native | |
+gls-rotated_fits-wcs | wcsconv/inputs/gls-rotated.head | wcsconv/expected/gls-rotated.fits-wcs | fits-wcs | FitsDigits=8 |
+gls-rotated_fits-aips | wcsconv/inputs/gls-rotated.head | wcsconv/expected/gls-rotated.fits-aips | fits-aips | FitsDigits=8 |
+gls-alternate_native | wcsconv/inputs/gls-alternate.head | wcsconv/expected/gls-alternate.native | native | |
+gls-alternate_fits-wcs | wcsconv/inputs/gls-alternate.head | wcsconv/expected/gls-alternate.fits-wcs | fits-wcs | FitsDigits=8 |
+sfl-oblique_native | wcsconv/inputs/sfl-oblique.head | wcsconv/expected/sfl-oblique.native | native | |
+sfl-oblique_fits-pc | wcsconv/inputs/sfl-oblique.head | wcsconv/expected/sfl-oblique.fits-pc | fits-pc | FitsDigits=8 |
+sfl-oblique_fits-iraf | wcsconv/inputs/sfl-oblique.head | wcsconv/expected/sfl-oblique.fits-iraf | fits-iraf | FitsDigits=8 |
 iraf-longpole_native | wcsconv/inputs/iraf-longpole.head | wcsconv/expected/iraf-longpole.native | native |  |
 multi-wcs-spec_native | wcsconv/inputs/multi-wcs-spec.head | wcsconv/expected/multi-wcs-spec.native | native |  | astequal
 multi-wcs-dup_native | wcsconv/inputs/multi-wcs-dup.head | wcsconv/expected/multi-wcs-dup.native | native |  |
@@ -158,6 +241,7 @@ crota-3d_native | wcsconv/inputs/crota-3d.head | wcsconv/expected/crota-3d.nativ
 axes-swap_native | wcsconv/inputs/axes-swap.head | wcsconv/expected/axes-swap.native | native |  |
 cd-cross_native | wcsconv/inputs/cd-cross.head | wcsconv/expected/cd-cross.native | native |  |
 class-noproj_native | wcsconv/inputs/class-noproj.head | wcsconv/expected/class-noproj.native | native |  | astequal
+class-noproj_fits-class | wcsconv/inputs/class-noproj.head | wcsconv/expected/class-noproj.fits-class | fits-class | FitsDigits=8 |
 ait-highlatpole_native | wcsconv/inputs/ait-highlatpole.head | wcsconv/expected/ait-highlatpole.native | native |  |
 timj_fits-aips++ | wcsconv/inputs/timj.ast | wcsconv/expected/timj.fits-aips++ | fits-aips++ | FitsDigits=8 |
 a20070718_fits-aips | wcsconv/inputs/a20070718_00010_02_cube.ast | wcsconv/expected/a20070718_00010_02_cube.fits-aips | fits-aips | FitsDigits=8 |
@@ -239,3 +323,43 @@ fits-pc-altgal_fits-wcs | wcsconv/inputs/fits-pc-altgal.head | wcsconv/expected/
 # differs only in the last digit or two of trig values, which is platform
 # arithmetic rather than staleness.
 offset-sref_native | wcsconv/inputs/offset-sref.head | wcsconv/expected/offset-sref.native | native |  |
+
+# Headers whose positions or spectral values depend on code that follows
+# WCSLIB closely: CUNIT on celestial axes, including those of alternate
+# descriptions, which wcsdiff does not compare; an image that contains a pole
+# in the CSC projection; and spectral axes that have CUNIT values with a prefix.
+cunit-arcsec_native | wcsconv/inputs/cunit-arcsec.head | wcsconv/expected/cunit-arcsec.native | native |  |
+cunit-arcsec_fits-wcs | wcsconv/inputs/cunit-arcsec.head | wcsconv/expected/cunit-arcsec.fits-wcs | fits-wcs | FitsDigits=8 |
+cunit-alternate_native | wcsconv/inputs/cunit-alternate.head | wcsconv/expected/cunit-alternate.native | native |  |
+cunit-alternate_fits-wcs | wcsconv/inputs/cunit-alternate.head | wcsconv/expected/cunit-alternate.fits-wcs | fits-wcs | FitsDigits=8 |
+csc-pole_native | wcsconv/inputs/csc-pole.head | wcsconv/expected/csc-pole.native | native |  |
+csc-pole_fits-wcs | wcsconv/inputs/csc-pole.head | wcsconv/expected/csc-pole.fits-wcs | fits-wcs | FitsDigits=8 |
+vrad-v2f-kms_native | wcsconv/inputs/vrad-v2f-kms.head | wcsconv/expected/vrad-v2f-kms.native | native |  |
+vrad-v2f-kms_fits-wcs | wcsconv/inputs/vrad-v2f-kms.head | wcsconv/expected/vrad-v2f-kms.fits-wcs | fits-wcs | FitsDigits=8 |
+vopt-f2w-kms_native | wcsconv/inputs/vopt-f2w-kms.head | wcsconv/expected/vopt-f2w-kms.native | native |  |
+vopt-f2w-kms_fits-wcs | wcsconv/inputs/vopt-f2w-kms.head | wcsconv/expected/vopt-f2w-kms.fits-wcs | fits-wcs | FitsDigits=8 |
+
+# A CCD of the Palomar Transient Factory mosaic, whose reference pixel is far
+# outside the image, with the SIP distortion from the header of a public image.
+sip-mosaic_native | wcsconv/inputs/sip-mosaic.head | wcsconv/expected/sip-mosaic.native | native | sipreplace=-1 |
+sip-mosaic_fits-wcs | wcsconv/inputs/sip-mosaic.head | wcsconv/expected/sip-mosaic.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=5 |
+
+# AIPS headers in which VELREF gives the standard of rest and the definition of
+# velocity.  In aips-felo it overrides the standard of rest in CTYPE3.
+aips-freq_native | wcsconv/inputs/aips-freq.head | wcsconv/expected/aips-freq.native | native |  |
+aips-freq_fits-wcs | wcsconv/inputs/aips-freq.head | wcsconv/expected/aips-freq.fits-wcs | fits-wcs | FitsDigits=8 |
+aips-freq_fits-aips | wcsconv/inputs/aips-freq.head | wcsconv/expected/aips-freq.fits-aips | fits-aips | FitsDigits=8 |
+aips-velo_native | wcsconv/inputs/aips-velo.head | wcsconv/expected/aips-velo.native | native |  |
+aips-velo_fits-wcs | wcsconv/inputs/aips-velo.head | wcsconv/expected/aips-velo.fits-wcs | fits-wcs | FitsDigits=8 |
+aips-velo_fits-aips | wcsconv/inputs/aips-velo.head | wcsconv/expected/aips-velo.fits-aips | fits-aips | FitsDigits=8 |
+aips-felo_native | wcsconv/inputs/aips-felo.head | wcsconv/expected/aips-felo.native | native |  |
+aips-felo_fits-wcs | wcsconv/inputs/aips-felo.head | wcsconv/expected/aips-felo.fits-wcs | fits-wcs | FitsDigits=8 |
+aips-felo_fits-aips | wcsconv/inputs/aips-felo.head | wcsconv/expected/aips-felo.fits-aips | fits-aips | FitsDigits=8 |
+
+# A chip half a degree from the reference point of a wide-field camera, with the
+# same distortion as a TNX Chebyshev series and as a TPV polynomial.  It is at
+# most 141 arcsec in the chip, but the terms of the polynomial are much larger
+# and cancel there.  The coefficients are a tenth of those in tnx-cheb.
+tnx-offaxis_native | wcsconv/inputs/tnx-offaxis.head | wcsconv/expected/tnx-offaxis.native | native |  |
+tpv-offaxis_native | wcsconv/inputs/tpv-offaxis.head | wcsconv/expected/tpv-offaxis.native | native |  |
+tpv-offaxis_fits-wcs | wcsconv/inputs/tpv-offaxis.head | wcsconv/expected/tpv-offaxis.fits-wcs | fits-wcs | cdmatrix=1,FitsDigits=8 |

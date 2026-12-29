@@ -82,6 +82,10 @@
 *        Replace astSetPermMap within DEBUG blocks by astBeginPM/astEndPM.
 *     13-OCT-2011 (DSB):
 *        Added AST_TUNEC.
+*     10-DEC-2026 (TIMJ):
+*        AST_VERSION: declare an empty parameter list as (void). Use
+*        unsigned loop counters when copying into Fortran character
+*        arguments.
 *-
 */
 
@@ -157,7 +161,7 @@ F77_INTEGER_FUNCTION(ast_clone)( INTEGER(THIS),
    return RESULT;
 }
 
-F77_INTEGER_FUNCTION(ast_version)( ) {
+F77_INTEGER_FUNCTION(ast_version)( void ) {
    int status_value = 0;
    int *STATUS = &status_value;
    int *status = &status_value;
@@ -271,7 +275,7 @@ F77_SUBROUTINE(ast_getc)( CHARACTER_RETURN_VALUE(RESULT),
    GENPTR_CHARACTER(ATTRIB)
    char *attrib;
    const char *result;
-   int i;
+   size_t i;
 
    astAt( "AST_GETC", NULL, 0 );
    astWatchSTATUS(
@@ -596,7 +600,7 @@ F77_SUBROUTINE(ast_tunec)( CHARACTER(NAME),
 
       astTuneC( name, value, buff,  BUFF_length + 1 );
 
-      int i = 0;
+      size_t i = 0;
       if( astOK ) {
          for ( ; buff[ i ] && i < BUFF_length; i++ ) {
             BUFF[ i ] = buff[ i ];
@@ -623,7 +627,7 @@ F77_LOGICAL_FUNCTION(ast_chrsub)( CHARACTER(TEST),
    F77_LOGICAL_TYPE(MATCH);
 
    char *test, *pattern, *result;
-   int i;
+   size_t i;
 
    astAt( "AST_CHRSUB", NULL, 0 );
    astWatchSTATUS(

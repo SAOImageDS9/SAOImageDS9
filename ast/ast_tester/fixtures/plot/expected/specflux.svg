@@ -138,26 +138,48 @@
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,72 644,72 648,72 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="648,63 644,63 648,63 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="72,486 113,486 154,486 195,486 237,486 278,486 319,486 360,486 401,486 442,486 483,486 525,486 566,486 607,486 648,486 648,455 648,424 648,393 648,363 648,332 648,301 648,270 648,239 648,208 648,177 648,147 648,116 648,85 648,54 607,54 566,54 525,54 483,54 442,54 401,54 360,54 319,54 278,54 237,54 195,54 154,54 113,54 72,54 72,85 72,116 72,147 72,177 72,208 72,239 72,270 72,301 72,332 72,363 72,393 72,424 72,455 72,486 "/>
+<polygon fill="black" points="96,505 116,505 116,492 96,492 "/>
 <text x="106" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">10</text>
+<polygon fill="black" points="116,499 124,499 124,490 116,490 "/>
 <text x="120" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">6</text>
+<polygon fill="black" points="240,505 260,505 260,492 240,492 "/>
 <text x="250" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">10</text>
+<polygon fill="black" points="260,499 268,499 268,490 260,490 "/>
 <text x="264" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">8</text>
+<polygon fill="black" points="381,505 401,505 401,492 381,492 "/>
 <text x="391" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">10</text>
+<polygon fill="black" points="401,499 415,499 415,490 401,490 "/>
 <text x="408" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">10</text>
+<polygon fill="black" points="525,505 545,505 545,492 525,492 "/>
 <text x="535" y="492" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">10</text>
+<polygon fill="black" points="545,499 559,499 559,490 545,490 "/>
 <text x="552" y="490" font-family="sans-serif" font-size="10" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">12</text>
+<polygon fill="black" points="55,494 66,494 66,481 55,481 "/>
 <text x="66" y="486" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">3</text>
+<polygon fill="black" points="55,380 66,380 66,367 55,367 "/>
 <text x="66" y="373" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">4</text>
+<polygon fill="black" points="55,293 66,293 66,280 55,280 "/>
 <text x="66" y="285" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">5</text>
+<polygon fill="black" points="55,221 66,221 66,208 55,208 "/>
 <text x="66" y="213" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">6</text>
+<polygon fill="black" points="55,160 66,160 66,147 55,147 "/>
 <text x="66" y="153" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">7</text>
+<polygon fill="black" points="55,108 66,108 66,95 55,95 "/>
 <text x="66" y="100" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">8</text>
+<polygon fill="black" points="55,62 66,62 66,49 55,49 "/>
 <text x="66" y="54" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">9</text>
+<polygon fill="black" points="294,523 426,523 426,510 294,510 "/>
 <text x="360" y="510" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">Frequency (GHz)</text>
-<text x="46" y="322" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,46,322)">Axis 2 (10</text>
-<text x="39" y="283" font-family="sans-serif" font-size="7" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,39,283)">-26</text>
-<text x="46" y="267" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,46,267)">W/m</text>
-<text x="39" y="254" font-family="sans-serif" font-size="7" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,39,254)">2</text>
-<text x="46" y="218" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,46,218)">/Angstrom)</text>
+<polygon fill="black" points="49,355 49,288 32,288 32,355 "/>
+<text x="46" y="322" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,46,322)">Axis 2 (10</text>
+<polygon fill="black" points="40,288 40,278 32,278 32,288 "/>
+<text x="39" y="283" font-family="sans-serif" font-size="7" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,39,283)">-26</text>
+<polygon fill="black" points="49,278 49,256 32,256 32,278 "/>
+<text x="46" y="267" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,46,267)">W/m</text>
+<polygon fill="black" points="40,256 40,252 32,252 32,256 "/>
+<text x="39" y="254" font-family="sans-serif" font-size="7" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,39,254)">2</text>
+<polygon fill="black" points="49,252 49,185 32,185 32,252 "/>
+<text x="46" y="218" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,46,218)">/Angstrom)</text>
+<polygon fill="black" points="311,27 409,27 409,14 311,14 "/>
 <text x="360" y="25" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic">A FITS test</text>
 </svg>

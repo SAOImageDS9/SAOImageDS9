@@ -78,10 +78,20 @@
 
 *  Authors:
 *     EMB: E. Madison Bray (STScI)
+*     TIMJ: Tim Jenness (tjenness@lsst.org)
 
 *  History:
 *     19-JUN-2026 (EMB):
 *        Original version.
+*     13-DEC-2026 (TIMJ):
+*        _astFyamlWriteAdapter: pass each line to the write callback with
+*        its newline, and the root tag injected after the "---" line with
+*        a newline of its own, since the callback now holds text after the
+*        last newline as the start of the next line.
+*     13-DEC-2026 (TIMJ):
+*        astYamlParserParse: give the style of a scalar event as an
+*        AstYamlStyle in both backends. The libyaml backend gave libyaml's
+*        own style value, and the libfyaml backend none.
 *-
 */
 
@@ -196,6 +206,20 @@ static inline const char *astYamlEmitterGetError( AstYamlEmitter *e ) {
    return e->problem;
 }
 
+/* Translate a libyaml scalar style to AstYamlStyle. */
+static inline int _astYamlFromScalarStyle( yaml_scalar_style_t s ) {
+   switch( s ) {
+   case YAML_PLAIN_SCALAR_STYLE:
+      return AST_YAML_STYLE_PLAIN;
+   case YAML_SINGLE_QUOTED_SCALAR_STYLE:
+      return AST_YAML_STYLE_SINGLE_QUOTED;
+   case YAML_DOUBLE_QUOTED_SCALAR_STYLE:
+      return AST_YAML_STYLE_DOUBLE_QUOTED;
+   default:
+      return AST_YAML_STYLE_ANY;
+   }
+}
+
 /* astYamlParserParse: parse one event and fill the flat AstYamlEvent. */
 static inline int astYamlParserParse( AstYamlParser *parser,
                                       AstYamlEvent *ev ) {
@@ -217,7 +241,7 @@ static inline int astYamlParserParse( AstYamlParser *parser,
          ev->tag = (const char *) ev->ye.data.scalar.tag;
          ev->value = (const char *) ev->ye.data.scalar.value;
          ev->value_length = ev->ye.data.scalar.length;
-         ev->style = ev->ye.data.scalar.style;
+         ev->style = _astYamlFromScalarStyle( ev->ye.data.scalar.style );
          ev->plain_implicit = ev->ye.data.scalar.plain_implicit;
          ev->quoted_implicit = ev->ye.data.scalar.quoted_implicit;
          break;
@@ -439,11 +463,11 @@ typedef struct {
 } AstYamlEvent;
 
 /* Callback adapter: adapts AstYamlWriteCb to libfyaml's output fn type.
-   libfyaml calls this with individual tokens rather than whole lines, but
-   AstYamlWriter expects complete newline-terminated lines.  We therefore
+   libfyaml calls this with individual tokens rather than whole lines.  We
    buffer fragments in emitter->line_buf and only forward to write_cb when a
-   complete line (ending with '\n') has been assembled.  Returns the number of
-   bytes consumed, or -1 on error. */
+   complete line (ending with '\n') has been assembled, so that the root
+   tag of libfyaml 0.8 can be injected after the "---" line.  Returns the
+   number of bytes consumed, or -1 on error. */
 static int _astFyamlWriteAdapter( struct fy_emitter *emit,
                                   enum fy_emitter_write_type type,
                                   const char *str, int len, void *userdata ) {
@@ -472,14 +496,12 @@ static int _astFyamlWriteAdapter( struct fy_emitter *emit,
       emitter->line_buf_len += n;
 
       if( nl ) {
-         /* Pass the line WITHOUT its trailing '\n'.  AstYamlWriter loops
-            to pend and emits the content via astPutNextText, which adds
-            its own '\n'.  If we included the '\n' here, AstYamlWriter
-            would emit the content at the '\n' and then again at pend
-            (as an empty string), producing a spurious blank line. */
+         /* Pass the line with its trailing '\n', which ends the line.
+            AstYamlWriter holds any text after the last newline it is
+            given as the start of the next line. */
          if( !emitter->write_cb( emitter->write_data,
                                  emitter->line_buf,
-                                 emitter->line_buf_len - 1 ) )
+                                 emitter->line_buf_len ) )
             return -1;
 
          /* In libfyaml 0.8, the document-start event requires a lookahead
@@ -494,7 +516,9 @@ static int _astFyamlWriteAdapter( struct fy_emitter *emit,
              memcmp( emitter->line_buf, "---", 3 ) == 0 ) {
             if( !emitter->write_cb( emitter->write_data,
                                     (unsigned char *) emitter->pending_root_tag,
-                                    strlen( emitter->pending_root_tag ) ) )
+                                    strlen( emitter->pending_root_tag ) ) ||
+                !emitter->write_cb( emitter->write_data,
+                                    (unsigned char *) "\n", 1 ) )
                return -1;
             free( emitter->pending_root_tag );
             emitter->pending_root_tag = NULL;
@@ -629,6 +653,20 @@ static inline void astYamlParserSetInput( AstYamlParser *parser,
    }
 }
 
+/* Translate a libfyaml scalar style to AstYamlStyle. */
+static inline int _astFyamlFromScalarStyle( enum fy_scalar_style s ) {
+   switch( s ) {
+   case FYSS_PLAIN:
+      return AST_YAML_STYLE_PLAIN;
+   case FYSS_SINGLE_QUOTED:
+      return AST_YAML_STYLE_SINGLE_QUOTED;
+   case FYSS_DOUBLE_QUOTED:
+      return AST_YAML_STYLE_DOUBLE_QUOTED;
+   default:
+      return AST_YAML_STYLE_ANY;
+   }
+}
+
 /* astYamlParserParse -- parse one event and fill the flat AstYamlEvent.
    NOTE: fy_token_get_text0 returns a pointer into the token; the string
    remains resident in memory until the event is freed by
@@ -667,6 +705,8 @@ static inline int astYamlParserParse( AstYamlParser *parser,
          str = fy_token_get_text0( fye->scalar.value );
          ev->value = str;
          ev->value_length = str ? strlen( str ) : 0;
+         ev->style = _astFyamlFromScalarStyle(
+                        fy_token_scalar_style( fye->scalar.value ) );
       }
       break;
    case FYET_MAPPING_START:

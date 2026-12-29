@@ -7,12 +7,14 @@
 *     with no external graphics library dependency.
 *
 *  Usage:
-*     testgrid <fits file> <attr> <fattr> [<outfile>] [<xlo> <ylo> <xhi> <yhi>]
+*     testgrid [--no-erase] <fits file> <attr> <fattr> [<outfile>]
+*              [<xlo> <ylo> <xhi> <yhi>]
 *
 *     If <outfile> is "-" or omitted, no output is written (smoke-test
 *     mode).  If a path ending in ".svg" is given, an SVG image is
-*     produced.  Otherwise a GRF call log is written for regression
-*     testing.
+*     produced, in which each text first blanks its box unless
+*     --no-erase is given.  Otherwise a GRF call log is written for
+*     regression testing.
 *
 *  Description:
 *     Reads a FITS header from <fits file>, builds a FrameSet via
@@ -49,11 +51,20 @@ int main( int argc, char **argv ) {
    float delta, asp;
    int naxis1 = 100, naxis2 = 100;
    int arg_offset;
+   int noerase = 0;
 
    astWatch( &status );
 
+   /* A leading --no-erase draws each text in the SVG without blanking
+      its box first. */
+   if( argc > 1 && strcmp( argv[1], "--no-erase" ) == 0 ) {
+      noerase = 1;
+      argv++;
+      argc--;
+   }
+
    if( argc < 4 ) {
-      printf( "Usage: testgrid <fits file> <attrs> <fattrs> "
+      printf( "Usage: testgrid [--no-erase] <fits file> <attrs> <fattrs> "
               "[<logfile>] [<xlo> <ylo> <xhi> <yhi>]\n" );
       return 1;
    }
@@ -93,6 +104,7 @@ int main( int argc, char **argv ) {
    /* Initialise the logging GRF module. */
    astGrfLogInit( logfp );
    if( svgfp ) astGrfLogSetSvg( svgfp, 720, 540 );
+   if( svgfp && noerase ) astGrfLogSetSvgErase( 0 );
 
    fc = astFitsChan( NULL, NULL, "%s", attr2 );
 

@@ -1,0 +1,72 @@
+<CmpMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Compound Mapping-->
+   <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+   <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   <ZoomMap label="MapA" desc="First component Mapping">
+      <!--Zoom about the origin-->
+      <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <_attribute name="Zoom" value="1" desc="Zoom factor"/>
+   </ZoomMap>
+   <CmpMap label="MapB" desc="Second component Mapping">
+      <!--Compound Mapping-->
+      <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <ZoomMap label="MapA" desc="First component Mapping">
+         <!--Zoom about the origin-->
+         <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+         <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+         <_attribute name="Zoom" value="2" desc="Zoom factor"/>
+      </ZoomMap>
+      <CmpMap label="MapB" desc="Second component Mapping">
+         <!--Compound Mapping-->
+         <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+         <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+         <ZoomMap label="MapA" desc="First component Mapping">
+            <!--Zoom about the origin-->
+            <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+            <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+            <_attribute name="Zoom" value="3" desc="Zoom factor"/>
+         </ZoomMap>
+         <CmpMap label="MapB" desc="Second component Mapping">
+            <!--Compound Mapping-->
+            <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+            <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+            <ZoomMap label="MapA" desc="First component Mapping">
+               <!--Zoom about the origin-->
+               <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+               <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+               <_attribute name="Zoom" value="4" desc="Zoom factor"/>
+            </ZoomMap>
+            <CmpMap label="MapB" desc="Second component Mapping">
+               <!--Compound Mapping-->
+               <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+               <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+               <ZoomMap label="MapA" desc="First component Mapping">
+                  <!--Zoom about the origin-->
+                  <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+                  <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+                  <_attribute name="Zoom" value="5" desc="Zoom factor"/>
+               </ZoomMap>
+               <CmpMap label="MapB" desc="Second component Mapping">
+                  <!--Compound Mapping-->
+                  <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+                  <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+                  <ZoomMap label="MapA" desc="First component Mapping">
+                     <!--Zoom about the origin-->
+                     <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+                     <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+                     <_attribute name="Zoom" value="6" desc="Zoom factor"/>
+                  </ZoomMap>
+                  <ZoomMap label="MapB" desc="Second component Mapping">
+                     <!--Zoom about the origin-->
+                     <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+                     <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+                     <_attribute name="Zoom" value="7" desc="Zoom factor"/>
+                  </ZoomMap>
+               </CmpMap>
+            </CmpMap>
+         </CmpMap>
+      </CmpMap>
+   </CmpMap>
+</CmpMap>

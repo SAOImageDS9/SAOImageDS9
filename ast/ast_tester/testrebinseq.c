@@ -49,6 +49,7 @@ static void test9( int ndim, int spread, const double *params, int *status );
 static void test10( int ndim, int spread, const double *params, int *status );
 static void test11( int ndim, int spread, const double *params, int *status );
 static void test12( int ndim, int spread, const double *params, int *status );
+static void testfew( int *status );
 static void addnoise( int n, double *array, double sigma, int *status );
 
 static int idx2( int nx, int i, int j ) {
@@ -104,6 +105,7 @@ int main( void ) {
    tests( 1, AST__LINEAR, params, &status );
    tests( 2, AST__LINEAR, params, &status );
    tests( 3, AST__LINEAR, params, &status );
+   testfew( &status );
 
    astEnd;
 
@@ -1248,4 +1250,81 @@ static void test12( int ndim, int spread, const double *params, int *status ) {
 
    astEnd;
    if( *status != 0 ) fail_test( status, "test12" );
+}
+
+/* Only a few output pixels receive any data. The Mapping sends the inputs
+   to one output pixel for each element of "count", which gives the number of
+   inputs that the pixel receives. Every input has a weight of one, so an
+   output pixel must be good if it receives at least "wlim" inputs, and all
+   other pixels must be bad. */
+static void fewpixels( int npix, const int *count, double wlim, int *status ) {
+   enum { NIN = 40, NOUT = 9 };
+   double table[ NIN ], in[ NIN ], out[ NOUT ], weights[ NOUT ];
+   int iin[ NIN ], iout[ NOUT ];
+   double iweights[ NOUT ];
+   int64_t nused, inused;
+   int lbnd_in = 1, ubnd_in = 0;
+   int lbnd_out = 1, ubnd_out = NOUT;
+   int flags = AST__REBININIT | AST__REBINEND;
+   AstMapping *map;
+
+   if( *status != 0 ) return;
+   astBegin;
+
+/* Output pixel 2*i+2 receives "count[i]" inputs, each with value 7*(i+1). */
+   for( int i = 0; i < npix; i++ ) {
+      for( int j = 0; j < count[ i ]; j++ ) {
+         table[ ubnd_in ] = 2*i + 2;
+         in[ ubnd_in ] = 7*( i + 1 );
+         iin[ ubnd_in ] = 7*( i + 1 );
+         ubnd_in++;
+      }
+   }
+   map = (AstMapping *) astLutMap( ubnd_in, table, 1.0, 1.0, " " );
+
+   astRebinSeqD( map, wlim, 1, &lbnd_in, &ubnd_in, in, NULL, AST__NEAREST,
+                 NULL, flags, 0.0, 50, AST__BAD, 1, &lbnd_out, &ubnd_out,
+                 &lbnd_in, &ubnd_in, out, NULL, weights, &nused );
+   astRebinSeqI( map, wlim, 1, &lbnd_in, &ubnd_in, iin, NULL, AST__NEAREST,
+                 NULL, flags, 0.0, 50, INT_MIN, 1, &lbnd_out, &ubnd_out,
+                 &lbnd_in, &ubnd_in, iout, NULL, iweights, &inused );
+
+   for( int k = 0; k < NOUT && *status == 0; k++ ) {
+      int i = ( k - 1 )/2;
+      int good = k % 2 == 1 && i < npix && count[ i ] >= wlim;
+      if( out[ k ] != ( good ? 7.0*( i + 1 ) : AST__BAD ) ||
+          iout[ k ] != ( good ? 7*( i + 1 ) : INT_MIN ) ) {
+         char msg[ 160 ];
+         snprintf( msg, sizeof( msg ), "%d pixels with data, wlim %g: output "
+                   "pixel %d is %g (double) and %d (int), should be %s.", npix,
+                   wlim, k + 1, out[ k ], iout[ k ], good ? "good" : "bad" );
+         fail_msg( status, msg );
+      }
+   }
+   astEnd;
+}
+
+/* Test that output pixels are flagged correctly when few of them receive
+   any data. */
+static void testfew( int *status ) {
+   static const int one[] = { 5 };
+   static const int two[] = { 10, 4 };
+   static const int three[] = { 10, 10, 4 };
+   int bad = 0;
+
+   for( int i = 0; i < 7; i++ ) {
+      int local = 0;
+      if( i == 0 ) fewpixels( 1, one, 0.0, &local );
+      if( i == 1 ) fewpixels( 1, one, 4.5, &local );
+      if( i == 2 ) fewpixels( 1, one, 5.5, &local );
+      if( i == 3 ) fewpixels( 2, two, 0.0, &local );
+      if( i == 4 ) fewpixels( 2, two, 5.0, &local );
+      if( i == 5 ) fewpixels( 3, three, 0.0, &local );
+      if( i == 6 ) fewpixels( 3, three, 5.0, &local );
+      if( local ) bad = 1;
+   }
+   if( bad || !astOK ) {
+      if( *status == 0 ) *status = 1;
+      fail_test( status, "testfew" );
+   }
 }

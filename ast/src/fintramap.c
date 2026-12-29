@@ -47,6 +47,9 @@
 *     15-SEP-1999 (RFWS):
 *        Added a THIS pointer to the external transformation function
 *        used by an IntraMap.
+*     10-DEC-2026 (TIMJ):
+*        Give TRAN a full prototype and call it through a cast via
+*        void (*)( void ).
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -214,7 +217,7 @@ static void TranWrap( void (* tran)( AstMapping *, int, int, const double *[],
                     F77_INTEGER_TYPE *,
                     F77_DOUBLE_TYPE *,
                     F77_INTEGER_TYPE *
-                   )) tran )( INTEGER_ARG(&THIS),
+                   )) (void (*)( void )) tran )( INTEGER_ARG(&THIS),
                               INTEGER_ARG(&NPOINT),
                               INTEGER_ARG(&NCOORD_IN),
                               INTEGER_ARG(&INDIM),
@@ -250,7 +253,7 @@ static void TranWrap( void (* tran)( AstMapping *, int, int, const double *[],
 F77_SUBROUTINE(ast_intrareg)( CHARACTER(NAME),
                               INTEGER(NIN),
                               INTEGER(NOUT),
-                              void (* TRAN)(),
+                              void (* TRAN)( void ),
                               INTEGER(FLAGS),
                               CHARACTER(PURPOSE),
                               CHARACTER(AUTHOR),

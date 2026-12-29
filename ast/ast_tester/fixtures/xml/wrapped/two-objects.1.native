@@ -1,0 +1,5 @@
+ Begin ZoomMap 	# Zoom about the origin
+    Nin = 2 	# Number of input coordinates
+ IsA Mapping 	# Mapping between coordinate systems
+    Zoom = 1.5 	# Zoom factor
+ End ZoomMap

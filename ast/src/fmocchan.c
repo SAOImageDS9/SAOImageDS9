@@ -43,6 +43,8 @@
 *  History:
 *     7-MAY-2019 (DSB):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        Give SOURCE and SINK full prototypes.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -70,8 +72,8 @@ F77_SUBROUTINE(ast_null)( void );
 /* FORTRAN interface functions. */
 /* ============================ */
 /* These functions implement the remainder of the FORTRAN interface. */
-F77_INTEGER_FUNCTION(ast_mocchan)( void (* SOURCE)(),
-                                   void (* SINK)(),
+F77_INTEGER_FUNCTION(ast_mocchan)( void (* SOURCE)( void ),
+                                   void (* SINK)( void ),
                                    CHARACTER(OPTIONS),
                                    INTEGER(STATUS)
                                    TRAIL(OPTIONS) ) {

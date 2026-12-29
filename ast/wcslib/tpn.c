@@ -30,6 +30,8 @@
 *      prj->astPRJrev  Pointer to astTPNrev().
 *      prj->w[ 0 ]     Set to 0.0 if a simple tan projection is required
 *                      (with no polynomial correction). Otherwise, set to 1.0.
+*      prj->w[ 1 ]     Set to 0.0 if the polynomial has no terms above third
+*                      order. Otherwise, set to 1.0.
 *===========================================================================*/
 
 int astTPNset(struct AstPrjPrm *prj)
@@ -65,7 +67,107 @@ int astTPNset(struct AstPrjPrm *prj)
       }
    }
 
+/* Most polynomials are cubic, so see if the higher terms can be skipped. */
+   prj->w[ 1 ] = 0.0;
+   for( m = 12; m < 40; m++ ){
+      if( prj->p[ m ] != 0.0 || prj->p2[ m ] != 0.0 ){
+         prj->w[ 1 ] = 1.0;
+         break;
+      }
+   }
+
    return 0;
+}
+
+/*--------------------------------------------------------------------------*/
+
+/* Evaluate the polynomial correction. */
+
+static void TPNpoly(double x, double y, struct AstPrjPrm *prj, double *xi, double *eta)
+
+{
+   double x2, xy, y2, r, r2, x3, x2y, xy2, y3, r3, x4, x3y, x2y2, xy3, y4,
+          x5, x4y, x3y2, x2y3, xy4, y5, r5, x6, x5y, x4y2, x3y3, x2y4, xy5,
+          y6, x7, x6y, x5y2, x4y3, x3y4, x2y5, xy6, y7, r7, f, g;
+   double *a, *b;
+
+   a = prj->p2;
+   b = prj->p;
+
+   x2 = x*x;
+   xy = x*y;
+   y2 = y*y;
+
+   r2 = x2 + y2;
+   r = sqrt( r2 );
+
+   x3 = x2*x;
+   x2y = x2*y;
+   xy2 = x*y2;
+   y3 = y*y2;
+
+   r3 = r*r2;
+
+   f =    a[0]       + a[1]*x     + a[2]*y     + a[3]*r     + a[4]*x2
+        + a[5]*xy    + a[6]*y2    + a[7]*x3    + a[8]*x2y   + a[9]*xy2
+        + a[10]*y3   + a[11]*r3;
+
+   g =    b[0]       + b[1]*y     + b[2]*x     + b[3]*r     + b[4]*y2
+        + b[5]*xy    + b[6]*x2    + b[7]*y3    + b[8]*xy2   + b[9]*x2y
+        + b[10]*x3   + b[11]*r3;
+
+   if( prj->w[ 1 ] != 0.0 ) {
+      x4 = x3*x;
+      x3y = x3*y;
+      x2y2 = x2*y2;
+      xy3 = x*y3;
+      y4 = y*y3;
+
+      x5 = x4*x;
+      x4y = x4*y;
+      x3y2 = x3*y2;
+      x2y3 = x2*y3;
+      xy4 = x*y4;
+      y5 = y*y4;
+
+      r5 = r3*r2;
+
+      x6 = x5*x;
+      x5y = x5*y;
+      x4y2 = x4*y2;
+      x3y3 = x3*y3;
+      x2y4 = x2*y4;
+      xy5 = x*y5;
+      y6 = y*y5;
+
+      x7 = x6*x;
+      x6y = x6*y;
+      x5y2 = x5*y2;
+      x4y3 = x4*y3;
+      x3y4 = x3*y4;
+      x2y5 = x2*y5;
+      xy6 = x*y6;
+      y7 = y*y6;
+
+      r7 = r5*r2;
+
+      f = f + a[12]*x4   + a[13]*x3y  + a[14]*x2y2
+            + a[15]*xy3  + a[16]*y4   + a[17]*x5   + a[18]*x4y  + a[19]*x3y2
+            + a[20]*x2y3 + a[21]*xy4  + a[22]*y5   + a[23]*r5   + a[24]*x6
+            + a[25]*x5y  + a[26]*x4y2 + a[27]*x3y3 + a[28]*x2y4 + a[29]*xy5
+            + a[30]*y6   + a[31]*x7   + a[32]*x6y  + a[33]*x5y2 + a[34]*x4y3
+            + a[35]*x3y4 + a[36]*x2y5 + a[37]*xy6  + a[38]*y7   + a[39]*r7;
+
+      g = g + b[12]*y4   + b[13]*xy3  + b[14]*x2y2
+            + b[15]*x3y  + b[16]*x4   + b[17]*y5   + b[18]*xy4  + b[19]*x2y3
+            + b[20]*x3y2 + b[21]*x4y  + b[22]*x5   + b[23]*r5   + b[24]*y6
+            + b[25]*xy5  + b[26]*x2y4 + b[27]*x3y3 + b[28]*x4y2 + b[29]*x5y
+            + b[30]*x6   + b[31]*y7   + b[32]*xy6  + b[33]*x2y5 + b[34]*x3y4
+            + b[35]*x4y3 + b[36]*x5y2 + b[37]*x6y  + b[38]*x7   + b[39]*r7;
+   }
+
+   *xi = f;
+   *eta = g;
 }
 
 /*--------------------------------------------------------------------------*/
@@ -76,9 +178,10 @@ int astTPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *xx, doubl
    double r, xi, eta, x2, xy, y2, r2, x3, x2y, xy2, y3, r3, x4, x3y,
           x2y2, xy3, y4, x5, x4y, x3y2, x2y3, xy4, y5, r5, x6, x5y, x4y2,
 	  x3y3, x2y4, xy5, y6, x7, x6y, x5y2, x4y3, x3y4, x2y5, xy6, y7,
-	  r7, tol, f, g, fx, fy, gx, gy, dx, dy, x, y, denom;
+	  r7, tol, atol, f, g, fx, fy, gx, gy, dx, dy, x, y, denom,
+	  corr, dist;
    double *a, *b;
-   int i, ok;
+   int i, ok, uselin;
 
    if (abs(prj->flag) != TPN ) {
       if (astTPNset(prj)) return 1;
@@ -128,9 +231,39 @@ int astTPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *xx, doubl
          }
       }
 
+   /* The linear solution can be a long way from the answer if the higher terms
+      are large. They often are for an image that is far from the reference
+      point, even if the whole correction is small, because the terms cancel
+      each other within the image. Newton's method may then converge to
+      another root of the polynomial. The other guess is the uncorrected
+      position, (xi,eta). If the two differ by more than a tenth of the
+      distance from the reference point, use the uncorrected position if the
+      correction there is less than a quarter of that distance, or if the
+      polynomial takes it closer to the required position than it takes the
+      linear solution. */
+      dist = fabs( xi ) + fabs( eta );
+      if( fabs( x - xi ) + fabs( y - eta ) > 0.1*dist ) {
+         TPNpoly( xi, eta, prj, &f, &g );
+         corr = fabs( f - xi ) + fabs( g - eta );
+         uselin = ( corr >= 0.25*dist );
+         if( uselin ) {
+            TPNpoly( x, y, prj, &f, &g );
+            uselin = ( fabs( f - xi ) + fabs( g - eta ) <= corr );
+         }
+
+         if( !uselin ) {
+            x = xi;
+            y = eta;
+         }
+      }
+
 /* Iterate up to 50 times, until the required relative accuracy is
-   achieved. */
+   achieved. A coordinate that should be zero is only ever found to be some
+   rounding error, so there is also an absolute limit on the step. The error
+   that remains after a step this small is negligible, since each step roughly
+   squares it. */
       tol = 1.0E-5;
+      atol = 1.0E-12*prj->r0;
       ok = 0;
       for (i = 0; i < 50; i++) {
 
@@ -149,102 +282,117 @@ int astTPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *xx, doubl
 
          r3 = r*r2;
 
-         x4 = x3*x;
-         x3y = x3*y;
-         x2y2 = x2*y2;
-         xy3 = x*y3;
-         y4 = y*y3;
-
-         x5 = x4*x;
-         x4y = x4*y;
-         x3y2 = x3*y2;
-         x2y3 = x2*y3;
-         xy4 = x*y4;
-         y5 = y*y4;
-
-         r5 = r3*r2;
-
-         x6 = x5*x;
-         x5y = x5*y;
-         x4y2 = x4*y2;
-         x3y3 = x3*y3;
-         x2y4 = x2*y4;
-         xy5 = x*y5;
-         y6 = y*y5;
-
-         x7 = x6*x;
-         x6y = x6*y;
-         x5y2 = x5*y2;
-         x4y3 = x4*y3;
-         x3y4 = x3*y4;
-         x2y5 = x2*y5;
-         xy6 = x*y6;
-         y7 = y*y6;
-
-         r7 = r5*r2;
-
 /* Get the xi and eta models corresponding to the current x and y values */
          f =   a[0]       + a[1]*x     + a[2]*y     + a[3]*r     + a[4]*x2
               + a[5]*xy    + a[6]*y2    + a[7]*x3    + a[8]*x2y   + a[9]*xy2
-              + a[10]*y3   + a[11]*r3   + a[12]*x4   + a[13]*x3y  + a[14]*x2y2
-              + a[15]*xy3  + a[16]*y4   + a[17]*x5   + a[18]*x4y  + a[19]*x3y2
-              + a[20]*x2y3 + a[21]*xy4  + a[22]*y5   + a[23]*r5   + a[24]*x6
-              + a[25]*x5y  + a[26]*x4y2 + a[27]*x3y3 + a[28]*x2y4 + a[29]*xy5
-              + a[30]*y6   + a[31]*x7   + a[32]*x6y  + a[33]*x5y2 + a[34]*x4y3
-              + a[35]*x3y4 + a[36]*x2y5 + a[37]*xy6  + a[38]*y7   + a[39]*r7;
+              + a[10]*y3   + a[11]*r3;
 
          g =  b[0]       + b[1]*y     + b[2]*x     + b[3]*r     + b[4]*y2
               + b[5]*xy    + b[6]*x2    + b[7]*y3    + b[8]*xy2   + b[9]*x2y
-              + b[10]*x3   + b[11]*r3   + b[12]*y4   + b[13]*xy3  + b[14]*x2y2
-              + b[15]*x3y  + b[16]*x4   + b[17]*y5   + b[18]*xy4  + b[19]*x2y3
-              + b[20]*x3y2 + b[21]*x4y  + b[22]*x5   + b[23]*r5   + b[24]*y6
-              + b[25]*xy5  + b[26]*x2y4 + b[27]*x3y3 + b[28]*x4y2 + b[29]*x5y
-              + b[30]*x6   + b[31]*y7   + b[32]*xy6  + b[33]*x2y5 + b[34]*x3y4
-              + b[35]*x4y3 + b[36]*x5y2 + b[37]*x6y  + b[38]*x7   + b[39]*r7;
+              + b[10]*x3   + b[11]*r3;
 
 /* Partial derivative of xi wrt x... */
          fx = a[1]         + a[3]*( (r!=0.0)?(x/r):0.0 ) + 2*a[4]*x +
               a[5]*y       + 3*a[7]*x2    + 2*a[8]*xy    + a[9]*y2 +
-              3*a[11]*r*x  + 4*a[12]*x3   + 3*a[13]*x2y  + 2*a[14]*xy2  +
-	      a[15]*y3     + 5*a[17]*x4   + 4*a[18]*x3y  + 3*a[19]*x2y2 +
-	      2*a[20]*xy3  + a[21]*y4     + 5*a[23]*r3*x + 6*a[24]*x5  +
-              5*a[25]*x4y  + 4*a[26]*x3y2 + 3*a[27]*x2y3 + 2*a[28]*xy4  +
-	      a[29]*y5     + 7*a[31]*x6   + 6*a[32]*x5y  + 5*a[33]*x4y2 +
-              4*a[34]*x3y3 + 3*a[35]*x2y4 + 2*a[36]*xy5  + a[37]*y6 +
-              7*a[39]*r5*x;
+              3*a[11]*r*x;
 
 /* Partial derivative of xi wrt y... */
          fy = a[2]         + a[3]*( (r!=0.0)?(y/r):0.0 ) + a[5]*x +
               2*a[6]*y     + a[8]*x2      + 2*a[9]*xy    + 3*a[10]*y2 +
-	      3*a[11]*r*y  + a[13]*x3     + 2*a[14]*x2y  + 3*a[15]*xy2 +
-	      4*a[16]*y3   + a[18]*x4     + 2*a[19]*x3y  + 3*a[20]*x2y2 +
-	      4*a[21]*xy3  + 5*a[22]*y4   + 5*a[23]*r3*y + a[25]*x5 +
-	      2*a[26]*x4y  + 3*a[27]*x3y2 + 4*a[28]*x2y3 + 5*a[29]*xy4 +
-              6*a[30]*y5   + a[32]*x6     + 2*a[33]*x5y  + 3*a[34]*x4y2 +
-              4*a[35]*x3y3 + 5*a[36]*x2y4 + 6*a[37]*xy5  + 7*a[38]*y6 +
-              7*a[39]*r5*y;
+              3*a[11]*r*y;
 
 /* Partial derivative of eta wrt x... */
          gx = b[2]         + b[3]*( (r!=0.0)?(x/r):0.0 ) + b[5]*y +
               2*b[6]*x     + b[8]*y2      + 2*b[9]*xy    + 3*b[10]*x2 +
-	      3*b[11]*r*x  + b[13]*y3     + 2*b[14]*xy2  + 3*b[15]*x2y +
-	      4*b[16]*x3   + b[18]*y4     + 2*b[19]*xy3  + 3*b[20]*x2y2 +
-	      4*b[21]*x3y  + 5*b[22]*x4   + 5*b[23]*r3*x + b[25]*y5 +
-	      2*b[26]*xy4  + 3*b[27]*x2y3 + 4*b[28]*x3y2 + 5*b[29]*x4y +
-	      6*b[30]*x5   + b[32]*y6     + 2*b[33]*xy5  + 3*b[34]*x2y4 +
-	      4*b[35]*x3y3 + 5*b[36]*x4y2 + 6*b[37]*x5y  + 7*b[38]*x6 +
-	      7*b[39]*r5*x;
+              3*b[11]*r*x;
 
 /* Partial derivative of eta wrt y... */
          gy = b[1]         + b[3]*( (r!=0.0)?(y/r):0.0 ) + 2*b[4]*y +
               b[5]*x       + 3*b[7]*y2    + 2*b[8]*xy    + b[9]*x2 +
-              3*b[11]*r*y  + 4*b[12]*y3   + 3*b[13]*xy2  + 2*b[14]*x2y  +
-	      b[15]*x3     + 5*b[17]*y4   + 4*b[18]*xy3  + 3*b[19]*x2y2 +
-	      2*b[20]*x3y  + b[21]*x4     + 5*b[23]*r3*y + 6*b[24]*y5  +
-	      5*b[25]*xy4  + 4*b[26]*x2y3 + 3*b[27]*x3y2 + 2*b[28]*x4y  +
-	      b[29]*x5     + 7*b[31]*y6   + 6*b[32]*xy5  + 5*b[33]*x2y4 +
-	      4*b[34]*x3y3 + 3*b[35]*x4y2 + 2*b[36]*x5y  + b[37]*x6     +
-              7*b[39]*r5*y;
+              3*b[11]*r*y;
+
+/* Add the terms above third order, if there are any. */
+         if( prj->w[ 1 ] != 0.0 ) {
+            x4 = x3*x;
+            x3y = x3*y;
+            x2y2 = x2*y2;
+            xy3 = x*y3;
+            y4 = y*y3;
+
+            x5 = x4*x;
+            x4y = x4*y;
+            x3y2 = x3*y2;
+            x2y3 = x2*y3;
+            xy4 = x*y4;
+            y5 = y*y4;
+
+            r5 = r3*r2;
+
+            x6 = x5*x;
+            x5y = x5*y;
+            x4y2 = x4*y2;
+            x3y3 = x3*y3;
+            x2y4 = x2*y4;
+            xy5 = x*y5;
+            y6 = y*y5;
+
+            x7 = x6*x;
+            x6y = x6*y;
+            x5y2 = x5*y2;
+            x4y3 = x4*y3;
+            x3y4 = x3*y4;
+            x2y5 = x2*y5;
+            xy6 = x*y6;
+            y7 = y*y6;
+
+            r7 = r5*r2;
+
+            f = f + a[12]*x4   + a[13]*x3y  + a[14]*x2y2
+                  + a[15]*xy3  + a[16]*y4   + a[17]*x5   + a[18]*x4y  + a[19]*x3y2
+                  + a[20]*x2y3 + a[21]*xy4  + a[22]*y5   + a[23]*r5   + a[24]*x6
+                  + a[25]*x5y  + a[26]*x4y2 + a[27]*x3y3 + a[28]*x2y4 + a[29]*xy5
+                  + a[30]*y6   + a[31]*x7   + a[32]*x6y  + a[33]*x5y2 + a[34]*x4y3
+                  + a[35]*x3y4 + a[36]*x2y5 + a[37]*xy6  + a[38]*y7   + a[39]*r7;
+
+            g = g + b[12]*y4   + b[13]*xy3  + b[14]*x2y2
+                  + b[15]*x3y  + b[16]*x4   + b[17]*y5   + b[18]*xy4  + b[19]*x2y3
+                  + b[20]*x3y2 + b[21]*x4y  + b[22]*x5   + b[23]*r5   + b[24]*y6
+                  + b[25]*xy5  + b[26]*x2y4 + b[27]*x3y3 + b[28]*x4y2 + b[29]*x5y
+                  + b[30]*x6   + b[31]*y7   + b[32]*xy6  + b[33]*x2y5 + b[34]*x3y4
+                  + b[35]*x4y3 + b[36]*x5y2 + b[37]*x6y  + b[38]*x7   + b[39]*r7;
+
+            fx = fx + 4*a[12]*x3   + 3*a[13]*x2y  + 2*a[14]*xy2  +
+                 a[15]*y3     + 5*a[17]*x4   + 4*a[18]*x3y  + 3*a[19]*x2y2 +
+                 2*a[20]*xy3  + a[21]*y4     + 5*a[23]*r3*x + 6*a[24]*x5  +
+                 5*a[25]*x4y  + 4*a[26]*x3y2 + 3*a[27]*x2y3 + 2*a[28]*xy4  +
+                 a[29]*y5     + 7*a[31]*x6   + 6*a[32]*x5y  + 5*a[33]*x4y2 +
+                 4*a[34]*x3y3 + 3*a[35]*x2y4 + 2*a[36]*xy5  + a[37]*y6 +
+                 7*a[39]*r5*x;
+
+            fy = fy + a[13]*x3     + 2*a[14]*x2y  + 3*a[15]*xy2 +
+                 4*a[16]*y3   + a[18]*x4     + 2*a[19]*x3y  + 3*a[20]*x2y2 +
+                 4*a[21]*xy3  + 5*a[22]*y4   + 5*a[23]*r3*y + a[25]*x5 +
+                 2*a[26]*x4y  + 3*a[27]*x3y2 + 4*a[28]*x2y3 + 5*a[29]*xy4 +
+                 6*a[30]*y5   + a[32]*x6     + 2*a[33]*x5y  + 3*a[34]*x4y2 +
+                 4*a[35]*x3y3 + 5*a[36]*x2y4 + 6*a[37]*xy5  + 7*a[38]*y6 +
+                 7*a[39]*r5*y;
+
+            gx = gx + b[13]*y3     + 2*b[14]*xy2  + 3*b[15]*x2y +
+                 4*b[16]*x3   + b[18]*y4     + 2*b[19]*xy3  + 3*b[20]*x2y2 +
+                 4*b[21]*x3y  + 5*b[22]*x4   + 5*b[23]*r3*x + b[25]*y5 +
+                 2*b[26]*xy4  + 3*b[27]*x2y3 + 4*b[28]*x3y2 + 5*b[29]*x4y +
+                 6*b[30]*x5   + b[32]*y6     + 2*b[33]*xy5  + 3*b[34]*x2y4 +
+                 4*b[35]*x3y3 + 5*b[36]*x4y2 + 6*b[37]*x5y  + 7*b[38]*x6 +
+                 7*b[39]*r5*x;
+
+            gy = gy + 4*b[12]*y3   + 3*b[13]*xy2  + 2*b[14]*x2y  +
+                 b[15]*x3     + 5*b[17]*y4   + 4*b[18]*xy3  + 3*b[19]*x2y2 +
+                 2*b[20]*x3y  + b[21]*x4     + 5*b[23]*r3*y + 6*b[24]*y5  +
+                 5*b[25]*xy4  + 4*b[26]*x2y3 + 3*b[27]*x3y2 + 2*b[28]*x4y  +
+                 b[29]*x5     + 7*b[31]*y6   + 6*b[32]*xy5  + 5*b[33]*x2y4 +
+                 4*b[34]*x3y3 + 3*b[35]*x4y2 + 2*b[36]*x5y  + b[37]*x6     +
+                 7*b[39]*r5*y;
+         }
 
 /* Calculate new x and y values. */
          f = f - xi;
@@ -255,7 +403,8 @@ int astTPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *xx, doubl
          y += dy;
 
 /* Check if convergence has been achieved. */
-         if( fabs(dx) <= tol*fabs(x) && fabs(dy) <= tol*fabs(y) ) {
+         if( fabs(dx) <= tol*fabs(x) + atol &&
+             fabs(dy) <= tol*fabs(y) + atol ) {
             ok = 1;
             break;
          }
@@ -277,11 +426,7 @@ int astTPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *xx, doubl
 int astTPNrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
-   double r, xi, eta, x2, xy, y2, r2, x3, x2y, xy2, y3, r3, x4, x3y,
-          x2y2, xy3, y4, x5, x4y, x3y2, x2y3, xy4, y5, r5, x6, x5y, x4y2,
-	  x3y3, x2y4, xy5, y6, x7, x6y, x5y2, x4y3, x3y4, x2y5, xy6, y7,
-	  r7;
-   double *a, *b;
+   double r, xi, eta;
 
    if (abs(prj->flag) != TPN ) {
       if (astTPNset(prj)) return 1;
@@ -294,74 +439,7 @@ int astTPNrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *th
 
    /* Tan with polynomial corrections. */
    } else {
-      x2 = x*x;
-      xy = x*y;
-      y2 = y*y;
-
-      r2 = x2 + y2;
-      r = sqrt( r2 );
-
-      x3 = x2*x;
-      x2y = x2*y;
-      xy2 = x*y2;
-      y3 = y*y2;
-
-      r3 = r*r2;
-
-      x4 = x3*x;
-      x3y = x3*y;
-      x2y2 = x2*y2;
-      xy3 = x*y3;
-      y4 = y*y3;
-
-      x5 = x4*x;
-      x4y = x4*y;
-      x3y2 = x3*y2;
-      x2y3 = x2*y3;
-      xy4 = x*y4;
-      y5 = y*y4;
-
-      r5 = r3*r2;
-
-      x6 = x5*x;
-      x5y = x5*y;
-      x4y2 = x4*y2;
-      x3y3 = x3*y3;
-      x2y4 = x2*y4;
-      xy5 = x*y5;
-      y6 = y*y5;
-
-      x7 = x6*x;
-      x6y = x6*y;
-      x5y2 = x5*y2;
-      x4y3 = x4*y3;
-      x3y4 = x3*y4;
-      x2y5 = x2*y5;
-      xy6 = x*y6;
-      y7 = y*y6;
-
-      r7 = r5*r2;
-
-      a = prj->p2;
-      xi =   a[0]       + a[1]*x     + a[2]*y     + a[3]*r     + a[4]*x2
-           + a[5]*xy    + a[6]*y2    + a[7]*x3    + a[8]*x2y   + a[9]*xy2
-           + a[10]*y3   + a[11]*r3   + a[12]*x4   + a[13]*x3y  + a[14]*x2y2
-           + a[15]*xy3  + a[16]*y4   + a[17]*x5   + a[18]*x4y  + a[19]*x3y2
-           + a[20]*x2y3 + a[21]*xy4  + a[22]*y5   + a[23]*r5   + a[24]*x6
-           + a[25]*x5y  + a[26]*x4y2 + a[27]*x3y3 + a[28]*x2y4 + a[29]*xy5
-           + a[30]*y6   + a[31]*x7   + a[32]*x6y  + a[33]*x5y2 + a[34]*x4y3
-           + a[35]*x3y4 + a[36]*x2y5 + a[37]*xy6  + a[38]*y7   + a[39]*r7;
-
-      b = prj->p;
-      eta =  b[0]       + b[1]*y     + b[2]*x     + b[3]*r     + b[4]*y2
-           + b[5]*xy    + b[6]*x2    + b[7]*y3    + b[8]*xy2   + b[9]*x2y
-           + b[10]*x3   + b[11]*r3   + b[12]*y4   + b[13]*xy3  + b[14]*x2y2
-           + b[15]*x3y  + b[16]*x4   + b[17]*y5   + b[18]*xy4  + b[19]*x2y3
-           + b[20]*x3y2 + b[21]*x4y  + b[22]*x5   + b[23]*r5   + b[24]*y6
-           + b[25]*xy5  + b[26]*x2y4 + b[27]*x3y3 + b[28]*x4y2 + b[29]*x5y
-           + b[30]*x6   + b[31]*y7   + b[32]*xy6  + b[33]*x2y5 + b[34]*x3y4
-           + b[35]*x4y3 + b[36]*x5y2 + b[37]*x6y  + b[38]*x7   + b[39]*r7;
-
+      TPNpoly( x, y, prj, &xi, &eta );
    }
 
    /* Now do the tan projection */

@@ -25,8 +25,9 @@ The two directories with actual DS9-specific application code are:
 
 This checkout is the `asdf_support` branch, adding native ASDF/GWCS reading to DS9.
 **Read `TODO_ASDF.md`'s "Current state — read this first" section at the top before doing
-anything on this project.** It carries what works, the eleven upstream AST bugs (eight patched locally
-patched locally), the open items in priority order, and the failure modes that are
+anything on this project.** It carries what works, the eleven upstream AST bugs (all fixed in
+AST 9.7.0, which `ast/` now vendors unmodified, except 8, the unrecognized astropy frames, and 9,
+a limitation), the open items in priority order, and the failure modes that are
 expensive to rediscover — chiefly that almost every GWCS problem presents identically as
 "no WCS", so bisecting to a bare `transform: identity` fixture is the fastest diagnosis.
 

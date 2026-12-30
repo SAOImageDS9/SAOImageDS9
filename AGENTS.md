@@ -6,8 +6,9 @@ possible instead of rebuilding everything from scratch.
 
 **Working on the native ASDF support?** Read `TODO_ASDF.md`'s "Current state —
 read this first" section at the top before anything else. It carries what
-works, the eleven upstream AST bugs (eight patched locally in
-`ast/src/yamlchan.c`), the open items in priority order, and the failure
+works, the eleven upstream AST bugs (all fixed in AST 9.7.0, now vendored
+unmodified, except 8, the unrecognized astropy frames, and 9, a limitation),
+the open items in priority order, and the failure
 modes that cost the most to rediscover. `Tests/` is a separate git repo.
 
 ## Rebuilding after code changes

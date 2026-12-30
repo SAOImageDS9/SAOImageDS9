@@ -623,6 +623,13 @@ WCS.</li>
 ignored the <code>EQUINOX</code> of ecliptic headers it read, so a
 B1950 ecliptic image mapped the same as a J2000 one (a fix backported
 from AST 9.6.0).</li>
+<li>A header that gives the native coordinates of the reference point
+(<code>PV1_1</code>/<code>PV1_2</code> on the longitude axis) without
+<code>PV1_0</code> now maps as the FITS standard and WCSLIB (astropy)
+say. DS9 ignored these keywords, so such images were drawn at the wrong
+sky position (from AST 9.7.0). The default <code>LONPOLE</code> now
+also includes <code>PV1_1</code>, as in version 4.0 of the FITS
+Standard.</li>
 </ul>
 <h3 id="files-contours-and-pdf-output">Files, contours and PDF
 output</h3>

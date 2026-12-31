@@ -48,6 +48,8 @@ proc TBLGetURLFinish {varname token} {
     upvar #0 $varname var
     global $varname
 
+    set nn [HTTPRedirectTake $varname]
+
     if {!($var(active))} {
 	ARCancelled $varname
 	return
@@ -95,6 +97,10 @@ proc TBLGetURLFinish {varname token} {
 		    http::cleanup $token
 		    unset var(token)
 
+		    if {![HTTPRedirectOK $varname $nn]} {
+			TBLError $varname [HTTPRedirectMsg $value]
+			return
+		    }
 		    eval [list $var(proc,load) $varname $value $var(qq)]
 		}
 	    }

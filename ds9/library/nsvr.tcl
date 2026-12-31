@@ -100,6 +100,8 @@ proc NSVRGetURLFinish {varname token} {
     upvar #0 $varname var
     global $varname
 
+    set nn [HTTPRedirectTake $varname]
+
     global debug
     if {$debug(tcl,image)} {
 	puts stderr "NSVRGetURLFinish $varname"
@@ -144,6 +146,14 @@ proc NSVRGetURLFinish {varname token} {
 		    # clean up and resubmit
 		    http::cleanup $token
 		    unset var(token)
+
+		    if {![HTTPRedirectOK $varname $nn]} {
+			ARError $varname [HTTPRedirectMsg $value]
+			if {$var(sync)} {
+			    Error [HTTPRedirectMsg $value]
+			}
+			return
+		    }
 
 		    # strip query from url
 		    set value [lindex [split $value {?}] 0]

@@ -442,6 +442,7 @@ proc AVMWriteDebug {msg} {
 # The XMP packet for a saveimage grab, UTF-8 encoded, or {}.
 # Call right after the grab: the WCS is read from the current view.
 proc AVMSaveImagePacket {ph} {
+    set saved [AVMErrorSave]
     if {[catch {
 	set wcs [AVMSaveImageWCS $ph]
 	if {$wcs == {}} {
@@ -456,8 +457,9 @@ proc AVMSaveImagePacket {ph} {
 	}
     } err]} {
 	AVMWriteDebug "no AVM: $err"
-	return {}
+	set packet {}
     }
+    AVMErrorRestore $saved
     return $packet
 }
 
@@ -467,9 +469,26 @@ proc AVMEmbedFile {fn format packet} {
     if {$packet == {}} {
 	return
     }
+    set saved [AVMErrorSave]
     if {[catch {AVMEmbedFileTry $fn $format $packet} err]} {
 	AVMWriteDebug "no AVM in $fn: $err"
     }
+    AVMErrorRestore $saved
+}
+
+# AVM is best effort: its failures are caught and the image is saved
+# without it. But xpa reports any errorInfo as a failure, so a caught
+# error must not leave one behind. Put errorInfo/errorCode back.
+proc AVMErrorSave {} {
+    global errorInfo errorCode
+    return [list \
+		[expr {[info exists errorInfo] ? $errorInfo : {}}] \
+		[expr {[info exists errorCode] ? $errorCode : {}}]]
+}
+
+proc AVMErrorRestore {saved} {
+    global errorInfo errorCode
+    lassign $saved errorInfo errorCode
 }
 
 proc AVMEmbedFileTry {fn format packet} {
@@ -492,8 +511,11 @@ proc AVMEmbedFileTry {fn format packet} {
 	puts -nonewline $ch $data
 	close $ch
 	set ch {}
-	catch {file attributes $tmpfn \
-		   -permissions [file attributes $fn -permissions]}
+	# -permissions exists only on unix
+	if {$::tcl_platform(platform) == {unix}} {
+	    catch {file attributes $tmpfn \
+		       -permissions [file attributes $fn -permissions]}
+	}
 	file rename -force $tmpfn $fn
 	set tmpfn {}
     } finally {

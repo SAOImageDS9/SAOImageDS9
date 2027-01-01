@@ -1,0 +1,2 @@
+AST__BADIN
+astRead(StcsChan): Expected the position angle value for an Ellipse, but found '' in an STC-S description: 'Ellipse ICRS 10 20 4 6'.

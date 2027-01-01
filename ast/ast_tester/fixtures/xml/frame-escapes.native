@@ -1,0 +1,8 @@
+ Begin Frame 	# Coordinate system description
+    Title = "Flux < 1 & ""Q"" > 'U'" 	# Title of coordinate system
+    Naxes = 1 	# Number of coordinate axes
+#   Lbl1 = "Axis 1" 	# Label for axis 1
+    Ax1 = 	# Axis number 1
+       Begin Axis 	# Coordinate axis
+       End Axis
+ End Frame

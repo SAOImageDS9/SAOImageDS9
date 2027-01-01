@@ -1,0 +1,11 @@
+<ast:SpecFrame xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Naxes" value="1"/>
+   <ast:_attribute name="System" value="FREQ"/>
+   <ast:Axis label="Ax1">
+      <ast:_attribute name="Unit" value="GHz"/>
+   </ast:Axis>
+   <ast:_isa class="Frame"/>
+   <ast:_attribute name="SoR" value="LSRK"/>
+   <ast:_attribute name="RstFrq" value="345800000000"/>
+   <ast:_attribute name="UFreq" value="GHz"/>
+</ast:SpecFrame>

@@ -1,0 +1,2 @@
+AST__XMLWF
+astRead(XmlChan): End of XML input text reached whilst reading the content of element <Frame xmlns="http://www.starlink.ac.uk/ast/xml/">.

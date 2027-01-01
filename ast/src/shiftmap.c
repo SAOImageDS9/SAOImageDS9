@@ -60,6 +60,19 @@ f     The ShiftMap class does not define any new routines beyond those
 *        Added protected method astGetShifts
 *      20-AUG-2020 (DSB):
 *        Avoid possible segfault in MapMerge.
+*     11-NOV-2026 (TIMJ):
+*        astLoadShiftMap now checks that the numbers of inputs and outputs read
+*        from a dump are equal. The transformation read or wrote beyond the
+*        coordinate arrays otherwise.
+*     21-NOV-2026 (TIMJ):
+*        In astEqual, compare the shifts with astEQUALREL. A shift carries
+*        the units of its axis, so it may be far smaller than the absolute
+*        floor of 1.0E-12 used by astEQUAL, which found shifts of 1.5E-14
+*        and 2.5E-14 equal.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -115,12 +128,10 @@ static AstPointSet *(* parent_transform)( AstMapping *, AstPointSet *, int, AstP
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(ShiftMap)
+astMAKE_INITGLOBALS(ShiftMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(ShiftMap,Class_Init)
@@ -239,7 +250,7 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
          if( astGetInvert( this ) == astGetInvert( that ) ) {
             result = 1;
             for( i = 0; i < nin; i++ ) {
-               if( !astEQUAL( this->shift[ i ], that->shift[ i ] ) ) {
+               if( !astEQUALREL( this->shift[ i ], that->shift[ i ] ) ) {
                   result = 0;
                   break;
                }
@@ -251,7 +262,7 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 
             result = 1;
             for( i = 0; i < nin; i++ ) {
-               if( !astEQUAL( this->shift[ i ], -(that->shift[ i ] ) ) ) {
+               if( !astEQUALREL( this->shift[ i ], -(that->shift[ i ] ) ) ) {
                   result = 0;
                   break;
                }
@@ -489,10 +500,10 @@ void astInitShiftMapVtab_(  AstShiftMapVtab *vtab, const char *name, int *status
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1700,6 +1711,11 @@ AstShiftMap *astLoadShiftMap_( void *mem, size_t size,
          (new->shift)[ axis ] = astReadDouble( channel, buff, 0.0 );
       }
    }
+
+/* A ShiftMap has the same number of outputs as inputs, and the transformation
+   relies on this. The numbers read from the dump by the parent Mapping
+   loader are not otherwise constrained, so check them. */
+   astCheckLoadedCoords( new, name, astGetNin( new ), astGetNin( new ) );
 
 /* If an error occurred, clean up by deleting the new ShiftMap. */
    if ( !astOK ) new = astDelete( new );

@@ -80,6 +80,20 @@ f     The SelectorMap class does not define any new routines beyond those
 *     18-MAY-2006 (DSB):
 *        - Change logic for detecting interior points in function Transform.
 *        - Added BADVAL to contructor argument list.
+*     7-OCT-2026 (TIMJ):
+*        Equal requires the same number of Regions and the same bad value,
+*        where it required either, and so compared a SelectorMap holding
+*        fewer Regions equal to one holding more, or read beyond the shorter
+*        list of Regions.
+*     11-NOV-2026 (TIMJ):
+*        astLoadSelectorMap now checks that each object read from a dump as
+*        one of its Regions is a Region, that there is at least one, and
+*        that the SelectorMap has an input for each of their axes and a
+*        single output.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -133,12 +147,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(SelectorMap)
+astMAKE_INITGLOBALS(SelectorMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(SelectorMap,Class_Init)
@@ -249,7 +261,7 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 
 /* Check they contain the same number of Regions, and have the same badval. */
          nreg = this->nreg;
-         if( that->nreg == nreg ||
+         if( that->nreg == nreg &&
              astEQUAL( that->badval, this->badval) ) {
 
 /* Loop over the Regions, breaking as soon as two unequal Regions are
@@ -408,15 +420,15 @@ void astInitSelectorMapVtab_(  AstSelectorMapVtab *vtab, const char *name, int *
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1780,6 +1792,16 @@ AstSelectorMap *astLoadSelectorMap_( void *mem, size_t size,
       while( astOK ) {
          sprintf( buf, "reg%d", i + 1 );
          reg = astReadObject( channel, buf, NULL );
+
+/* Each object is used as a Region without further checks, so report an
+   error if it is anything else. */
+         if( reg && !astIsARegion( reg ) ) {
+            astError( AST__LDERR, "astLoad(%s): Region number %d read for a "
+                      "%s is a %s, which is not a Region.", status, name,
+                      i + 1, name, astGetClass( reg ) );
+            reg = astAnnul( reg );
+         }
+
          if( reg ) {
             new->reg = astGrow( new->reg, i + 1, sizeof( AstRegion *) );
             if( astOK ) {
@@ -1801,10 +1823,21 @@ AstSelectorMap *astLoadSelectorMap_( void *mem, size_t size,
          }
       }
 
-      fs = astAnnul( fs );
+      if( fs ) fs = astAnnul( fs );
 
 /* Number of Regions. */
       new->nreg = i;
+
+/* There must be at least one Region. A SelectorMap has an input for each
+   axis of its Regions and a single output, and the transformation relies
+   on this, so check the numbers read from the dump by the parent Mapping
+   loader. */
+      if( astOK && new->nreg < 1 ) {
+         astError( AST__LDERR, "astLoad(%s): No Regions were read for a %s.",
+                   status, name, name );
+      }
+      astCheckLoadedCoords( new, name,
+                            astOK ? astGetNin( new->reg[ 0 ] ) : 0, 1 );
 
 
 /* BadVal. */

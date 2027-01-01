@@ -83,13 +83,12 @@ double palDat ( double dju ) {
   int iy;
   int im;
   int id;
-  int status;
   double fd;
   double deltat;
 
   eraJd2cal( PAL__MJD0, dju,
              &iy, &im, &id, &fd );
 
-  status = eraDat( iy, im, id, fd, &deltat );
+  eraDat( iy, im, id, fd, &deltat );
   return deltat;
 }

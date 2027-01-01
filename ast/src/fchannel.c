@@ -50,6 +50,11 @@
 *     13-NOV-2003 (DSB):
 *        Made SourceWrap and SinkWrap into protected functions rather
 *        than private functions, so that they can be used in fxmlchan.c
+*     10-DEC-2026 (TIMJ):
+*        Give the SOURCE and SINK arguments of AST_CHANNEL a full prototype
+*        and call the source function through a cast via void (*)( void ).
+*        AST_GETLINE and AST_PUTLINE: compare character counts as unsigned
+*        values.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -135,7 +140,7 @@ f--
    GENPTR_INTEGER(L)
 
 /* Local Variables: */
-   int i;                        /* Loop counter for characters */
+   size_t i;                      /* Loop counter for characters */
 
 /* Set the error context and watch the STATUS value. */
    astAt( "AST_GETLINE", NULL, 0 );
@@ -230,7 +235,7 @@ f--
    is not negative, limit the number of characters to the length of
    the character variable supplied. */
       if ( l >= 0 ) {
-         if ( l > LINE_length ) l = LINE_length;
+         if ( (size_t) l > LINE_length ) l = LINE_length;
 
 /* Create a dynamic string and fill it with the incoming data. Store
    the resulting pointer, which will be picked up by the SourceWrap
@@ -356,7 +361,8 @@ char *astSourceWrap_( const char *(* source)( void ), int *status ) {
    subroutine and then invoke it. Transfer the AST error status to and
    from the subroutine's error status argument. */
    STATUS = astStatus;
-   ( *(void (*)( F77_INTEGER_TYPE * )) source )( INTEGER_ARG(&STATUS) );
+   ( *(void (*)( F77_INTEGER_TYPE * )) (void (*)( void )) source )(
+      INTEGER_ARG(&STATUS) );
    astSetStatus( STATUS );
 
 /* This should result in a pointer to a dynamic string containing the
@@ -376,8 +382,8 @@ char *astSourceWrap_( const char *(* source)( void ), int *status ) {
 /* FORTRAN interface functions. */
 /* ============================ */
 /* These functions implement the remainder of the FORTRAN interface. */
-F77_INTEGER_FUNCTION(ast_channel)( void (* SOURCE)(),
-                                   void (* SINK)(),
+F77_INTEGER_FUNCTION(ast_channel)( void (* SOURCE)( void ),
+                                   void (* SINK)( void ),
                                    CHARACTER(OPTIONS),
                                    INTEGER(STATUS)
                                    TRAIL(OPTIONS) ) {

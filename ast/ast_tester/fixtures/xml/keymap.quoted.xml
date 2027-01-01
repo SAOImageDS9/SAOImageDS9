@@ -1,0 +1,28 @@
+<KeyMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Map of key/value pairs-->
+   <_attribute name="MapSz" value="16" desc="Size of hash table"/>
+   <_attribute name="MemCnt" value="10" desc="Total member count"/>
+   <_attribute name="Key1" quoted="true" value="D" desc="Item name"/>
+   <_attribute name="Typ1" value="2" desc="Item data type (double)"/>
+   <_attribute name="Val1" value="1.5" desc="Item value"/>
+   <_attribute name="Key2" quoted="true" value="I" desc="Item name"/>
+   <_attribute name="Typ2" value="1" desc="Item data type (int)"/>
+   <_attribute name="Val2" value="3" desc="Item value"/>
+   <_attribute name="Key3" quoted="true" value="O" desc="Item name"/>
+   <_attribute name="Typ3" value="4" desc="Item data type (AST Object)"/>
+   <ZoomMap label="Val3" desc="Item value">
+      <!--Zoom about the origin-->
+      <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <_attribute name="Zoom" value="2" desc="Zoom factor"/>
+   </ZoomMap>
+   <_attribute name="Key4" quoted="true" value="S" desc="Item name"/>
+   <_attribute name="Typ4" value="3" desc="Item data type (string)"/>
+   <_attribute name="Val4" quoted="true" value="text" desc="Item value"/>
+   <_attribute name="Key5" quoted="true" value="V" desc="Item name"/>
+   <_attribute name="Typ5" value="2" desc="Item data type (double)"/>
+   <_attribute name="Nel5" value="3" desc="Vector length"/>
+   <_attribute name="V5_1" value="1" desc="Item values"/>
+   <_attribute name="V5_2" value="2"/>
+   <_attribute name="V5_3" value="3"/>
+</KeyMap>

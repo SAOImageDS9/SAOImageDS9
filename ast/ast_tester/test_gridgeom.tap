@@ -1,0 +1,52 @@
+#!/bin/sh
+# TAP producer for the grid geometry tests.
+#
+# Runs testgridgeom on each row of fixtures/plot/geometry.txt (the same
+# manifest the CMake suite reads).  The program draws the grid, checks every
+# line against the Mapping and decides pass or fail itself according to the
+# row's level, so this script only reports its exit status, echoing its output
+# as TAP comments when it fails.
+#
+# Emits TAP so automake reports one result per row.
+srcdir=${srcdir:-.}
+# Fixture paths in the manifest are relative to the fixture root.
+fixtures=${srcdir}/fixtures
+data=${fixtures}/plot/geometry.txt
+
+trim() {
+    printf '%s' "$1" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//'
+}
+
+# TAP plan: the number of data (non-blank, non-comment) lines.
+echo "1..$(grep -cvE '^[[:blank:]]*(#|$)' "$data")"
+
+idx=0
+while IFS='|' read -r name head attr fattr box level rest; do
+    name=$(trim "$name")
+    case $name in ''|'#'*) continue ;; esac
+    head=$(trim "$head")
+    attr=$(trim "$attr")
+    fattr=$(trim "$fattr")
+    box=$(trim "$box")
+    level=$(trim "$level")
+
+    # testgridgeom expects non-empty attribute arguments; pass a single space
+    # for an empty column, as the CMake driver does.
+    [ -n "$attr" ] || attr=' '
+    [ -n "$fattr" ] || fattr=' '
+
+    idx=$((idx + 1))
+    test="$idx - $name"
+    log=gridgeom_${name}.log
+
+    # $box is intentionally unquoted so its (space-separated) coordinates
+    # become separate arguments; empty means "from NAXIS1 and NAXIS2".
+    if ./testgridgeom "$name" "${fixtures}/${head}" "$attr" "$fattr" "$level" $box \
+        > "$log" 2>&1 < /dev/null; then
+        echo "ok $test"
+    else
+        echo "not ok $test"
+        sed 's/^/# /' "$log"
+    fi
+    rm -f "$log"
+done < "$data"

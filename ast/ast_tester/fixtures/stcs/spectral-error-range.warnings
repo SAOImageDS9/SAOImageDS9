@@ -1,0 +1,2 @@
+Spectral reference position defaulting to 'HELIOCENTER' in an STC-S description.
+An STC-S spectral sub-phrase contains an Error range. AST does not support error ranges so the mid value will be used as the error.

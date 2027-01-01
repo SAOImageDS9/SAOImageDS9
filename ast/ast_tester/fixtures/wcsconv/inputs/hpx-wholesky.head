@@ -1,0 +1,14 @@
+COMMENT Whole-sky HEALPix image from Starlink/ast issue 114, over which astGrid
+COMMENT drew straight lines across the gaps between the facets.  The issue's
+COMMENT header has no CRVAL cards, which FitsChan needs, so they are set to 0.
+NAXIS   =                    2 / Number of pixel axes
+NAXIS1  =                16000 / Length of x axis
+NAXIS2  =                 8000 / Length of y axis
+CTYPE1  = 'GLON-HPX'           / Galactic longitude, HEALPix projection
+CTYPE2  = 'GLAT-HPX'           / Galactic latitude, HEALPix projection
+CRVAL1  =                  0.0 / [deg] Longitude at the reference pixel
+CRVAL2  =                  0.0 / [deg] Latitude at the reference pixel
+CRPIX1  =               8000.5 / Reference pixel on axis 1
+CRPIX2  =               4000.5 / Reference pixel on axis 2
+CDELT1  =              -0.0225 / [deg] Pixel size on axis 1
+CDELT2  =               0.0225 / [deg] Pixel size on axis 2

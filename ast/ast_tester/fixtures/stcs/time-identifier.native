@@ -1,0 +1,67 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "COORDS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin PointList 	# Collection of points
+#         Title = "Modified Julian Date [TT] offset from 1995-10-10 00:00:00" 	# Title of coordinate system
+#         Naxes = 1 	# Number of coordinate axes
+#         Domain = "TIME" 	# Coordinate system domain
+#         Epoch = 1995.7713894593392 	# Julian epoch of observation
+#         Lbl1 = "Modified Julian Date offset from 1995-10-10 " 	# Label for axis 1
+#         System = "MJD" 	# Coordinate system type
+#         Uni1 = "d" 	# Units for axis 1 (day)
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin TimeFrame 	# Description of time coordinate system
+#               Title = "Modified Julian Date [TT] offset from 1995-10-10 00:00:00" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+#               Domain = "TIME" 	# Coordinate system domain
+                Epoch = 1995.7713894593392 	# Julian epoch of observation
+#               Lbl1 = "Modified Julian Date offset from 1995-10-10 " 	# Label for axis 1
+#               System = "MJD" 	# Coordinate system type
+#               Uni1 = "d" 	# Units for axis 1 (day)
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                   End Axis
+             IsA Frame 	# Coordinate system description
+                TmScl = "TT" 	# Time scale
+                TmOrg = 50000 	# Time offset
+             End TimeFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 1 	# Number of points
+                Ncoord = 1 	# Number of coordinates per point
+                X1 = 0 	# Coordinate values...
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End PointList
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "TIME_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 8 	# Total member count
+                Key1 = "ID" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "Time" 	# Item value
+                Key2 = "MJDTIME" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Val2 = 50000 	# Item value
+                Key3 = "TIME" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "MJD 50000.0" 	# Item value
+                Key4 = "TIMESCALE" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "TT" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

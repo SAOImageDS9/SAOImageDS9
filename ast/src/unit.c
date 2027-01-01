@@ -37,6 +37,7 @@
 
 *  Authors:
 *     DSB: D.S. Berry (Starlink)
+*     OS: Ole Streicher (Debian)
 
 *  History:
 *     10-DEC-2002 (DSB):
@@ -99,6 +100,39 @@
 *        - Check the allocations made while parsing and formatting a units
 *          expression, so that a failure reports an error rather than
 *          dereferencing a null pointer.
+*     30-SEP-2026 (TIMJ):
+*        - InvertConstants inverts a constant numerator as well as a
+*          constant denominator, so that "2/m" is converted as "2 per
+*          metre" rather than as "0.5 per metre".
+*        - astUnitNormaliser only returns a blank string when the whole
+*          normalised string is a constant, rather than when it starts
+*          with one (so "2*m" is no longer normalised to "").
+*        - ModifyPrefix no longer reports a change to an unchanged
+*          "constant/unit" node, which made MakeExp recurse without end
+*          (for instance when normalising "2/m").
+*     14-NOV-2026 (TIMJ):
+*        astUnitMapper: return a blank axis label unchanged. No tree can be
+*        made for a blank label, and the missing tree was put into the tree
+*        that describes the output label, which was then simplified.
+*     16-NOV-2026 (TIMJ):
+*        astUnitMapper: leave the loop over the basic units if an error has
+*        been reported. The trees for the next unit could not be made, and
+*        the NULL pointers were dereferenced.
+*     10-DEC-2026 (TIMJ):
+*        astUnitAnalyser: the powers array has ten elements, one for each
+*        basic unit. Compare the strcspn result with the token length as
+*        unsigned values, and remove variables that were set but never read.
+*     22-DEC-2026 (OS):
+*        CleanExp: do not remove a trailing space from a blank string, from
+*        which nothing has been copied. The terminating null was written to
+*        the byte before the start of the string.
+*     22-DEC-2026 (TIMJ):
+*        CreateTree: report an error if a units string holds only
+*        parentheses, such as "()". There is no tree for such a string, and
+*        the NULL pointer was dereferenced.
+*        MakeTree: if a function has no argument, as in "sqrt()", take its
+*        name for the error message from the start of the string. It was
+*        read from beyond the end.
 */
 
 /* Module Macros. */
@@ -467,7 +501,7 @@ static const char *CleanExp( const char *exp, int *status ) {
    Any alphabetical word followed by a sign and a digit is taken as
    <word>^<sign><digit>. */
       if( l > 1 && *t != '-' && *t != '+' &&
-          strcspn( t, "0123456789" ) == l - 1 ) {
+          strcspn( t, "0123456789" ) == (size_t)( l - 1 ) ) {
          nt = astMalloc( l + 2 );
          if( nt ) {
             strcpy( nt, t );
@@ -590,7 +624,7 @@ static const char *CleanExp( const char *exp, int *status ) {
 
 /* If the last character written to the string was a space, reduce the
    length of the string by one since we do not want any trailing spaces. */
-      if( ps ) w--;
+      if( ps && w > result ) w--;
 
 /* Terminate the string. */
       *w = 0;
@@ -941,7 +975,6 @@ static int ComplicateTree( UnitNode **node, int *status ) {
    UnitNode *node1;
    UnitNode *node2;
    UnitNode *node3;
-   Oper op;
    double con;
    double fk;
    int k;
@@ -967,8 +1000,6 @@ static int ComplicateTree( UnitNode **node, int *status ) {
 
 /* Now undo specific simplifications appropriate to the nature of the node at
    the head of the tree. */
-   op = (*node)->opcode;
-
 /* If the head is an OP_MULT node with a constant first argument and
    a "LN" second argument, rearrange the nodes to represent ln(x**k) instead
    of k*ln(x). If k is an integer multiple of "0.1/ln(10)" convert the "ln"
@@ -1422,6 +1453,13 @@ static UnitNode *CreateTree( const char *exp, int basic, int lock, int *status )
    nodes which refer to the unit symbols contained in the supplied string. */
    if( cleanex && (*cleanex) ) {
       result = MakeTree( cleanex, strlen( cleanex ), lock, status );
+
+/* MakeTree finds nothing in a string made up only of parentheses, such as
+   "()", and returns NULL without reporting an error. */
+      if( !result && astOK ) {
+         astError( AST__BADUN, "No units found within the parentheses.",
+                   status );
+      }
 
 /* Replace each subtree which simply combines constants (i.e. which has no
    OP_LDVAR nodes) with a single OP_LDCON node. */
@@ -2557,14 +2595,19 @@ static void InvertConstants( UnitNode **node, int *status ) {
                }
             }
 
-/* Likewise, check for division nodes in which the denominator is
-   constant. */
+/* Likewise, check for division nodes in which either argument is
+   constant. A constant numerator is a coefficient just as a constant
+   factor is: "2/m" means "each unit is 2 per metre", the same as
+   "2*m**-1", so it is inverted too. A constant denominator is the
+   reciprocal of a coefficient, and inverting it has the same effect. */
          } else if( op == OP_DIV ) {
-            if( (*node)->arg[ 1 ]->con != AST__BAD ) {
-               if( (*node)->arg[ 1 ]->con != 0.0 ) {
-                  (*node)->arg[ 1 ]->con = 1.0/(*node)->arg[ 1 ]->con;
-               } else {
-                  astError( AST__BADUN, "Illegal zero constant encountered." , status);
+            for( i = 0; i < 2; i++ ) {
+               if( (*node)->arg[ i ]->con != AST__BAD ) {
+                  if( (*node)->arg[ i ]->con != 0.0 ) {
+                     (*node)->arg[ i ]->con = 1.0/(*node)->arg[ i ]->con;
+                  } else {
+                     astError( AST__BADUN, "Illegal zero constant encountered." , status);
+                  }
                }
             }
 
@@ -3992,7 +4035,7 @@ static UnitNode *MakeTree( const char *exp, int nc, int lock, int *status ){
    name. Report an error if it cannot be done. */
                result->arg[ 0 ] = MakeTree( exp + oplen, nc - oplen, lock, status );
                if( !result->arg[ 0 ] && astOK ) {
-                  for( i = 0; i < oplen; i++ ) buff[ i ] = c[ i ];
+                  for( i = 0; i < oplen; i++ ) buff[ i ] = exp[ i ];
                   buff[ oplen ] = 0;
                   astError( AST__BADUN, "Missing argument for '%s'.", status, buff );
                }
@@ -4387,9 +4430,14 @@ static UnitNode *ModifyPrefix( UnitNode *old, int *status ) {
             changed = 1;
          }
 
+/* In the reciprocal case the LDCON node holds the numerator, not the
+   constant found above, so whether it has changed is only known once the
+   numerator has been recomputed below. Setting "changed" here would report
+   a change for an unmodified node, and MakeExp, which formats the returned
+   node by calling itself on it, would then recurse without end. */
          if( ldcon->con != con ) {
             ldcon->con = con;
-            changed = 1;
+            if( !recip ) changed = 1;
          }
 
 /* Unless the node is proportional to the reciprocal of the variable, the
@@ -5171,7 +5219,7 @@ static int SplitUnit( const char *str, int ls, const char *u, int cs,
    return ret;
 }
 
-double astUnitAnalyser_( const char *in, double powers[9], int *status ){
+double astUnitAnalyser_( const char *in, double powers[NQUANT], int *status ){
 /*
 *+
 *  Name:
@@ -5185,7 +5233,7 @@ double astUnitAnalyser_( const char *in, double powers[9], int *status ){
 
 *  Synopsis:
 *     #include "unit.h"
-*     double astUnitAnalyser_( const char *in, double powers[9] )
+*     double astUnitAnalyser_( const char *in, double powers[10] )
 
 *  Class Membership:
 *     Unit member function.
@@ -5206,7 +5254,8 @@ double astUnitAnalyser_( const char *in, double powers[9], int *status ){
 *        in the array. The returns values represent a system of units which is
 *        a scaled form of the supplied units, expressed in the basic units of
 *        m, kg, s, rad, K, count, adu, photon, mag and pixel. For instance, a
-*        returned array of [1,0,-2,0,0,0,0,0,0] would represent "m/s**2".
+*        returned array of [0,1,-2,0,0,0,0,0,0,0] would represent "m/s**2". The
+*        array must have room for ten values; the tenth is the power of pixel.
 
 *  Returned Value:
 *     A scaling factor for the supplied units. The is the value, in the
@@ -5668,6 +5717,14 @@ AstMapping *astUnitMapper_( const char *in, const char *out,
             SimplifyTree( &intemp, 1, status );
             SimplifyTree( &outtemp, 1, status );
 
+/* There are no trees to compare if an error has occurred. */
+            if( !astOK ) {
+               intemp = FreeTree( intemp, status );
+               outtemp = FreeTree( outtemp, status );
+               testtree = FreeTree( testtree, status );
+               break;
+            }
+
 /* If either of the simplified trees does not depend on the current unit,
    then the node at the head of the simplified tree will have a constant
    value (because all the units other than the current unit have been fixed
@@ -5800,7 +5857,13 @@ AstMapping *astUnitMapper_( const char *in, const char *out,
 
 /* Create the tree. */
             labtree = MakeLabelTree( exp, nc, status );
-            if( astOK ) {
+
+/* A blank label has no tree. There is nothing in it to modify, so return
+   a copy of it. */
+            if( astOK && !labtree ) {
+               *out_lab = astStore( NULL, in_lab, strlen( in_lab ) + 1 );
+
+            } else if( astOK ) {
 
 /* Concatenate this tree (which goes from "basic label" to "input label")
    with the test tree found above (which goes from "input units" to "output
@@ -5887,6 +5950,7 @@ const char *astUnitNormaliser_( const char *in, int *status ){
 /* Local Variables: */
    UnitNode *in_tree;
    double dval;
+   int nc;
    const char *result;
 
 /* Initialise */
@@ -5914,8 +5978,11 @@ const char *astUnitNormaliser_( const char *in, int *status ){
 /* Convert the tree into string form. */
       result = MakeExp( in_tree, 2, 1, status );
 
-/* If the result is a constant value, return a blank string. */
-      if( result && 1 == astSscanf( result, "%lg", &dval ) ) {
+/* If the result is a constant value, return a blank string. The whole
+   string must be consumed, since "%lg" alone also matches a units string
+   that merely starts with a number, such as "2*m". */
+      if( result && 1 == astSscanf( result, " %lg %n", &dval, &nc ) &&
+          nc >= (int) strlen( result ) ) {
          *((char *) result) = 0;
       }
 

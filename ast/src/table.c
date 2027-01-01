@@ -114,6 +114,7 @@ f     - AST_REMOVEROW: Remove a row from a Table
 
 *  Authors:
 *     DSB: David S. Berry (Starlink)
+*     TIMJ: Tim Jenness (Rubin Observatory)
 
 *  History:
 *     22-NOV-2010 (DSB):
@@ -124,6 +125,26 @@ f     - AST_REMOVEROW: Remove a row from a Table
 *        Fix bug in forming keys in GetColumnLenC.
 *     25-SEP-2024 (DSB):
 *        Added support for int64_t values.
+*     12-OCT-2026 (TIMJ):
+*        In PurgeRows, skip the values of global parameters when counting
+*        the values in each row. A Table holding a parameter value could
+*        not be purged.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadTable, check that the column and parameter definitions
+*        read from a dump are held in KeyMaps.
+*     16-NOV-2026 (TIMJ):
+*        astLoadTable: reject a column name that is longer than
+*        astAddColumn allows. The key of each cell is made from the column
+*        name in a buffer of a fixed size, which a longer name overflowed.
+*        The keys are now made with snprintf.
+*     10-DEC-2026 (TIMJ):
+*        Make the ParseKey prototype agree with its definition
+*        (-Warray-parameter), and compare the character count from the cell
+*        key parse with the key length as unsigned values.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -254,13 +275,11 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Table)
+astMAKE_INITGLOBALS(Table) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Table,Class_Init)
@@ -334,7 +353,7 @@ static int MapGetElemK( AstKeyMap *, const char *, int, int64_t *, int * );
 static int MapGetElemI( AstKeyMap *, const char *, int, int *, int * );
 static int MapGetElemP( AstKeyMap *, const char *, int, void **, int * );
 static int MapGetElemS( AstKeyMap *, const char *, int, short int *, int * );
-static int ParseKey( AstTable *, const char *, int, char *, int *, AstKeyMap **, const char *, int * );
+static int ParseKey( AstTable *, const char *, int, char [ AST__MXCOLNAMLEN + 1 ], int *, AstKeyMap **, const char *, int * );
 static void AddColumn( AstTable *, const char *, int, int, int *, const char *, int * );
 static void AddParameter( AstTable *, const char *, int * );
 static void ColumnShape( AstTable *, const char *, int, int *, int *, int *);
@@ -849,6 +868,8 @@ c     string to which it points will not be over-written for a total
 c     of 50 successive invocations of this function. After this, the
 c     memory containing the string may be re-used, so a copy of the
 c     string should be made if it is needed for longer than this.
+c     The string is also freed when the thread that called this function
+c     exits.
 c     - A NULL pointer will be returned if this function is invoked
 c     with the AST error status set, or if it should fail for any
 c     reason.
@@ -1376,7 +1397,8 @@ static int GetColumnLenC( AstTable *this, const char *column, int *status ) {
       for( irow = 1; irow <= nrow; irow++ ) {
 
 /* Format the cell name. */
-         sprintf( key, "%.*s(%d)", (int) astChrLen(column), column, irow );
+         snprintf( key, sizeof( key ), "%.*s(%d)", (int) astChrLen(column),
+                   column, irow );
 
 /* Get the maximum length needed to format a string in the current
    row/column. */
@@ -2169,30 +2191,30 @@ void astInitTableVtab_(  AstTableVtab *vtab, const char *name, int *status ) {
    object = (AstObjectVtab *) vtab;
    keymap = (AstKeyMapVtab *) vtab;
 
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
 
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
 
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
 
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_mapremove = keymap->MapRemove;
+   astSaveParent( parent_mapremove, keymap->MapRemove );
 
 /* Define convenience macros for overriding methods inherited from the
    parent KeyMap class using all data type supported by KeyMap. */
@@ -3474,6 +3496,8 @@ c     string to which it points will not be over-written for a total
 c     of 50 successive invocations of this function. After this, the
 c     memory containing the string may be re-used, so a copy of the
 c     string should be made if it is needed for longer than this.
+c     The string is also freed when the thread that called this function
+c     exits.
 c     - A NULL pointer will be returned if this function is invoked
 c     with the AST error status set, or if it should fail for any
 c     reason.
@@ -3627,7 +3651,7 @@ static int ParseKey( AstTable *this, const char *key, int report,
    column name and row number. */
    nctot = 0;
    if( 1 == astSscanf( key, "%*[^(]%n(%d) %n", &collen, irow, &nctot )
-       && ( nctot >= strlen( key ) ) ) {
+       && ( (size_t) nctot >= strlen( key ) ) ) {
 
 /* Check the column name is not too long. */
       if( collen > AST__MXCOLNAMLEN ) {
@@ -3747,6 +3771,9 @@ f        The global status.
       while( ( key = astMapIterate( this, reset ) ) && astOK ) {
          reset = 0;
 
+/* The value of a global parameter is not in any row. */
+         if( astHasParameter( this, key ) ) continue;
+
 /* Extract the row number from the key. */
          op = strchr( key, '(' );
          if( !op || astSscanf( op + 1, "%d", &iold ) != 1 ||
@@ -3780,8 +3807,8 @@ f        The global status.
                if( iold != inew++ ) {
 
 /* For the old and new cell names */
-                  sprintf( oldkey, "%s(%d)", col, iold + 1 );
-                  sprintf( newkey, "%s(%d)", col, inew );
+                  snprintf( oldkey, sizeof( oldkey ), "%s(%d)", col, iold + 1 );
+                  snprintf( newkey, sizeof( newkey ), "%s(%d)", col, inew );
 
 /* Rename the KeyMap entry. */
                   astMapRename( this, oldkey, newkey );
@@ -3874,7 +3901,7 @@ f        The global status.
 
 /* Remove any column cells with defined values from the parent KeyMap. */
       for( irow = 1; irow <= nrow; irow++ ) {
-         sprintf( key, "%.*s(%d)", namlen, name, irow );
+         snprintf( key, sizeof( key ), "%.*s(%d)", namlen, name, irow );
          (*parent_mapremove)( (AstKeyMap *) this, key, status );
       }
    }
@@ -4015,7 +4042,7 @@ f        The global status.
          col = astMapKey( cols, icol );
 
 /* Remove the cell of the current column at the requested row. */
-         sprintf( key, "%s(%d)", col, index );
+         snprintf( key, sizeof( key ), "%s(%d)", col, index );
          (*parent_mapremove)( (AstKeyMap *) this, key, status );
       }
       cols = astAnnul( cols );
@@ -5116,6 +5143,9 @@ AstTable *astLoadTable_( void *mem, size_t size, AstTableVtab *vtab,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstTable *new;                /* Pointer to the new Table */
+   const char *colname;          /* Pointer to a column name */
+   int icol;                     /* Index of a column */
+   int ncol;                     /* Number of columns */
 
 /* Initialise. */
    new = NULL;
@@ -5164,9 +5194,28 @@ AstTable *astLoadTable_( void *mem, size_t size, AstTableVtab *vtab,
 
 /* KeyMap holding columns definitions. */
       new->columns = astReadObject( channel, "columns", NULL );
+      astCheckLoaded( new->columns, KeyMap, 0, name,
+                      "KeyMap of column definitions" );
+
+/* A column name is used to make the key of each cell in the column, so it
+   cannot be longer than astAddColumn allows. */
+      if( astOK && new->columns ) {
+         ncol = astMapSize( new->columns );
+         for( icol = 0; icol < ncol && astOK; icol++ ) {
+            colname = astMapKey( new->columns, icol );
+            if( colname && astChrLen( colname ) > AST__MXCOLNAMLEN ) {
+               astError( AST__LDERR, "astLoad(%s): The name of column %d "
+                         "read for a %s is too long (it must have no more "
+                         "than %d characters).", status, name, icol + 1,
+                         name, AST__MXCOLNAMLEN );
+            }
+         }
+      }
 
 /* KeyMap holding parameter definitions. */
       new->parameters = astReadObject( channel, "params", NULL );
+      astCheckLoaded( new->parameters, KeyMap, 0, name,
+                      "KeyMap of parameter definitions" );
 
 /* If an error occurred, clean up by deleting the new Table. */
       if ( !astOK ) new = astDelete( new );

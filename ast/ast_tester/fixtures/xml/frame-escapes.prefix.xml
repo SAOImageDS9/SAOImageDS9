@@ -1,0 +1,5 @@
+<ast:Frame xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Title" value="Flux &lt; 1 &amp; &quot;Q&quot; &gt; &apos;U&apos;"/>
+   <ast:_attribute name="Naxes" value="1"/>
+   <ast:Axis label="Ax1"/>
+</ast:Frame>

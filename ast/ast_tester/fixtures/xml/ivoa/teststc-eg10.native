@@ -1,0 +1,80 @@
+ Begin StcResourceProfile 	# Resource coverage
+    Ident = "AllSky-CXO" 	# Permanent Object identification string
+ IsA Object 	# AST Object
+#   Title = "Space" 	# Title of coordinate system
+#   Naxes = 2 	# Number of coordinate axes
+#   Domain = "SKY" 	# Coordinate system domain
+#   Epoch = 2000 	# Julian epoch of observation
+#   Lbl1 = "Galactic longitude" 	# Label for axis 1
+#   Lbl2 = "Galactic latitude" 	# Label for axis 2
+#   System = "GALACTIC" 	# Coordinate system type
+#   Uni1 = "degrees" 	# Units for axis 1
+#   Uni2 = "degrees" 	# Units for axis 2
+#   Dir1 = 0 	# Plot axis 1 in reverse direction
+#   Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#   Top2 = 1.5707963267948966 	# Highest legal axis value
+ IsA Frame 	# Coordinate system description
+    Adapt = 1 	# Region adapts to coord sys changes
+    Frm = 	# Coordinate system
+       Begin SkyFrame 	# Description of celestial coordinate system
+          Ident = "ICRS-TT-CXO" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+          Title = "Space" 	# Title of coordinate system
+          Naxes = 2 	# Number of coordinate axes
+#         Domain = "SKY" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Galactic longitude" 	# Label for axis 1
+#         Lbl2 = "Galactic latitude" 	# Label for axis 2
+          System = "GALACTIC" 	# Coordinate system type
+#         Uni1 = "degrees" 	# Units for axis 1
+#         Uni2 = "degrees" 	# Units for axis 2
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+#         Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#         Top2 = 1.5707963267948966 	# Highest legal axis value
+          Ax1 = 	# Axis number 1
+             Begin SkyAxis 	# Celestial coordinate axis
+             End SkyAxis
+          Ax2 = 	# Axis number 2
+             Begin SkyAxis 	# Celestial coordinate axis
+             End SkyAxis
+       IsA Frame 	# Coordinate system description
+#         SkyTol = 0.001 	# Smallest significant separation [arc-sec]
+       End SkyFrame
+    RegAxes = 2 	# Number of axes spanned by the Region
+ IsA Region 	# An area within a coordinate system
+    Region = 	# STC Region
+       Begin Polygon 	# Polygonal region
+          Ident = "AllSky-CXO" 	# Permanent Object identification string
+       IsA Object 	# AST Object
+#         Title = "Space" 	# Title of coordinate system
+#         Naxes = 2 	# Number of coordinate axes
+#         Domain = "SKY" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Galactic longitude" 	# Label for axis 1
+#         Lbl2 = "Galactic latitude" 	# Label for axis 2
+#         System = "GALACTIC" 	# Coordinate system type
+#         Uni1 = "degrees" 	# Units for axis 1
+#         Uni2 = "degrees" 	# Units for axis 2
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+#         Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#         Top2 = 1.5707963267948966 	# Highest legal axis value
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 4 	# Number of points
+                Ncoord = 2 	# Number of coordinates per point
+                X1 = 2.4870941840919194 	# Coordinate values...
+                X2 = 0.72431163957764677
+                X3 = 2.4870941840919194
+                X4 = 0.74176493209759009
+                X5 = 2.5045474766118629
+                X6 = 0.74176493209759009
+                X7 = 2.5045474766118629
+                X8 = 0.72431163957764677
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+          Order = 1 	# Polygon uses STC vertex order convention
+       End Polygon
+ IsA Stc 	# An IVOA Space-Time-Coords object
+ End StcResourceProfile

@@ -1,0 +1,24 @@
+tIMEiNTERVAL tt geocenter
+1996-01-01T00:00:00 1996-01-01T00:30:00
+Time MJD 50814.0 Error 1.2
+Resolution 0.8 PixSize 1024.0
+ 
+Union ICRS GEOCENTER
+      (Circle 180 10 20
+       Circle 190 10 20
+       Intersection (
+          cIRCLE 120 -10 20 dIFFERENCE 
+          ( Circle 130 -10 20 
+            Circle 115 -10 10 
+          )
+          Not (Circle 118 -8 3)
+       )
+      )
+Position 179.0 -11.5 Error 0.000889
+Resolution 0.001778 Size 0.000333 0.000278
+PixSize 0.000083 0.000083
+Spectral BARYCENTER 1420.4 unit MHz
+rESOLUTION 10.0
+rEDSHIFTiNTERVAL barycenter velocity optical
+200.0 2300.0 rEDSHIFT 300.0
+Resolution 0.7 PixSize 0.3

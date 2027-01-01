@@ -18,6 +18,10 @@
 *        negative values. Also drop the now-redundant negative-value
 *        compensation at the Style and Font sites, which double-corrected
 *        once round() was doing the work.
+*     24-DEC-2026 (TIMJ):
+*        astGAttr: return the old value of the attribute. Nothing was
+*        returned, so the Plot class could not restore an attribute that it
+*        had changed, and the change affected whatever was drawn next.
 
 *  Licence:
 *     This program is free software: you can redistribute it and/or
@@ -67,6 +71,11 @@
 
 /* Globals */
 /* ======= */
+/* The attribute values that are in use. PLplot has no functions that return
+   these, so a value that was set by calling PLplot directly is not known. */
+static PLINT current_style = 1;
+static PLINT current_width = 1;
+static PLINT current_font = 1;
 static PLINT current_color = 1;
 
 /* Helper function to replace ASCII hyphen with Unicode minus sign for better typography */
@@ -426,37 +435,51 @@ int astGQch( float *chv, float *chh ){
 }
 
 int astGAttr( int attr, double value, double *old_value, int prim ){
+   PLFLT def_chr, chr_ht;
    PLINT ival;
 
    if( attr == GRF__STYLE ){
+      if( old_value ) *old_value = (double) current_style;
       if( value != AST__BAD ){
          ival = (PLINT) round( value );
          ival = ( ival - 1 ) % 5;
          ival += ( ival < 0 ) ? 6 : 1;
          c_pllsty( ival );
+         current_style = ival;
       }
 
    } else if( attr == GRF__WIDTH ){
+      if( old_value ) *old_value = (double) current_width;
       if( value != AST__BAD ){
          ival = (PLINT) ( value );
          if (ival < 1) ival = 1;
          c_plwidth( ival );
+         current_width = ival;
       }
 
+   /* The value is a multiple of the default character height, and PLplot can
+      return both heights. */
    } else if( attr == GRF__SIZE ){
+      if( old_value ){
+         c_plgchr( &def_chr, &chr_ht );
+         *old_value = ( def_chr > 0.0 ) ? (double)( chr_ht/def_chr ) : 1.0;
+      }
       if( value != AST__BAD ){
          c_plschr( 0.0, (PLFLT) value );
       }
 
    } else if( attr == GRF__FONT ){
+      if( old_value ) *old_value = (double) current_font;
       if( value != AST__BAD ){
          ival = (PLINT) round( value );
          ival = ( ival - 1 ) % 4;
          ival += ( ival < 0 ) ? 5 : 1;
          c_plfont( ival );
+         current_font = ival;
       }
 
    } else if( attr == GRF__COLOUR ){
+      if( old_value ) *old_value = (double) current_color;
       if( value != AST__BAD ){
          ival = (PLINT) round( value );
          if( ival < 0 ) ival = 1;
@@ -469,8 +492,7 @@ int astGAttr( int attr, double value, double *old_value, int prim ){
       return 0;
    }
 
-   /* Suppress unused parameter warnings */
-   (void)old_value;
+   /* Suppress unused parameter warning */
    (void)prim;
 
    return 1;

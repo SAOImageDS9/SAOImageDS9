@@ -1,0 +1,25 @@
+SIMPLE  =                    T / AIPS velocity, linear in frequency
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    3 / Number of axes
+NAXIS1  =                  512 / Length of axis 1
+NAXIS2  =                  512 / Length of axis 2
+NAXIS3  =                  127 / Length of axis 3
+CTYPE1  = 'RA---SIN'           / Axis type
+CRVAL1  =               267.25 / Value at the reference point
+CDELT1  =     -8.333333535E-04 / Pixel size
+CRPIX1  =                256.0 / Reference pixel
+CROTA1  =                  0.0 / Axis rotation
+CTYPE2  = 'DEC--SIN'           / Axis type
+CRVAL2  =        70.1166666667 / Value at the reference point
+CDELT2  =      8.333333535E-04 / Pixel size
+CRPIX2  =                257.0 / Reference pixel
+CROTA2  =                  0.0 / Axis rotation
+CTYPE3  = 'FELO-HEL'           / Axis type
+CRVAL3  =              1.5E+06 / Value at the reference point
+CDELT3  =             -5.2E+03 / Pixel size
+CRPIX3  =                 32.0 / Reference pixel
+CROTA3  =                  0.0 / Axis rotation
+EPOCH   =               2000.0 / Equinox of the celestial coordinates
+RESTFREQ=      1.420405752E+09 / [Hz] Rest frequency
+VELREF  =                    1 / >256 radio, 1 LSR 2 HEL 3 OBS
+END

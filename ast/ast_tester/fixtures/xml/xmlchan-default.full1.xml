@@ -1,0 +1,19 @@
+<XmlChan xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--XML I/O channel-->
+   <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+   <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+   <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+   <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+   <_attribute name="Nobj" value="2" desc="Count of active Objects in same class" default="true"/>
+   <_isa class="Object" desc="AST Object"/>
+   <_attribute name="Indnt" value="0" desc="Indentation increment" default="true"/>
+   <_attribute name="RpLev" value="1" desc="Error reporting level" default="true"/>
+   <_attribute name="Skip" value="0" desc="No data allowed between Objects" default="true"/>
+   <_attribute name="Strict" value="0" desc="Report warnings instead of errors" default="true"/>
+   <_attribute name="Full" value="-1" desc="Suppress non-essential output" default="true"/>
+   <_attribute name="Comm" value="0" desc="Omit comments" default="true"/>
+   <_isa class="Channel" desc="Basic I/O Channel"/>
+   <_attribute name="XmlLen" value="0" desc="XML buffer length" default="true"/>
+   <_attribute name="XmlFmt" value="NATIVE" desc="Formatting system" default="true"/>
+   <_attribute name="XmlPrf" value="" desc="Namespace prefix" default="true"/>
+</XmlChan>

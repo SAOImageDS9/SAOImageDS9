@@ -1,0 +1,17 @@
+SIMPLE  =                    T / PVi_2 without PVi_0 in a TAN image
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                  100 / Length of axis 1
+NAXIS2  =                   80 / Length of axis 2
+CTYPE1  = 'RA---TAN'           / Axis type
+CRPIX1  =                 40.0 / Reference pixel
+CDELT1  =                 -0.1 / Pixel size
+CRVAL1  =                180.0 / Value at the reference point
+CTYPE2  = 'DEC--TAN'           / Axis type
+CRPIX2  =                 30.0 / Reference pixel
+CDELT2  =                  0.1 / Pixel size
+CRVAL2  =                 45.0 / Value at the reference point
+RADESYS = 'ICRS    '           / Reference frame
+PV1_1   =                  0.0 / Native longitude of the fiducial point
+PV1_2   =                 60.0 / Native latitude of the fiducial point
+END

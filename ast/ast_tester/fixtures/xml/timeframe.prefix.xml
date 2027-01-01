@@ -1,0 +1,8 @@
+<ast:TimeFrame xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Naxes" value="1"/>
+   <ast:_attribute name="System" value="MJD"/>
+   <ast:Axis label="Ax1"/>
+   <ast:_isa class="Frame"/>
+   <ast:_attribute name="TmScl" value="TAI"/>
+   <ast:_attribute name="TmOrg" value="51544"/>
+</ast:TimeFrame>

@@ -119,6 +119,19 @@ f     The SwitchMap class does not define any new routines beyond those
 *     24-APR-2026 (TIMJ):
 *        Use round() instead of (int)(x+0.5) for selector index rounding
 *        to avoid platform-dependent results near half-integer values.
+*     11-NOV-2026 (TIMJ):
+*        astLoadSwitchMap now applies the checks made when a SwitchMap is
+*        constructed to the selector and route Mappings read from a dump:
+*        each must be a Mapping, the route Mappings must share their numbers
+*        of inputs and outputs with each other and with the SwitchMap, and
+*        the selector Mappings must match them.
+*     10-DEC-2026 (TIMJ):
+*        Equal, Transform and astSwitchMapId_: initialise the route Invert
+*        flags and the selector Mapping pointers.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -174,12 +187,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(SwitchMap)
+astMAKE_INITGLOBALS(SwitchMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(SwitchMap,Class_Init)
@@ -281,8 +292,8 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
    int isinv2;
    int nroute;
    int result;
-   int rinv1;
-   int rinv2;
+   int rinv1 = 0;
+   int rinv2 = 0;
 
 /* Initialise. */
    result = 0;
@@ -670,15 +681,15 @@ void astInitSwitchMapVtab_(  AstSwitchMapVtab *vtab, const char *name, int *stat
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1673,7 +1684,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    int npoint;
    int nroute;
    int rindex;
-   int rinv;
+   int rinv = 0;
    int selinv;
    int totpop;
 
@@ -2410,8 +2421,8 @@ f     function is invoked with STATUS set to an error value, or if it
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstSwitchMap *new;            /* Pointer to new SwitchMap */
-   AstMapping *fsmap;            /* Pointer to fwd selector Mapping */
-   AstMapping *ismap;            /* Pointer to inv selector Mapping */
+   AstMapping *fsmap = NULL;     /* Pointer to fwd selector Mapping */
+   AstMapping *ismap = NULL;     /* Pointer to inv selector Mapping */
    AstMapping **routemaps;       /* Array of route Mapping pointers */
    int i;                        /* Route Mappings index */
    va_list args;                 /* Variable argument list */
@@ -2764,7 +2775,11 @@ AstSwitchMap *astLoadSwitchMap_( void *mem, size_t size,
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstSwitchMap *new;
    AstMapping *rmap;
+   int cnin;
+   int cnout;
    int i;
+   int nin;
+   int nout;
    char buf[ 20 ];
 
 /* Initialise. */
@@ -2850,6 +2865,65 @@ AstSwitchMap *astLoadSwitchMap_( void *mem, size_t size,
 
 /* Number of route Mappings. */
       new->nroute = i;
+
+/* The route Mappings are used without further checks, so each must be a
+   Mapping, and they must all have the same numbers of inputs and outputs
+   when inverted as required, as when a SwitchMap is constructed. */
+      nin = 0;
+      nout = 0;
+      for( i = 0; i < new->nroute; i++ ) {
+         astCheckLoadedMap( new->routemap[ i ], new->routeinv[ i ], name,
+                            "route Mapping", &cnin, &cnout );
+         if( i == 0 ) {
+            nin = cnin;
+            nout = cnout;
+         } else if( astOK && ( cnin != nin || cnout != nout ) ) {
+            astError( AST__LDERR, "astLoad(%s): Route Mapping number %d read "
+                      "for a %s has %d input(s) and %d output(s) but the "
+                      "first route Mapping has %d and %d.", status, name,
+                      i + 1, name, cnin, cnout, nin, nout );
+         }
+      }
+      if( astOK && new->nroute < 1 ) {
+         astError( AST__LDERR, "astLoad(%s): No route Mappings were read for "
+                   "a %s.", status, name, name );
+      }
+
+/* A forward selector Mapping must take the inputs of the SwitchMap and
+   give a single output. */
+      if( new->fsmap ) {
+         astCheckLoadedMap( new->fsmap, new->fsinv, name,
+                            "forward selector Mapping", &cnin, &cnout );
+         if( astOK && ( cnin != nin || cnout != 1 ) ) {
+            astError( AST__LDERR, "astLoad(%s): The forward selector Mapping "
+                      "read for a %s has %d input(s) and %d output(s) but "
+                      "should have %d and 1.", status, name, name, cnin,
+                      cnout, nin );
+         }
+      }
+
+/* An inverse selector Mapping must give the outputs of the SwitchMap from
+   a single input. */
+      if( new->ismap ) {
+         astCheckLoadedMap( new->ismap, new->isinv, name,
+                            "inverse selector Mapping", &cnin, &cnout );
+         if( astOK && ( cnin != 1 || cnout != nout ) ) {
+            astError( AST__LDERR, "astLoad(%s): The inverse selector Mapping "
+                      "read for a %s has %d input(s) and %d output(s) but "
+                      "should have 1 and %d.", status, name, name, cnin,
+                      cnout, nout );
+         }
+      }
+
+/* There must be at least one selector Mapping. */
+      if( astOK && !new->fsmap && !new->ismap ) {
+         astError( AST__LDERR, "astLoad(%s): No selector Mappings were read "
+                   "for a %s.", status, name, name );
+      }
+
+/* The SwitchMap has the numbers of inputs and outputs of its route
+   Mappings. */
+      astCheckLoadedCoords( new, name, nin, nout );
 
 /* If an error occurred, clean up by deleting the new SwitchMap. */
       if ( !astOK ) new = astDelete( new );

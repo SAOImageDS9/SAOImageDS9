@@ -1,0 +1,1 @@
+An STC-S time sub-phrase contains an Error range. AST does not support error ranges so the mid value will be used as the error.

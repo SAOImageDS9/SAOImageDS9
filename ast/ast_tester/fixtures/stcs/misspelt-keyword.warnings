@@ -1,0 +1,4 @@
+Time scale defaulting to 'TAI'.
+AST only supports topocentric time frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+AST only supports topocentric sky frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+Spectral reference position defaulting to 'HELIOCENTER' in an STC-S description.

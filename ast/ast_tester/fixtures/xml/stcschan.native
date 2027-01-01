@@ -1,0 +1,4 @@
+ Begin StcsChan 	# STC-S I/O Channel
+    StcsArea = 0 	# Do not read the STC CoordinatesArea component
+    StcsLen = 40 	# STC-S buffer length
+ End StcsChan

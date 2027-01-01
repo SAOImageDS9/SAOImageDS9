@@ -1,0 +1,4 @@
+ Begin XmlChan 	# XML I/O channel
+#   XmlFmt = "NATIVE" 	# Formatting system
+#   XmlPrf = "" 	# Namespace prefix
+ End XmlChan

@@ -42,6 +42,9 @@
 *  History:
 *     15-JUL-1996 (RFWS):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        FPutErrWrapper: call the Fortran routine through a cast via
+*        void (*)( void ). ast_setputerr: remove the unused class variable.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -72,11 +75,9 @@ static void FPutErrWrapper( AstPutErrFun, int, const char * );
 /* ================= */
 F77_SUBROUTINE(ast_setputerr)( AstPutErrFun FUN, INTEGER(STATUS) ) {
    AstPutErrFun fun;
-   const char *class;      /* Object class */
    const char *method;     /* Current method */
 
    method = "AST_GRFSET";
-   class = "Plot";
 
    astAt( method, NULL, 0 );
    astWatchSTATUS(
@@ -106,7 +107,8 @@ static void FPutErrWrapper( AstPutErrFun fun, int status_value, const char *mess
    F77_EXPORT_CHARACTER(message, LMESSAGE);
 
    ( *(void (*)( INTEGER(status_value), CHARACTER(LMESSAGE)
-                TRAIL(LMESSAGE) ) ) fun)(INTEGER_ARG(&status_value),
+                TRAIL(LMESSAGE) ) )
+                (void (*)( void )) fun)(INTEGER_ARG(&status_value),
                                          CHARACTER_ARG(LMESSAGE)
                                          TRAIL_ARG(LMESSAGE));
 

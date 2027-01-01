@@ -1,0 +1,25 @@
+SIMPLE  =                    T / An alternate description with an AIPS GLS
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2
+NAXIS1  =                  100
+NAXIS2  =                   80
+CTYPE1  = 'RA---TAN'
+CRPIX1  =                 40.0
+CDELT1  =                 -0.2
+CRVAL1  =                 80.0
+CTYPE2  = 'DEC--TAN'
+CRPIX2  =                 30.0
+CDELT2  =                  0.2
+CRVAL2  =                 20.0
+CTYPE1A = 'RA---GLS'
+CRPIX1A =                 40.0
+CDELT1A =                 -0.2
+CRVAL1A =                 80.0
+CTYPE2A = 'DEC--GLS'
+CRPIX2A =                 30.0
+CDELT2A =                  0.2
+CRVAL2A =                 62.5
+WCSNAMEA= 'GLS     '
+RADESYS = 'ICRS    '
+RADESYSA= 'ICRS    '
+END

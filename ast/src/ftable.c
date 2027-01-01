@@ -43,6 +43,9 @@
 *  History:
 *     22-NOV-2010 (DSB):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        Use unsigned loop counters when copying into Fortran character
+*        results.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -217,7 +220,7 @@ F77_SUBROUTINE(ast_columnname)( CHARACTER_RETURN_VALUE(RESULT),
    GENPTR_INTEGER(THIS)
    GENPTR_INTEGER(INDEX)
    const char *result;
-   int i;
+   size_t i;
 
    astAt( "AST_COLUMNNAME", NULL, 0 );
    astWatchSTATUS(
@@ -253,7 +256,7 @@ F77_SUBROUTINE(ast_parametername)( CHARACTER_RETURN_VALUE(RESULT),
    GENPTR_INTEGER(THIS)
    GENPTR_INTEGER(INDEX)
    const char *result;
-   int i;
+   size_t i;
 
    astAt( "AST_PARAMETERNAME", NULL, 0 );
    astWatchSTATUS(

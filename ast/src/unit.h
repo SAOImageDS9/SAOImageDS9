@@ -47,6 +47,8 @@
 *  History:
 *     10-DEC-2002 (DSB):
 *        Original version.
+*     10-DEC-2026 (TIMJ):
+*        astUnitAnalyser_: the powers array has ten elements, not nine.
 *-
 */
 
@@ -63,7 +65,7 @@
 AstMapping *astUnitMapper_( const char *, const char *, const char *,
                             char **, int * );
 const char *astUnitLabel_( const char *, int * );
-double astUnitAnalyser_( const char *, double[9], int * );
+double astUnitAnalyser_( const char *, double[10], int * );
 const char *astUnitNormaliser_( const char *, int * );
 const char *astNormUnit_( const char *, int * );
 #endif

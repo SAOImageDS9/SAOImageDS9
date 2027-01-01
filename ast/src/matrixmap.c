@@ -192,6 +192,15 @@ f     The MatrixMap class does not define any new routines beyond those
 *        astMtrGet now has option to return the expanded matrix.
 *     14-AUG-2020 (DSB):
 *        Added argument "order" to astMtrEuler.
+*     2-JUN-2026 (EMB):
+*        Transform calls TransformLoopScalar, the previous loops, or, for a
+*        full matrix with sixteen or more points, TransformLoopBlocked,
+*        which forms each output a block of points at a time with the loop
+*        over points innermost: the first input's term initialises the
+*        block of outputs and each further input's term is added to it, so
+*        that the compiler can vectorise the loops. A bad input is found by
+*        a scan of each input over the block and is then propagated to the
+*        outputs whose element for that input is non-zero.
 *     19-JUN-2026 (TIMJ):
 *        Fix MapSplit: a kept row could reach the element-copy loop with a
 *        BAD value in one of the selected columns (a BAD element does not
@@ -203,6 +212,118 @@ f     The MatrixMap class does not define any new routines beyond those
 *        Use round() rather than (int)(x+0.5) for rounding, so that the
 *        library uses a single rounding idiom that is correct for
 *        negative values.
+*     13-NOV-2026 (TIMJ):
+*        Report an error when asked for a full matrix with more elements
+*        than an int can hold, in the constructor, and with more elements
+*        than a dump can name, in astLoadMatrixMap. The number of elements
+*        was calculated as an int, which overflows for a matrix of 46341
+*        rows and columns.
+*     13-NOV-2026 (TIMJ):
+*        Added the protected function astMtrSplitInputs, which finds the
+*        inputs that astMapSplit must be given to split off a given set
+*        of outputs.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge:
+*        - Only merge a diagonal MatrixMap with a WinMap if the matrix is
+*        square. The merged WinMap had the wrong number of axes, and
+*        was made by reading beyond the end of an array.
+*        - Do not merge or swap a MatrixMap if the matrix it applies is
+*        undefined or contains bad values, or if the result would. An
+*        error was reported, so that a Mapping containing (say) the
+*        inverse of a singular matrix could not be simplified at all.
+*        - Keep the direction in which a full matrix is used when it is
+*        replaced by a diagonal one. An inverted full matrix with zero
+*        off-diagonal elements was replaced by its own inverse.
+*        - Do not replace a diagonal matrix by a ZoomMap if the zoom
+*        factor would be bad.
+*        - Only swap a MatrixMap with a following WinMap if the matrix
+*        is square and can be inverted, which is needed to find the
+*        shifts of the new WinMap.
+*        - Do not swap a MatrixMap with a preceding WinMap if the WinMap
+*        shifts an axis that the MatrixMap discards. The inverse
+*        transformation was changed by the swap.
+*        Added the protected functions astMtrProduct, which multiplies
+*        two MatrixMaps only if the product is usable, and astMtrUsable,
+*        which indicates if the matrix applied by a MatrixMap is defined
+*        and free of bad values.
+*     21-NOV-2026 (TIMJ):
+*        - Stop treating matrix elements below 1.0E-12 as equal to each
+*        other. The elements carry the units of the axes, so they may all
+*        be far smaller than the absolute floor of astEQUAL. A diagonal
+*        matrix with elements 1.0E-26 and 3.0E-26 was replaced by a ZoomMap
+*        with a factor of 1.0E-26, and astEqual found two such matrices
+*        equal whatever their elements. astMapMerge now compares the
+*        diagonal elements with astEQUALREL, and astEqual allows a
+*        difference that is small beside the other elements in the same
+*        row and column, rather than one that is below 1.0E-12.
+*        - Added the protected function astMtrTranShift, which transforms
+*        the shift terms of a WinMap and sets to zero any that is zero but
+*        for rounding. MatWin uses it, as does the WinMap class, so that the
+*        shift terms no longer depend on which of the two classes swaps
+*        the Mappings.
+*     2-DEC-2026 (TIMJ):
+*        The blocked evaluation is taken from the SIMD-vectorised MatrixMap
+*        of Starlink/ast pull request 51 with its pragmas, build gate and
+*        UseSIMD switch removed, since the loop order alone is faster in
+*        the default build. On extraction: a zero element is not skipped
+*        and the first term is added to 0.0, so that the sign of a zero
+*        output and a non-finite input give the same bits as the per-point
+*        loop; a row with a bad element gives bad outputs directly rather
+*        than sending every point to the per-point loop; the block is a
+*        fixed 256 points; and Transform uses the per-point loop when an
+*        output array is also an input array, which the blocked loop
+*        cannot handle.
+*     13-DEC-2026 (TIMJ):
+*        MtrGet: return NULL, without error, if the MatrixMap has no
+*        matrix for the requested direction. An array of uninitialised
+*        memory was returned.
+*     22-DEC-2026 (TIMJ):
+*        Added the protected function astMtrSolve, and use it in place of
+*        palDmat to invert a matrix. Whether a matrix is singular no longer
+*        depends on the units of its axes. A matrix was taken to be
+*        singular if its determinant was below 1.0E-20, as it is for a
+*        rotated cube with sky axes in radians and wavelength in metres.
+*        A singular matrix for which rounding left a larger determinant
+*        was given a meaningless inverse. Also added astMtrSolveVec, for use
+*        where the inverse is not needed.
+*     23-DEC-2026 (TIMJ):
+*        astMtrSolve: take a matrix to be singular only if subtracting
+*        nearly equal numbers has left nothing but rounding error. The test
+*        used the condition number of the scaled matrix, which still
+*        depended on the units of the axes if the matrix contained zeros.
+*     23-DEC-2026 (TIMJ):
+*        Added SolveMatrix, which now does the work of astMtrSolve and
+*        astMtrSolveVec. It corrects the inverse with one step of iterative
+*        refinement, and returns exactly zero for an element that would be
+*        zero if there were no rounding errors. Even a very small error in
+*        such an element can be significant, because it connects two axes
+*        that should not affect each other, and the value on an axis may be
+*        many orders of magnitude larger than the size of a pixel.
+*     23-DEC-2026 (TIMJ):
+*        ScalingRowCol: compare the matrix elements with exactly zero. Any
+*        element below DBL_EPSILON was ignored, whatever the units of the
+*        axes, so a constant that is fed to a MatrixMap could lose its
+*        effect on the other axes when the Mapping was simplified.
+*     23-DEC-2026 (TIMJ):
+*        TransformLoopBlocked takes a bad input value as zero when it forms
+*        the sums for a block. It multiplied the AST__BAD flag value by the
+*        matrix element, which can overflow, so a program that traps
+*        floating-point exceptions could be stopped by a bad input.
+*     24-DEC-2026 (TIMJ):
+*        CompressMatrix: reduce the relative size of an off-diagonal element
+*        that is set to zero from sqrt(DBL_EPSILON) to 1.0E3*DBL_EPSILON.
+*        In a rotation matrix the larger value is an angle of 3
+*        milliarcseconds, so the shift between two images could be lost.
+*        Multiply: set an element of the product to zero if it is no larger
+*        than the rounding errors in the terms that are added to form it. A
+*        matrix now cancels with its inverse whatever the units of its
+*        axes.
+*     26-DEC-2026 (TIMJ):
+*        Moved the limits used by astMtrSolveVec to matrixmap.h.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -222,6 +343,21 @@ f     The MatrixMap class does not define any new routines beyond those
    cannot be used as it is used to indicate "determinant not yet found"). */
 #define NODET (AST__BAD/2)
 
+/* An element of a matrix is assumed to be zero, apart from rounding errors, if
+   it is no larger than this fraction of the terms that were added to form it,
+   or of the largest elements in both its row and its column. In a rotation
+   matrix it is an angle of 0.05 microarcseconds. It is large enough to include
+   the errors in elements that have been rounded to 14 significant digits, as
+   they often are in FITS headers. */
+#define MTRZERO (1.0E3*DBL_EPSILON)
+
+/* The largest number of rows for which astMtrSolve allocates no memory. */
+#define MTRSOLVE_NSMALL 10
+
+/* The number of doubles that astMtrSolve needs as work space for "n" rows:
+   four vectors and two matrices. */
+#define MTRSOLVE_NWORK(n) (2*(n)*((n) + 2))
+
 /* Include files. */
 /* ============== */
 /* Interface definitions. */
@@ -234,7 +370,6 @@ f     The MatrixMap class does not define any new routines beyond those
 #include "pointset.h"            /* Sets of points/coordinates */
 #include "mapping.h"             /* Coordinate mappings (parent class) */
 #include "matrixmap.h"           /* Interface definition for this class */
-#include "pal.h"                 /* SLALIB function definitions */
 #include "permmap.h"
 #include "zoommap.h"
 #include "unitmap.h"
@@ -248,10 +383,18 @@ f     The MatrixMap class does not define any new routines beyond those
 /* C header files. */
 /* --------------- */
 #include <ctype.h>
+#include <float.h>
+#include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Number of points evaluated together by the blocked loop of a full
+   MatrixMap, and the fewest points for which it is used. */
+#define MATRIXMAP_BLOCK_POINTS 256
+#define MATRIXMAP_BLOCK_MIN 16
 
 /* Module Variables. */
 /* ================= */
@@ -268,12 +411,10 @@ static int *(* parent_mapsplit)( AstMapping *, int, const int *, AstMapping **, 
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(MatrixMap)
+astMAKE_INITGLOBALS(MatrixMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(MatrixMap,Class_Init)
@@ -306,9 +447,12 @@ static AstMatrixMap *MatMat( AstMapping *, AstMapping *, int, int, int * );
 static AstMatrixMap *MatPerm( AstMatrixMap *, AstPermMap *, int, int, int, int * );
 static AstMatrixMap *MatZoom( AstMatrixMap *, AstZoomMap *, int, int, int * );
 static AstMatrixMap *MtrMult( AstMatrixMap *, AstMatrixMap *, int * );
+static AstMatrixMap *Multiply( AstMatrixMap *, AstMatrixMap *, int, int * );
 static AstMatrixMap *MtrZoom( AstMatrixMap *, double, int * );
 static AstMatrixMap *MtrRot( AstMatrixMap *, double, const double[], int * );
 static AstPointSet *Transform( AstMapping *, AstPointSet *, int, AstPointSet *, int * );
+static void TransformLoopBlocked( AstMatrixMap *, int, int, int, int, double **, double **, int * );
+static void TransformLoopScalar( AstMatrixMap *, int, int, int, int, double **, double **, int * );
 static AstWinMap *MatWin2( AstMatrixMap *, AstWinMap *, int, int, int, int * );
 static double *InvertMatrix( int, int, int, double *, double *, int * );
 static double *MtrGet( AstMatrixMap *, int, int, int *, int * );
@@ -322,10 +466,13 @@ static int GetIsLinear( AstMapping *, int * );
 static int GetTranForward( AstMapping *, int * );
 static int GetTranInverse( AstMapping *, int * );
 static int IsDiagonal( AstMatrixMap *, int * );
+static int SameMatrix( int, int, const double *, const double *, int * );
 static int MapMerge( AstMapping *, int, int, int *, AstMapping ***, int **, int * );
 static int MtrEuler( AstMatrixMap *, int, double[3], int * );
+static int FwdUsable( AstMatrixMap *, int, int * );
 static int PermOK( AstMapping *, int * );
 static int ScalingRowCol( AstMatrixMap *, int, int * );
+static int SolveMatrix( int, double *, double *, double *, int, int * );
 static int Ustrcmp( const char *, const char *, int * );
 static void CompressMatrix( AstMatrixMap *, int * );
 static void Copy( const AstObject *, AstObject *, int * );
@@ -333,7 +480,7 @@ static void Delete( AstObject *obj, int * );
 static void Dump( AstObject *, AstChannel *, int * );
 static void ExpandMatrix( AstMatrixMap *, int * );
 static void MatPermSwap( AstMapping **, int *, int, int * );
-static void MatWin( AstMapping **, int *, int, int * );
+static int MatWin( AstMapping **, int *, int, int * );
 static void PermGet( AstPermMap *, int **, int **, double **, int * );
 static void SMtrMult( int, int, int, const double *, double *, double*, int * );
 
@@ -462,11 +609,12 @@ static int CanSwap( AstMapping *map1, AstMapping *map2, int inv1, int inv2,
       value. */
 
 /* Check the other Mapping is a PermMap, and that the MatrixMap is square
-   and has an inverse. */
+   and has an inverse. Both the matrix and its inverse are used to swap
+   the Mappings, so neither may contain a bad value. */
       } else if( !strcmp( nomat_class, "PermMap" ) &&
-                 nax == astGetNout( mat ) && ( mat->form == UNIT ||
-                 ( mat->i_matrix != NULL &&
-                   mat->f_matrix != NULL ) ) ) {
+                 nax == astGetNout( mat ) &&
+                 FwdUsable( mat, 0, status ) &&
+                 FwdUsable( mat, 1, status ) ) {
 
 /* Get the number of input and output coordinates for the PermMap. */
          nin = astGetNin( nomat );
@@ -691,8 +839,8 @@ static void CompressMatrix( AstMatrixMap *this, int *status ){
    } else {
       new_form = FULL;
 
-/* Find the maximum absolute value in each column. Scale by
-   sqrt(DBL_EPSILON) to be come a lower limit for non-zero values. */
+/* Find the maximum absolute value in each column. Scale by MTRZERO to become
+   a lower limit for non-zero values. */
       colmax = astMalloc( ncol*sizeof( double ) );
       if( colmax ) {
          for( j = 0; j < ncol; j++ ) {
@@ -706,12 +854,12 @@ static void CompressMatrix( AstMatrixMap *this, int *status ){
                }
                i += ncol;
             }
-            colmax[ j ] *= sqrt( DBL_EPSILON );
+            colmax[ j ] *= MTRZERO;
          }
       }
 
-/* Find the maximum absolute value in each row. Scale by
-   sqrt(DBL_EPSILON) to be come a lower limit for non-zero values. */
+/* Find the maximum absolute value in each row. Scale by MTRZERO to become a
+   lower limit for non-zero values. */
       rowmax = astMalloc( nrow*sizeof( double ) );
       if( rowmax ) {
          for( k = 0; k < nrow; k++ ) {
@@ -725,7 +873,7 @@ static void CompressMatrix( AstMatrixMap *this, int *status ){
                }
                i++;
             }
-            rowmax[ k ] *= sqrt( DBL_EPSILON );
+            rowmax[ k ] *= MTRZERO;
          }
       }
 
@@ -760,10 +908,10 @@ static void CompressMatrix( AstMatrixMap *this, int *status ){
                      if( *a != 1.0 && new_form == UNIT ) new_form = DIAGONAL;
 
 /* If this is not a diagonal element, and the element value is not zero,
-   then the matrix is not a diagonal matrix. Allow a tolerance of
-   SQRT(DBL_EPSILON) times the largest value in the same row or column as
-   the current matrix element. That is, an element must be insignificant
-   to both its row and its column to be considered as effectively zero.
+   then the matrix is not a diagonal matrix. Allow a tolerance of MTRZERO
+   times the largest value in the same row or column as the current matrix
+   element. That is, an element must be insignificant to both its row and
+   its column to be considered as effectively zero.
    Replace values less than this limit with zero. */
                   } else {
                      mval = fabs( *a );
@@ -879,9 +1027,10 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
    AstMatrixMap *this;
    double *that_matrix;
    double *this_matrix;
-   int i;
+   int ncol;
    int nin;
    int nout;
+   int nrow;
    int result;
 
 /* Initialise. */
@@ -925,9 +1074,17 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
             that_matrix = that->f_matrix;
          }
 
+/* These matrices have a row for each output and a column for each
+   input. */
+         nrow = nout;
+         ncol = nin;
+
 /* If either of the above arrays is not available, try to get the inverse
-   matrix arrays. */
+   matrix arrays, which have a row for each input and a column for each
+   output. */
          if( !this_matrix || !that_matrix ) {
+            nrow = nin;
+            ncol = nout;
             if( astGetInvert( this ) ) {
                this_matrix = this->f_matrix;
             } else {
@@ -943,13 +1100,8 @@ static int Equal( AstObject *this_object, AstObject *that_object, int *status ) 
 
 /* If both arrays are now available compare their elements. */
          if( this_matrix && that_matrix ) {
-            result = 1;
-            for( i = 0; i < nin*nout; i++ ) {
-               if( !astEQUAL( this_matrix[ i ], that_matrix[ i ] ) ){
-                  result = 0;
-                  break;
-               }
-            }
+            result = SameMatrix( nrow, ncol, this_matrix, that_matrix,
+                                 status );
          }
 
 /* Ensure the supplied MatrixMaps are stored back in compressed form. */
@@ -1412,10 +1564,10 @@ void astInitMatrixMapVtab_(  AstMatrixMapVtab *vtab, const char *name, int *stat
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_mapsplit = mapping->MapSplit;
+   astSaveParent( parent_mapsplit, mapping->MapSplit );
    mapping->MapSplit = MapSplit;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1506,13 +1658,10 @@ static double *InvertMatrix( int form, int nrow, int ncol, double *matrix,
 /* Local Variables: */
    double mval;                   /* Matrix element value */
    double *out;                   /* Pointer to returned inverse matrix */
-   double *vector;                /* Pointer to vector used by palDmat */
    int i;                         /* Matrix element number */
-   int *iw;                       /* Pointer to workspace used by palDmat */
    int nel;                       /* No. of elements in square matrix */
    int ndiag;                     /* No. of diagonal elements */
    int ok;                        /* Zero if any bad matrix values found */
-   int sing;                      /* Zero if matrix is not singular */
 
 /* Initialise */
    *det = NODET;
@@ -1581,33 +1730,13 @@ static double *InvertMatrix( int form, int nrow, int ncol, double *matrix,
             out = (double *) astStore( NULL, (void *) matrix,
                                        astSizeOf( (void *) matrix ) );
 
-/* The SLALIB function which inverts the matrix also applies the inverse
-   matrix to a vector. We are not interested in the vector in this
-   instance, but we still have to provide one for SLALIB to use. Allocate
-   memory for the vector. */
-            vector = (double *) astMalloc( sizeof(double)*(size_t) nrow );
-
-/* If it was allocated succesfully, fill it with zeros. */
-            if( astOK ){
-               for ( i=0; i<nrow; i++ ) vector[i] = 0.0;
-
-/* Obtain work space and attempt to invert the matrix using SLALIB, then
-   free the work space. */
-               iw = (int *) astMalloc( sizeof(int)*(size_t) nrow );
-               if( astOK ) palDmat( nrow, out, vector, det, &sing, iw );
-               iw = (int *) astFree( (void *) iw );
-
-            }
-
-/* If the matrix could not be inverted, free the memory used to hold the
-   square matrix, and return the NULL pointer. */
-            if ( !astOK || sing != 0 ){
+/* Attempt to invert the matrix in place. If the matrix could not be
+   inverted, free the memory used to hold the square matrix, and return
+   the NULL pointer. */
+            if( !astMtrSolve( nrow, out, NULL, det ) ){
                out = (double *) astFree( (void *) out );
                *det = NODET;
             }
-
-/*  Free the memory used to hold the vector. */
-            vector = (double *) astFree( (void *) vector );
          }
       }
    }
@@ -1815,8 +1944,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    int i2;               /* Index of last MatrixMap to merge */
    int i;                /* Loop counter */
    int ic[2];            /* Copies of supplied invert flags to swap */
+   int inv2;             /* Should the replacement Mapping be inverted? */
    int invert;           /* Should the inverted Mapping be used? */
    int j;                /* Loop counter */
+   int ngood;            /* Number of good diagonal elements */
    int nin;              /* Number of input coordinates for MatrixMap */
    int nmapt;            /* No. of Mappings in list */
    int nout;             /* Number of output coordinates for MatrixMap */
@@ -1825,6 +1956,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    int result;           /* Result value to return */
    int swaphi;           /* Can MatrixMap be swapped with higher neighbour? */
    int swaplo;           /* Can MatrixMap be swapped with lower neighbour? */
+   int swapped;          /* Were the Mappings swapped? */
    int zoom;             /* Can MatrixMap be replaced by a ZoomMap? */
 
 /* Initialise. */
@@ -1858,6 +1990,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    without reference to the neighbouring Mappings in the list.           */
 /* ======================================================================*/
    map2 = NULL;
+   inv2 = 0;
    mm = (AstMatrixMap *) ( *map_list )[ where ];
 
 /* If the MatrixMap is a square unit matrix, it can be replaced by a
@@ -1867,14 +2000,16 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
 
 /* If the MatrixMap is a square diagonal matrix with equal diagonal
    terms, then it can be replaced by a ZoomMap, so long as the
-   diagonal elements are not all zero. */
+   diagonal elements are not all zero. The terms carry the units of the
+   axes, and may all be very small, so they are compared using a relative
+   tolerance alone. */
    } else if( mm->form == DIAGONAL && nin == nout &&
               mm->f_matrix && mm->i_matrix &&
              (mm->f_matrix)[ 0 ] != AST__BAD ){
       zoom = 1;
       b = mm->f_matrix + 1;
       for( i = 1; i < nin; i++ ){
-         if( !astEQUAL( *b, *( b - 1 ) ) ){
+         if( !astEQUALREL( *b, *( b - 1 ) ) ){
             zoom = 0;
             break;
          }
@@ -1888,20 +2023,23 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
             factor = (mm->f_matrix)[ 0 ];
          }
 
-         if( factor != 0.0 ){
+         if( factor != 0.0 && factor != AST__BAD ){
             map2 = (AstMapping *) astZoomMap( nin, factor, "", status );
          }
       }
 
 /* If the MatrixMap is a full matrix but all off-diagonal elements are
-   zero, it can be replaced by a diagonal MatrixMap. */
+   zero, it can be replaced by a diagonal MatrixMap. A diagonal MatrixMap
+   cannot be made from diagonal elements that are all bad. */
    } else if( mm->form == FULL && nin == nout && mm->f_matrix ){
       new_mat = astMalloc( sizeof( double )*nin );
       b = mm->f_matrix;
+      ngood = 0;
       for( i = 0; i < nin && new_mat; i++ ){
          for( j = 0; j < nout; j++,b++ ){
             if( i == j ) {
                new_mat[ i ] = *b;
+               if( *b != AST__BAD ) ngood++;
             } else if( *b != 0.0 ) {
                new_mat = astFree( new_mat );
                break;
@@ -1909,20 +2047,23 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
          }
       }
 
-      if( new_mat ) {
+/* The elements are those of the forward matrix, so the new MatrixMap is
+   equivalent to the old one, and is to be used in the same direction. */
+      if( new_mat && ngood > 0 ) {
          map2 = (AstMapping *) astMatrixMap( nin, nout, 1, new_mat, "",
                                              status );
-         new_mat = astFree( new_mat );
+         inv2 = ( *invert_list )[ where ];
       }
+      new_mat = astFree( new_mat );
    }
 
 /* If the MatrixMap can be replaced, annul the MatrixMap pointer in the
-   list and replace it with the new Mapping pointer, and indicate that the
-   forward transformation of the returned Mapping should be used. */
+   list and replace it with the new Mapping pointer, and indicate the
+   direction in which the returned Mapping should be used. */
    if( map2 ){
       (void) astAnnul( ( *map_list )[ where ] );
       ( *map_list )[ where ] = map2;
-      ( *invert_list )[ where ] = 0;
+      ( *invert_list )[ where ] = inv2;
 
 /* Return the index of the first modified element. */
       result = where;
@@ -1970,8 +2111,10 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
          if( nclass && !strcmp( nclass, "PermMap" ) &&
              !PermOK( ( *map_list )[ (i1==where)?i2:i1 ], status ) ) nclass = NULL;
 
-/* If the MatrixMap is diagonal it can also merge with a WinMap. */
-         if( !nclass && mm->form == DIAGONAL) {
+/* If the MatrixMap is diagonal and square it can also merge with a
+   WinMap (a WinMap has equal numbers of inputs and outputs, so the result
+   of merging one with a matrix that is not square cannot be a WinMap). */
+         if( !nclass && mm->form == DIAGONAL && nin == nout ) {
             if( class1 && ( !strcmp( class1, "WinMap" ) ) ){
                nclass = class1;
                i1 = where - 1;
@@ -1982,6 +2125,22 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                i1 = where;
                i2 = where + 1;
 
+            }
+         }
+
+/* All these mergers, except the one with a UnitMap, use the matrix that
+   the MatrixMap applies in the direction in which it is used in the list.
+   A merger with another MatrixMap uses the matrix of that one as well. The
+   merged Mapping cannot be found if such a matrix is undefined (as the
+   inverse of a singular matrix is), and may itself be undefined if the
+   matrix contains bad values, so do not merge in either case. */
+         if( nclass && strcmp( nclass, "UnitMap" ) ) {
+            if( !FwdUsable( mm, ( *invert_list )[ where ], status ) ) {
+               nclass = NULL;
+            } else if( !strcmp( nclass, "MatrixMap" ) ) {
+               i = ( i1 == where ) ? i2 : i1;
+               if( !FwdUsable( (AstMatrixMap *) ( *map_list )[ i ],
+                               ( *invert_list )[ i ], status ) ) nclass = NULL;
             }
          }
 
@@ -2035,8 +2194,9 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                invert = ( *invert_list )[ where ];
             }
 
-/* If succesfull... */
-            if( astOK ){
+/* If succesfull (no merged Mapping is returned if it would not be a
+   faithful replacement for the two supplied)... */
+            if( astOK && newmap ){
 
 /* Annul the first of the two Mappings, and replace it with the merged
    MatrixMap. Also set the invert flag. */
@@ -2173,16 +2333,17 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    bring the MatrixMap closer to the target Mapping. */
             if( nclass ){
 
-/* Swap the Mappings. */
+/* Swap the Mappings. A WinMap cannot always be swapped. */
+               swapped = 1;
                if (!strcmp( nclass, "WinMap" ) ){
-                  MatWin( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
+                  swapped = MatWin( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
 
                } else if( !strcmp( nclass, "PermMap" ) ){
                   MatPermSwap( (*map_list) + i1, (*invert_list) + i1, where - i1, status );
                }
 
-/* And then merge them. */
-               if( where == i1 && where + 1 < *nmap ) {    /* Merging upwards */
+/* And then merge them, if they were swapped. */
+               if( swapped && where == i1 && where + 1 < *nmap ) { /* Merging upwards */
                   map2 = astClone( (*map_list)[ where + 1 ] );
                   nmapt = *nmap - where - 1;
                   maplt = *map_list + where + 1;
@@ -2192,7 +2353,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   map2 = astAnnul( map2 );
                   *nmap = where + 1 + nmapt;
 
-               } else if( where - 2 >= 0 ) {               /* Merging downwards */
+               } else if( swapped && where - 2 >= 0 ) {    /* Merging downwards */
                   map2 = astClone( (*map_list)[ where - 2 ] );
                   nmapt = *nmap - where + 2;
                   maplt = *map_list + where - 2 ;
@@ -2203,7 +2364,7 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                   *nmap = where - 2 + nmapt;
                }
 
-               result = i1;
+               if( swapped ) result = i1;
 
 /* If there is no Mapping available for merging, it may still be
    advantageous to swap with a neighbour because the swapped Mapping may
@@ -2240,20 +2401,23 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                      ic[ 0 ] = ( (*invert_list) + i1 )[0];
                      ic[ 1 ] = ( (*invert_list) + i1 )[1];
 
-/* Swap these Mappings. */
+/* Swap these Mappings. A WinMap cannot always be swapped. */
+                     swapped = 1;
                      if( !strcmp( nclass, "WinMap" ) ){
-                        MatWin( mc, ic, where - i1, status );
+                        swapped = MatWin( mc, ic, where - i1, status );
                      } else if( !strcmp( nclass, "PermMap" ) ){
                         MatPermSwap( mc, ic, where - i1, status );
                      }
 
-/* If neither of the swapped Mappings can be simplified further, then there
-   is no point in swapping the Mappings, so just annul the map copies. */
+/* If the Mappings were not swapped, or neither of the swapped Mappings can
+   be simplified further, then there is no point in swapping the Mappings,
+   so just annul the map copies. */
                      smc0 = astSimplify( mc[0] );
                      smc1 = astSimplify( mc[1] );
 
-                     if( astGetClass( smc0 ) == astGetClass( mc[0] ) &&
-                         astGetClass( smc1 ) == astGetClass( mc[1] ) ) {
+                     if( !swapped ||
+                         ( astGetClass( smc0 ) == astGetClass( mc[0] ) &&
+                           astGetClass( smc1 ) == astGetClass( mc[1] ) ) ) {
 
                         mc[ 0 ] = (AstMapping *) astAnnul( mc[ 0 ] );
                         mc[ 1 ] = (AstMapping *) astAnnul( mc[ 1 ] );
@@ -2610,8 +2774,10 @@ static AstMatrixMap *MatMat( AstMapping *map1, AstMapping *map2, int inv1,
    invert[ 1 ] = astGetInvert( map2 );
    astSetInvert( map2, inv2 );
 
-/* Create a new MatrixMap by multiplying them together. */
-   result = astMtrMult( (AstMatrixMap *) map1, (AstMatrixMap *) map2 );
+/* Create a new MatrixMap by multiplying them together, if the product is
+   usable. */
+   result = Multiply( (AstMatrixMap *) map1, (AstMatrixMap *) map2, 1,
+                      status );
 
 /* Re-instate the original settings of the Invert attributes for the
    supplied MatrixMaps. */
@@ -2747,9 +2913,9 @@ static AstMatrixMap *MatPerm( AstMatrixMap *mm, AstPermMap *pm, int minv,
 /* Create a new MatrixMap equal to the product of the supplied MatrixMap
    and the MatrixMap just created from the PermMap. */
       if( mat1 ){
-         result = astMtrMult( mm, mm2 );
+         result = Multiply( mm, mm2, 1, status );
       } else {
-         result = astMtrMult( mm2, mm );
+         result = Multiply( mm2, mm, 1, status );
       }
 
 /* Free everything. */
@@ -3067,7 +3233,7 @@ static void MatPermSwap( AstMapping **maps, int *inverts, int imm, int *status )
    return;
 }
 
-static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
+static int MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
 /*
 *  Name:
 *     MatWin
@@ -3080,7 +3246,7 @@ static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
 
 *  Synopsis:
 *     #include "matrixmap.h"
-*     void MatWin( AstMapping **maps, int *inverts, int imm, int *status )
+*     int MatWin( AstMapping **maps, int *inverts, int imm, int *status )
 
 *  Class Membership:
 *     WinMap member function
@@ -3105,6 +3271,22 @@ static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
 *     status
 *        Pointer to the inherited status variable.
 
+*  Returned Value:
+*     Non-zero if the Mappings were swapped. Zero if they cannot be
+*     swapped, in which case the supplied Mappings and invert flags are
+*     left unchanged.
+
+*  Notes:
+*     -  The Mappings cannot be swapped if any term of the WinMap is
+*     undefined, or if the matrix applied by the MatrixMap is undefined
+*     or contains a bad value.
+*     -  If the MatrixMap is applied first, the shift terms of the new
+*     WinMap are found using the inverse of the new MatrixMap, so the
+*     Mappings cannot then be swapped unless the matrix is square and
+*     can be inverted.
+*     -  If the WinMap is applied first, the Mappings cannot be swapped
+*     if the WinMap shifts an axis that the MatrixMap discards, or scales
+*     it by zero, unless the MatrixMap has no inverse transformation.
 */
 
 /* Local Variables: */
@@ -3126,11 +3308,24 @@ static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
    int i;                        /* Axis count */
    int nin;                      /* No. of axes in supplied WinMap */
    int nout;                     /* No. of axes in returned WinMap */
+   int ok;                       /* Can the Mappings be swapped? */
    int old_minv;                 /* Invert value for the supplied MatrixMap */
    int old_winv;                 /* Invert value for the supplied WinMap */
+   int result;                   /* Returned value */
+
+/* Initialise. */
+   result = 0;
 
 /* Check the global error status. */
-   if ( !astOK ) return;
+   if ( !astOK ) return result;
+
+/* Initialise pointers to the objects created here. */
+   m1 = NULL;
+   m2 = NULL;
+   pset1 = NULL;
+   pset2 = NULL;
+   ptr2 = NULL;
+   nout = 0;
 
 /* Store pointers to the supplied WinMap and the MatrixMap. */
    wm = (AstWinMap *) maps[ 1 - imm ];
@@ -3148,47 +3343,94 @@ static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
    also returns the number of axes in the WinMap. */
    nin = astWinTerms( wm, 0, &a, &b );
 
+/* Every one of these terms must have a value. */
+   ok = astOK;
+   for( i = 0; i < nin && ok; i++ ) {
+      if( !astISFINITE( a[ i ] ) || a[ i ] == AST__BAD ||
+          !astISFINITE( b[ i ] ) || b[ i ] == AST__BAD ) ok = 0;
+   }
+
+   if( ok ) {
+
 /* Create a diagonal MatrixMap holding the scale factors from the
    supplied WinMap. */
-   m1 = astMatrixMap( nin, nin, 1, b, "", status );
+      m1 = astMatrixMap( nin, nin, 1, b, "", status );
 
 /* Create a PointSet holding a single position given by the shift terms
    in the supplied WinMap. */
-   pset1 = astPointSet( 1, nin, "", status );
-   ptr1 = astGetPoints( pset1 );
-   if( astOK ){
-      aa = a;
-      for( i = 0; i < nin; i++ ) ptr1[ i ][ 0 ] = *(aa++);
-   }
+      pset1 = astPointSet( 1, nin, "", status );
+      ptr1 = astGetPoints( pset1 );
+      if( astOK ){
+         aa = a;
+         for( i = 0; i < nin; i++ ) ptr1[ i ][ 0 ] = *(aa++);
+      }
 
 /* First deal with cases when the WinMap is applied first, followed by
    the MatrixMap. */
-   if( imm == 1 ){
+      if( imm == 1 ){
+
+/* A MatrixMap with fewer outputs than inputs discards its later inputs,
+   and its inverse transformation (if it has one) supplies zero for each
+   of them. The inverse of the WinMap is then applied to those zeros. Once
+   the Mappings are swapped the WinMap is applied to the outputs of the
+   MatrixMap instead, and the discarded inputs are left as zero. So the
+   inverse transformation is only left unchanged if the inverse of the
+   WinMap gives zero for zero on each discarded axis, which needs a zero
+   shift and a non-zero scale. */
+         if( astGetNin( mm ) > astGetNout( mm ) && astGetTranInverse( mm ) ) {
+            for( i = astGetNout( mm ); i < nin; i++ ) {
+               if( a[ i ] != 0.0 || b[ i ] == 0.0 ) ok = 0;
+            }
+         }
 
 /* Multiply the diagonal matrix holding the WinMap scale factors by the
    supplied matrix. The resulting MatrixMap is the one to return in the
-   map list. */
-      m2 = astMtrMult( m1, mm );
+   map list. No MatrixMap is returned if the product is not usable. */
+         if( ok ) m2 = Multiply( m1, mm, 1, status );
 
 /* Transform the position given by the shift terms from the supplied
    WinMap using the supplied MatrixMap to get the shift terms for
-   the returned WinMap. */
-      pset2 = astTransform( mm, pset1, 1, NULL );
+   the returned WinMap. A shift term that is zero but for rounding is
+   returned as zero. */
+         if( m2 ) pset2 = astMtrTranShift( mm, pset1, 1 );
 
 /* Now deal with cases when the MatrixMap is applied first, followed by
    the WinMap. */
-   } else {
+      } else {
 
 /* Multiply the supplied MatrixMap by the diagonal matrix holding scale
    factors from the supplied WinMap. The resulting MatrixMap is the one to
-   return in the map list. */
-      m2 = astMtrMult( mm, m1 );
+   return in the map list. No MatrixMap is returned if the product is not
+   usable. */
+         m2 = Multiply( mm, m1, 1, status );
 
 /* Transform the position given by the shift terms from the supplied
    WinMap using the inverse of the returned MatrixMap to get the shift
-   terms for the returned WinMap. */
-      pset2 = astTransform( m2, pset1, 0, NULL );
+   terms for the returned WinMap. This needs a square matrix that has an
+   inverse. A shift term that is zero but for rounding is returned as
+   zero. */
+         if( m2 && astGetNin( m2 ) == astGetNout( m2 ) &&
+             astGetTranInverse( m2 ) ) {
+            pset2 = astMtrTranShift( m2, pset1, 0 );
+         }
+      }
 
+/* Get pointers to the shift terms for the returned WinMap, and check
+   that every one of them has a value. */
+      if( pset2 ) {
+         ptr2 = astGetPoints( pset2 );
+         nout = astGetNcoord( pset2 );
+         if( astOK ) {
+            for( i = 0; i < nout; i++ ) {
+               if( !astISFINITE( ptr2[ i ][ 0 ] ) ||
+                   ptr2[ i ][ 0 ] == AST__BAD ) ok = 0;
+            }
+         } else {
+            ok = 0;
+         }
+      } else {
+         ok = 0;
+      }
    }
 
 /* Re-instate the original value of the Invert attributes of the supplied
@@ -3196,55 +3438,55 @@ static void MatWin( AstMapping **maps, int *inverts, int imm, int *status ){
    astSetInvert( wm, old_winv );
    astSetInvert( mm, old_minv );
 
-/* Get pointers to the shift terms for the returned WinMap. */
-   ptr2 = astGetPoints( pset2 );
-
-/* Create the returned WinMap, initially with undefined corners. The number of
-   axes in the WinMap must equal the number of shift terms. */
-   nout = astGetNcoord( pset2 );
-   w1 = astWinMap( nout, NULL, NULL, NULL, NULL, "", status );
+/* If the Mappings can be swapped, create the returned WinMap, initially
+   with undefined corners. The number of axes in the WinMap must equal the
+   number of shift terms. */
+   if( ok ) {
+      w1 = astWinMap( nout, NULL, NULL, NULL, NULL, "", status );
 
 /* If succesful, store the scale and shift terms in the WinMap. The scale
    terms are always unity. */
-   if( astOK ){
-      bb = w1->b;
-      aa = w1->a;
-      for( i = 0; i < nout; i++ ) {
-         *(bb++) = 1.0;
-         *(aa++) = ptr2[ i ][ 0 ];
-      }
+      if( astOK ){
+         bb = w1->b;
+         aa = w1->a;
+         for( i = 0; i < nout; i++ ) {
+            *(bb++) = 1.0;
+            *(aa++) = ptr2[ i ][ 0 ];
+         }
 
 /* Replace the supplied Mappings and invert flags with the ones found
    above. Remember that the order of the Mappings is now swapped */
-      (void) astAnnul( maps[ 0 ] );
-      (void) astAnnul( maps[ 1 ] );
+         (void) astAnnul( maps[ 0 ] );
+         (void) astAnnul( maps[ 1 ] );
 
-      sw1 = astSimplify( w1 );
-      w1 = astAnnul( w1 );
+         sw1 = astSimplify( w1 );
+         w1 = astAnnul( w1 );
 
-      maps[ imm ] = (AstMapping *) sw1;
-      inverts[ imm  ] = astGetInvert( sw1 );
+         maps[ imm ] = (AstMapping *) sw1;
+         inverts[ imm  ] = astGetInvert( sw1 );
 
-      sm2 = astSimplify( m2 );
-      m2 = astAnnul( m2 );
+         sm2 = astSimplify( m2 );
+         m2 = astAnnul( m2 );
 
-      maps[ 1 - imm ] = (AstMapping *) sm2;
-      inverts[ 1 - imm  ] = astGetInvert( sm2 );
+         maps[ 1 - imm ] = (AstMapping *) sm2;
+         inverts[ 1 - imm  ] = astGetInvert( sm2 );
 
+         result = 1;
+      }
    }
 
-/* Annul the MatrixMap and PointSet holding the scale and shift terms from the
-   supplied WinMap. */
-   m1 = astAnnul( m1 );
-   pset1 = astAnnul( pset1 );
-   pset2 = astAnnul( pset2 );
+/* Annul the MatrixMaps and PointSets created here. */
+   if( m1 ) m1 = astAnnul( m1 );
+   if( m2 ) m2 = astAnnul( m2 );
+   if( pset1 ) pset1 = astAnnul( pset1 );
+   if( pset2 ) pset2 = astAnnul( pset2 );
 
 /* Free the copies of the scale and shift terms from the supplied WinMap. */
    b = (double *) astFree( (void *) b );
    a = (double *) astFree( (void *) a );
 
 /* Return. */
-   return;
+   return astOK ? result : 0;
 }
 
 static AstWinMap *MatWin2( AstMatrixMap *mm, AstWinMap *wm, int minv,
@@ -3340,6 +3582,8 @@ static AstWinMap *MatWin2( AstMatrixMap *mm, AstWinMap *wm, int minv,
 
 /* Get the scales and shifts implemented by the WinMap. These take into
    account the current Invert attribute of the WinMap. */
+   newscales = NULL;
+   newshifts = NULL;
    nt = astWinTerms( wm, 0, &shifts, &scales );
 
 /* First deal with cases where the MatrixMap is applied first. */
@@ -3527,8 +3771,8 @@ static AstMatrixMap *MatZoom( AstMatrixMap *mm, AstZoomMap *zm, int minv,
    matrix = (double *) astFree( (void *) matrix );
 
 /* Create a new MatrixMap holding the product of the supplied MatrixMap
-   and the diagonal MatrixMap just created. */
-   result = astMtrMult( mm, mm2 );
+   and the diagonal MatrixMap just created, if the product is usable. */
+   result = Multiply( mm, mm2, 1, status );
    mm2 = astAnnul( mm2 );
 
 /* Re-instate the original settings of the Invert attribute for the
@@ -3543,51 +3787,55 @@ static AstMatrixMap *MatZoom( AstMatrixMap *mm, AstZoomMap *zm, int minv,
    return result;
 }
 
-static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status ){
+static AstMatrixMap *Multiply( AstMatrixMap *this, AstMatrixMap *a,
+                               int strict, int *status ){
 /*
-*+
 *  Name:
-*     astMtrMult
+*     Multiply
 
 *  Purpose:
 *     Multiply a MatrixMap by another MatrixMap.
 
 *  Type:
-*     Protected virtual function.
+*     Private function.
 
 *  Synopsis:
 *     #include "matrixmap.h"
-*     AstMatrixMap *MtrMult( astMatrixMap *this, astMatrixMap *a )
+*     AstMatrixMap *Multiply( AstMatrixMap *this, AstMatrixMap *a,
+*                             int strict, int *status )
 
 *  Class Membership:
-*     MatrixMap method
+*     MatrixMap member function.
 
 *  Description:
-*     This function multiples the matrices given by "this" and "a", returning
-*     a pointer to a new MatrixMap holding the product "a x this".
-*
-*     The number of columns in the "a" matrix must match the number of
-*     rows in the "this" matrix. The number of rows in the returned
-*     MatrixMap is equal to the number of rows in "a", and the number of
-*     columns is the same as the number of rows in "this".
+*     This function does the work of astMtrMult and astMtrProduct. It
+*     creates the MatrixMap that is equivalent to applying "this" and
+*     then "a", as described for astMtrMult.
 
 *  Parameters:
 *     this
 *        Pointer to the first MatrixMap.
 *     a
 *        Pointer to a second MatrixMap.
+*     strict
+*        If zero, an error is reported if either MatrixMap does not have
+*        a defined forward transformation (as astMtrMult does). If
+*        non-zero, a NULL pointer is returned without error in that
+*        case, and also if either forward matrix contains a bad value
+*        or the product contains a value that cannot be represented (as
+*        astMtrProduct does).
+*     status
+*        Pointer to the inherited status variable.
 
 *  Returned Value:
-*     A pointer to the product MatrixMap.
+*     A pointer to the product MatrixMap, or NULL.
 
 *  Notes:
 *     -  An error is reported if the two MatrixMaps have incompatible
-*     shapes, or if either MatrixMap does not have a defined forward
-*     transformation.
+*     shapes.
 *     - A null Object pointer will also be returned if this function
 *     is invoked with the AST error status set, or if it should fail
 *     for any reason.
-*-
 */
 
 /* Local variables. */
@@ -3596,6 +3844,7 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
    double *a_matrix;         /* Pointer to the forward "a" matrix */
    double *a_row;            /* Pointer to start of current row in "a" */
    double a_val;             /* Current element value from "a" */
+   double absum;             /* Sum of absolute values of dot product terms */
    double factor;            /* Diagonal matrix term */
    double *new_matrix;       /* Pointer to the new forward "this" matrix */
    double *new_val;          /* Pointer to current output element value */
@@ -3611,6 +3860,7 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
    int nrow_a;               /* No. of rows in the "a" MatrixMap */
    int nrow_this;            /* No. of rows in the "this" MatrixMap */
    int row;                  /* Current output row number */
+   int usable;               /* Can the product matrix be used? */
 
 /* Return a NULL pointer if an error has already occurred. */
    if ( !astOK ) return NULL;
@@ -3620,6 +3870,11 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
 
 /* Initialise */
    new = NULL;
+
+/* If the product is only wanted if it is usable, return without error
+   unless both matrices are defined and free of bad values. */
+   if( strict && !( FwdUsable( this, astGetInvert( this ), status ) &&
+                    FwdUsable( a, astGetInvert( a ), status ) ) ) return NULL;
 
 /* Report an error if eitherof the MatrixMaps doe snot have a defined
    forward transformation.*/
@@ -3744,16 +3999,26 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
 /* Form the dot product of the current row from "a", and the current
    column from "this", checking for bad values. */
                sum = 0.0;
+               absum = 0.0;
                for( i = 0; i < ncol_a; i++ ){
                   a_val = a_row[ i ];
                   this_val = this_col[ i*ncol_this ];
                   if( a_val != AST__BAD && this_val != AST__BAD ){
                      sum += a_val*this_val;
+                     absum += fabs( a_val*this_val );
                   } else {
                      sum = AST__BAD;
                      break;
                   }
                }
+
+/* If the terms cancel each other, only rounding errors are left. They are
+   compared with the terms because each of these may be far larger than any
+   element of the product. If the units of the axes are very different, that
+   is usually so for the product of a matrix and its inverse. A sum that has
+   overflowed is left as it is. */
+               if( sum != AST__BAD && absum <= DBL_MAX &&
+                   fabs( sum ) <= MTRZERO*absum ) sum = 0.0;
 
 /* Store the output matrix element value. */
                *(new_val++) = sum;
@@ -3762,14 +4027,29 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
          }
       }
 
+/* If the product is only wanted if it is usable, check that every element
+   has a value. Elements can lack one here only if they overflowed. */
+      usable = 1;
+      if( strict ) {
+         for( i = 0; i < nrow_a*ncol_this; i++ ){
+            if( !astISFINITE( new_matrix[ i ] ) ||
+                new_matrix[ i ] == AST__BAD ) {
+               usable = 0;
+               break;
+            }
+         }
+      }
+
 /* Create the new MatrixMap. */
-      new = astInitMatrixMap( NULL, sizeof( AstMatrixMap ), !class_init,
-                              &class_vtab, "MatrixMap", ncol_this, nrow_a,
-                              FULL, new_matrix );
+      if( usable ) {
+         new = astInitMatrixMap( NULL, sizeof( AstMatrixMap ), !class_init,
+                                 &class_vtab, "MatrixMap", ncol_this, nrow_a,
+                                 FULL, new_matrix );
 
 /* If possible, compress the new MatrixMap by removing off-diagonal zero
    elements. */
-      CompressMatrix( new, status );
+         CompressMatrix( new, status );
+      }
 
 /* Re-compress the original "this" MatrixMap. */
       CompressMatrix( this, status );
@@ -3781,6 +4061,56 @@ static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status )
 
    return new;
 
+}
+
+static AstMatrixMap *MtrMult( AstMatrixMap *this, AstMatrixMap *a, int *status ){
+/*
+*+
+*  Name:
+*     astMtrMult
+
+*  Purpose:
+*     Multiply a MatrixMap by another MatrixMap.
+
+*  Type:
+*     Protected virtual function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     AstMatrixMap *MtrMult( astMatrixMap *this, astMatrixMap *a )
+
+*  Class Membership:
+*     MatrixMap method
+
+*  Description:
+*     This function multiples the matrices given by "this" and "a", returning
+*     a pointer to a new MatrixMap holding the product "a x this".
+*
+*     The number of columns in the "a" matrix must match the number of
+*     rows in the "this" matrix. The number of rows in the returned
+*     MatrixMap is equal to the number of rows in "a", and the number of
+*     columns is the same as the number of rows in "this".
+
+*  Parameters:
+*     this
+*        Pointer to the first MatrixMap.
+*     a
+*        Pointer to a second MatrixMap.
+
+*  Returned Value:
+*     A pointer to the product MatrixMap.
+
+*  Notes:
+*     -  An error is reported if the two MatrixMaps have incompatible
+*     shapes, or if either MatrixMap does not have a defined forward
+*     transformation.
+*     - A null Object pointer will also be returned if this function
+*     is invoked with the AST error status set, or if it should fail
+*     for any reason.
+*-
+*/
+
+   return Multiply( this, a, 0, status );
 }
 
 static AstMatrixMap *MtrRot( AstMatrixMap *this, double theta,
@@ -4502,7 +4832,10 @@ static double *MtrGet( AstMatrixMap *this, int fwd, int expand, int *form,
 *     pointer should be freed using astFree when no longer needed. The
 *     returned array will contain Nin*Nout elements if "form" is 0 (full),
 *     MIN(Nin,Nout) elements if "form" is 1 (diagonal) and zero elements if
-*     form is 2 (unit).
+*     form is 2 (unit). NULL is also returned, without error, if the
+*     MatrixMap has no matrix for the requested direction, as for the
+*     inverse of a singular matrix; the caller should check for it before
+*     using the matrix.
 *-
 */
 
@@ -4542,8 +4875,8 @@ static double *MtrGet( AstMatrixMap *this, int fwd, int expand, int *form,
       nel = 0;
    }
 
-/* Create a copy of the matrix. */
-   result = astStore( NULL, matrix, nel*sizeof( *matrix ) );
+/* Create a copy of the matrix, if it exists. */
+   result = matrix ? astStore( NULL, matrix, nel*sizeof( *matrix ) ) : NULL;
 
 /* Ensure that the MatrixMap is left in compressed form. */
    CompressMatrix( this, status );
@@ -4746,6 +5079,128 @@ static double Rate( AstMapping *this, double *at, int ax1, int ax2, int *status 
    return result;
 }
 
+static int SameMatrix( int nrow, int ncol, const double *mat1,
+                       const double *mat2, int *status ){
+/*
+*  Name:
+*     SameMatrix
+
+*  Purpose:
+*     Test if two matrices are equal.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int SameMatrix( int nrow, int ncol, const double *mat1,
+*                     const double *mat2, int *status )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     This function compares corresponding elements of two matrices of
+*     the same shape. Two elements are equal if they are both AST__BAD,
+*     or if they differ by no more than the relative tolerance used by
+*     astEQUAL.
+*
+*     They are also equal if their difference is insignificant beside
+*     the other elements in the same row and in the same column. This
+*     allows for an element that should be zero, but which holds rounding
+*     noise (for instance an off-diagonal element of the inverse of a
+*     matrix), since no relative tolerance finds such an element equal to
+*     zero. The limit is 1.0E-12 times the largest absolute value in the
+*     same row of either matrix, or in the same column if that gives a
+*     smaller limit. It is not an absolute value such as the floor of
+*     1.0E-12 used by astEQUAL, since the elements carry the units of the
+*     axes of the MatrixMap: a matrix that converts pixels to joules has
+*     elements of order 1.0E-26, and they are not all equal.
+
+*  Parameters:
+*     nrow
+*        The number of rows in each matrix.
+*     ncol
+*        The number of columns in each matrix.
+*     mat1
+*        The first matrix, stored row by row.
+*     mat2
+*        The second matrix, stored row by row.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     One if the matrices are equal, zero otherwise. Zero is returned if
+*     an error has already occurred, or if this function fails.
+*/
+
+/* Local Variables: */
+   const double *mats[ 2 ];   /* The two matrices */
+   double *colmax;            /* Largest absolute value in each column */
+   double *rowmax;            /* Largest absolute value in each row */
+   double limit;              /* Largest insignificant difference */
+   double mval;               /* Absolute value of an element */
+   int i;                     /* Element index */
+   int imat;                  /* Matrix index */
+   int j;                     /* Column index */
+   int k;                     /* Row index */
+   int result;                /* Returned value */
+
+/* Initialize. */
+   result = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return result;
+
+/* Find the largest absolute value in each row and column of either
+   matrix. */
+   rowmax = astMalloc( sizeof( double )*(size_t) nrow );
+   colmax = astMalloc( sizeof( double )*(size_t) ncol );
+   if( astOK ) {
+      for( k = 0; k < nrow; k++ ) rowmax[ k ] = 0.0;
+      for( j = 0; j < ncol; j++ ) colmax[ j ] = 0.0;
+
+      mats[ 0 ] = mat1;
+      mats[ 1 ] = mat2;
+      for( imat = 0; imat < 2; imat++ ) {
+         i = 0;
+         for( k = 0; k < nrow; k++ ) {
+            for( j = 0; j < ncol; j++, i++ ) {
+               mval = mats[ imat ][ i ];
+               if( mval != AST__BAD ) {
+                  mval = fabs( mval );
+                  if( mval > rowmax[ k ] ) rowmax[ k ] = mval;
+                  if( mval > colmax[ j ] ) colmax[ j ] = mval;
+               }
+            }
+         }
+      }
+
+/* Compare the elements. */
+      result = 1;
+      i = 0;
+      for( k = 0; k < nrow && result; k++ ) {
+         for( j = 0; j < ncol; j++, i++ ) {
+            if( !astEQUALREL( mat1[ i ], mat2[ i ] ) ) {
+               limit = 1.0E-12*astMIN( rowmax[ k ], colmax[ j ] );
+               if( mat1[ i ] == AST__BAD || mat2[ i ] == AST__BAD ||
+                   !( fabs( mat1[ i ] - mat2[ i ] ) <= limit ) ) {
+                  result = 0;
+                  break;
+               }
+            }
+         }
+      }
+   }
+
+/* Free resources. */
+   rowmax = astFree( rowmax );
+   colmax = astFree( colmax );
+
+/* Return the result. */
+   return astOK ? result : 0;
+}
+
 static void SMtrMult( int post, int m, int n, const double *mat1,
                       double *mat2, double *work, int *status ){
 /*
@@ -4891,6 +5346,407 @@ static void SMtrMult( int post, int m, int n, const double *mat1,
 
    return;
 
+}
+
+static int SolveMatrix( int n, double *a, double *y, double *det, int refine,
+                        int *status ){
+/*
+*  Name:
+*     SolveMatrix
+
+*  Purpose:
+*     Invert a square matrix and solve a set of simultaneous equations.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int SolveMatrix( int n, double *a, double *y, double *det, int refine,
+*                      int *status )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     This function does the work of the protected functions astMtrSolve and
+*     astMtrSolveVec. See astMtrSolve for a description of the method.
+
+*  Parameters:
+*     n
+*        The number of rows and columns in the matrix.
+*     a
+*        Pointer to the "n*n" elements of the matrix, in row order. The
+*        matrix is replaced by its inverse on exit. The contents are
+*        undefined if the matrix is singular.
+*     y
+*        Pointer to the "n" elements of the vector Y, or NULL. They are
+*        replaced by the solution of A.X = Y on exit. The contents are
+*        undefined if the matrix is singular.
+*     det
+*        Pointer to a double in which to return the determinant of the
+*        supplied matrix, or NULL. Zero is returned if the matrix is
+*        singular.
+*     refine
+*        If non-zero, use iterative refinement to improve the returned
+*        inverse. This is not needed if only the solution of the equations
+*        is of interest, since that is always refined.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     One if the matrix was inverted, and zero if it is singular. No error
+*     is reported if it is singular.
+*/
+
+/* Local Variables: */
+   double *alloc;             /* Work space allocated for a large matrix */
+   double *cfac;              /* Factor by which each column is scaled */
+   double *corr;              /* Correction to each element of a row */
+   double *err;               /* Uncertainty in each element of a row */
+   double *mag;               /* Sum of absolute terms in each element */
+   double *orig;              /* Copy of the scaled matrix */
+   double *res;               /* Error in product of matrix and inverse */
+   double *rfac;              /* Factor by which each row is scaled */
+   double *row;               /* Pointer to a row of the matrix */
+   double *rowk;              /* Pointer to the pivot row */
+   double big;                /* Largest absolute value */
+   double d;                  /* Determinant of the scaled matrix */
+   double small[ MTRSOLVE_NWORK( MTRSOLVE_NSMALL ) ]; /* Work space for a
+                                 small matrix */
+   double sum;                /* Sum of the absolute values of the terms */
+   double t;                  /* Temporary storage */
+   int *ialloc;               /* Work space allocated for a large matrix */
+   int *pivot;                /* Row swapped with each row */
+   int dexp;                  /* Power of two removed from determinant */
+   int e;                     /* Power of two removed from row or column */
+   int i;                     /* Row index */
+   int j;                     /* Column index */
+   int k;                     /* Index of pivot row and column */
+   int result;                /* Returned value */
+   int ismall[ MTRSOLVE_NSMALL ]; /* Work space for a small matrix */
+
+/* Initialise. */
+   result = 0;
+   if( det ) *det = 0.0;
+
+/* Check the global error status. */
+   if( !astOK ) return result;
+
+/* Get work space. None is allocated for a small matrix, since this function
+   may be called for every point that is transformed. */
+   alloc = NULL;
+   ialloc = NULL;
+   if( n > MTRSOLVE_NSMALL ) {
+      alloc = astMalloc( sizeof( double )*(size_t) MTRSOLVE_NWORK( n ) );
+      ialloc = astMalloc( sizeof( int )*(size_t) n );
+   }
+   if( astOK ) {
+      rfac = alloc ? alloc : small;
+      cfac = rfac + n;
+      corr = cfac + n;
+      err = corr + n;
+      orig = err + n;
+      mag = orig + n*n;
+      pivot = ialloc ? ialloc : ismall;
+      result = 1;
+      dexp = 0;
+
+/* Scale each row so that its largest element is in the range 0.5 to 1.0.
+   The matrix is singular if a row is entirely zero. The test on "t" is
+   written so that a NaN is found to be the largest element. The power of
+   two is limited so that the reciprocal of the smallest number does not
+   overflow. */
+      for( i = 0; i < n && result; i++ ) {
+         row = a + i*n;
+         big = 0.0;
+         for( j = 0; j < n; j++ ) {
+            t = fabs( row[ j ] );
+            if( !( t <= big ) ) big = t;
+         }
+         if( big == 0.0 || !isfinite( big ) ) {
+            result = 0;
+         } else {
+            (void) frexp( big, &e );
+            if( e < DBL_MIN_EXP ) e = DBL_MIN_EXP;
+            rfac[ i ] = ldexp( 1.0, -e );
+            for( j = 0; j < n; j++ ) row[ j ] *= rfac[ i ];
+            dexp += e;
+         }
+      }
+
+/* Do the same for each column. No element is now greater than one, so the
+   columns that have an element of 0.5 or more need no scaling. */
+      for( j = 0; j < n && result; j++ ) {
+         big = 0.0;
+         for( i = 0; i < n; i++ ) {
+            t = fabs( a[ i*n + j ] );
+            if( t > big ) big = t;
+         }
+         if( big == 0.0 ) {
+            result = 0;
+         } else if( big >= 0.5 ) {
+            cfac[ j ] = 1.0;
+         } else {
+            (void) frexp( big, &e );
+            if( e < DBL_MIN_EXP ) e = DBL_MIN_EXP;
+            cfac[ j ] = ldexp( 1.0, -e );
+            for( i = 0; i < n; i++ ) a[ i*n + j ] *= cfac[ j ];
+            dexp += e;
+         }
+      }
+
+/* Save a copy of the scaled matrix. Also initialise the array that holds,
+   for each element of the matrix, the sum of the absolute values of all the
+   terms that have been added together to form it. */
+      for( i = 0; i < n*n && result; i++ ) {
+         orig[ i ] = a[ i ];
+         mag[ i ] = fabs( a[ i ] );
+      }
+
+/* Invert the scaled matrix in place, one pivot at a time. */
+      d = 1.0;
+      for( k = 0; k < n && result; k++ ) {
+         rowk = a + k*n;
+
+/* Use the largest remaining element in this column as the pivot. */
+         pivot[ k ] = k;
+         big = fabs( rowk[ k ] );
+         for( i = k + 1; i < n; i++ ) {
+            t = fabs( a[ i*n + k ] );
+            if( t > big ) {
+               big = t;
+               pivot[ k ] = i;
+            }
+         }
+
+/* The matrix is singular if the pivot is no larger than the rounding error
+   in the terms from which it was formed. The test is written so that it
+   succeeds if the pivot is zero or a NaN. */
+         if( !( big > MTRSOLVE_DETTOL*mag[ pivot[ k ]*n + k ] ) ) {
+            result = 0;
+            break;
+         }
+
+/* Move it to the diagonal by swapping rows. */
+         if( pivot[ k ] != k ) {
+            row = a + pivot[ k ]*n;
+            for( j = 0; j < n; j++ ) {
+               t = rowk[ j ];
+               rowk[ j ] = row[ j ];
+               row[ j ] = t;
+               t = mag[ k*n + j ];
+               mag[ k*n + j ] = mag[ pivot[ k ]*n + j ];
+               mag[ pivot[ k ]*n + j ] = t;
+            }
+            d = -d;
+         }
+         d *= rowk[ k ];
+
+/* Divide the pivot row by the pivot, and then subtract a multiple of it
+   from every other row so as to clear the rest of the column. The column
+   is used to hold the corresponding column of the inverse. */
+         rowk[ k ] = 1.0/rowk[ k ];
+         for( j = 0; j < n; j++ ) if( j != k ) rowk[ j ] *= rowk[ k ];
+         for( i = 0; i < n; i++ ) {
+            if( i != k ) {
+               row = a + i*n;
+               for( j = 0; j < n; j++ ) {
+                  if( j != k ) {
+                     t = row[ k ]*rowk[ j ];
+                     row[ j ] -= t;
+                     mag[ i*n + j ] += fabs( t );
+                  }
+               }
+               row[ k ] *= -rowk[ k ];
+            }
+         }
+      }
+
+/* Swapping two rows of a matrix swaps the corresponding columns of its
+   inverse, so undo the swaps in reverse order. */
+      for( k = n - 1; k >= 0 && result; k-- ) {
+         if( pivot[ k ] != k ) {
+            for( i = 0; i < n; i++ ) {
+               row = a + i*n;
+               t = row[ k ];
+               row[ k ] = row[ pivot[ k ] ];
+               row[ pivot[ k ] ] = t;
+            }
+         }
+      }
+
+/* Each diagonal element of the product of the inverse and the matrix is a
+   sum of terms that should come to one. No digit of it is significant if
+   the sum of their absolute values is of order 1.0/DBL_EPSILON, and the
+   matrix is then singular. The test is written so that it fails if the
+   inverse contains a NaN. */
+      for( i = 0; i < n && result; i++ ) {
+         sum = 0.0;
+         for( j = 0; j < n; j++ ) sum += fabs( a[ i*n + j ]*orig[ j*n + i ] );
+         if( !( MTRSOLVE_DETTOL*sum < 1.0 ) ) result = 0;
+      }
+
+/* If X is the approximate inverse of the matrix A, and R is the difference
+   between the unit matrix and A.X, then the exact inverse is
+   X.( I + R + R.R + ... ). Find R. The array holding the sums of absolute
+   values is no longer needed, so use it to store R. */
+      if( result && refine ) {
+         res = mag;
+         for( i = 0; i < n; i++ ) {
+            for( j = 0; j < n; j++ ) {
+               t = ( i == j ) ? 1.0 : 0.0;
+               for( k = 0; k < n; k++ ) t -= orig[ i*n + k ]*a[ k*n + j ];
+               res[ i*n + j ] = t;
+            }
+         }
+
+/* Improve X by adding X.R on to it, one row at a time. The uncertainty in
+   each new element is the rounding error in the sum, plus an upper limit on
+   the size of the first term that has been left out, (X.R).R. */
+         for( i = 0; i < n; i++ ) {
+            row = a + i*n;
+            for( j = 0; j < n; j++ ) {
+               corr[ j ] = 0.0;
+               sum = fabs( row[ j ] );
+               for( k = 0; k < n; k++ ) {
+                  t = row[ k ]*res[ k*n + j ];
+                  corr[ j ] += t;
+                  sum += fabs( t );
+               }
+               err[ j ] = MTRSOLVE_DETTOL*sum;
+            }
+
+/* Leave an element unchanged if the correction is no larger than a few
+   rounding errors in its value. Otherwise correct it. If the new value is no
+   larger than its uncertainty it has no significant digits, and would be zero
+   if there were no rounding errors. */
+            for( j = 0; j < n; j++ ) {
+               if( fabs( corr[ j ] ) > MTRSOLVE_DETTOL*fabs( row[ j ] ) ) {
+                  for( k = 0; k < n; k++ ) {
+                     err[ j ] += fabs( corr[ k ]*res[ k*n + j ] );
+                  }
+                  row[ j ] += corr[ j ];
+                  if( fabs( row[ j ] ) <= err[ j ] ) row[ j ] = 0.0;
+               }
+            }
+         }
+      }
+
+/* If required, multiply the scaled Y vector by the inverse to get the
+   solution. Then find the amount by which the solution fails to satisfy the
+   equations, and use it to correct the solution in the same way. */
+      if( result && y ) {
+         for( i = 0; i < n; i++ ) y[ i ] *= rfac[ i ];
+         for( i = 0; i < n; i++ ) {
+            corr[ i ] = 0.0;
+            for( j = 0; j < n; j++ ) corr[ i ] += a[ i*n + j ]*y[ j ];
+         }
+         for( i = 0; i < n; i++ ) {
+            for( j = 0; j < n; j++ ) y[ i ] -= orig[ i*n + j ]*corr[ j ];
+         }
+         for( i = 0; i < n; i++ ) {
+            for( j = 0; j < n; j++ ) corr[ i ] += a[ i*n + j ]*y[ j ];
+         }
+         for( i = 0; i < n; i++ ) y[ i ] = corr[ i ]*cfac[ i ];
+      }
+
+/* Remove the scaling. The rows of the inverse correspond to the columns
+   of the supplied matrix, and its columns to the rows. */
+      for( i = 0; i < n && result; i++ ) {
+         for( j = 0; j < n; j++ ) {
+            a[ i*n + j ] *= cfac[ i ]*rfac[ j ];
+            if( !isfinite( a[ i*n + j ] ) ) result = 0;
+         }
+      }
+      if( det && result ) *det = ldexp( d, dexp );
+   }
+
+/* Free resources. */
+   alloc = astFree( alloc );
+   ialloc = astFree( ialloc );
+
+/* Return the result. */
+   return astOK ? result : 0;
+}
+
+static int FwdUsable( AstMatrixMap *this, int invert, int *status ) {
+/*
+*  Name:
+*     FwdUsable
+
+*  Purpose:
+*     See if the matrix applied by a MatrixMap is defined and free of bad
+*     values.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int FwdUsable( AstMatrixMap *this, int invert, int *status )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     This function looks at the matrix that the forward transformation
+*     of a MatrixMap would apply if the Invert attribute of the MatrixMap
+*     had a given value. It indicates if that matrix is defined and every
+*     one of its elements has a value.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap.
+*     invert
+*        The value to assume for the Invert attribute of the MatrixMap.
+*        The current value of the attribute is ignored.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Returned Value:
+*     Non-zero if the matrix is defined and contains no bad values, and
+*     zero otherwise. Zero is also returned if an error occurs.
+
+*  Notes:
+*     -  The inverse of a matrix is undefined if the matrix is singular
+*     or is not square, unless it is stored in diagonal form. The inverse
+*     of a matrix stored in diagonal form has a bad value for each
+*     diagonal element that is zero.
+*/
+
+/* Local Variables: */
+   const double *matrix;         /* Pointer to the matrix elements */
+   int i;                        /* Index of matrix element */
+   int nel;                      /* Number of stored matrix elements */
+   int nin;                      /* Number of inputs */
+   int nout;                     /* Number of outputs */
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+/* A unit matrix is always usable. */
+   if( this->form == UNIT ) return 1;
+
+/* Otherwise, the matrix must be stored. */
+   matrix = invert ? this->i_matrix : this->f_matrix;
+   if( !matrix ) return 0;
+
+/* Find the number of elements stored. */
+   nin = astGetNin( this );
+   nout = astGetNout( this );
+   if( this->form == DIAGONAL ) {
+      nel = astMIN( nin, nout );
+   } else {
+      nel = nin*nout;
+   }
+
+/* Every element must have a value. */
+   for( i = 0; i < nel; i++ ) {
+      if( !astISFINITE( matrix[ i ] ) || matrix[ i ] == AST__BAD ) return 0;
+   }
+
+   return astOK ? 1 : 0;
 }
 
 static int GetTranForward( AstMapping *this, int *status ) {
@@ -5057,6 +5913,384 @@ static int GetTranInverse( AstMapping *this, int *status ) {
 
 }
 
+static void TransformLoopScalar( AstMatrixMap *this, int forward, int npoint,
+                                 int ncoord_in, int ncoord_out,
+                                 double **ptr_in, double **ptr_out,
+                                 int *status ) {
+/*
+*  Name:
+*     TransformLoopScalar
+
+*  Purpose:
+*     Apply the matrix of a MatrixMap to a set of points, one at a time.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     void TransformLoopScalar( AstMatrixMap *this, int forward, int npoint,
+*                               int ncoord_in, int ncoord_out,
+*                               double **ptr_in, double **ptr_out,
+*                               int *status )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     This function multiplies a set of points by one of the matrices of a
+*     MatrixMap. A full matrix is applied to each point in turn, summing
+*     the products of the input values and the elements of each row of the
+*     matrix. A diagonal matrix scales each input, and a unit matrix copies
+*     each input, an axis at a time; any further outputs are set to zero.
+*
+*     A bad input value makes an output bad unless the matrix element that
+*     would multiply it is zero, in which case the input is ignored, so
+*     that a bad input does not reach outputs that do not depend on it. A
+*     bad matrix element makes its output bad.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap.
+*     forward
+*        Non-zero to apply the forward matrix, zero to apply the inverse
+*        matrix. The Invert attribute of the MatrixMap is ignored.
+*     npoint
+*        The number of points to transform.
+*     ncoord_in
+*        The number of inputs of the matrix being applied.
+*     ncoord_out
+*        The number of outputs of the matrix being applied.
+*     ptr_in
+*        An array of "ncoord_in" pointers, each pointing to an array of
+*        "npoint" input values.
+*     ptr_out
+*        An array of "ncoord_out" pointers, each pointing to an array of
+*        "npoint" elements to receive the output values.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   double diag_term;             /* Current diagonal element value */
+   double *indata;               /* Pointer to next input data value */
+   double *matrix;               /* Pointer to start of matrix element array */
+   double *matrix_element;       /* Pointer to current matrix element value */
+   double *outdata;              /* Pointer to next output data value */
+   double sum;                   /* Partial output value */
+   double val;                   /* Data value */
+   int in_coord;                 /* Index of output coordinate */
+   int nax;                      /* Output axes for which input axes exist */
+   int out_coord;                /* Index of output coordinate */
+   int point;                    /* Loop counter for points */
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Get a pointer to the array holding the required matrix elements, according
+   to the direction of mapping required. */
+   if ( forward ) {
+      matrix = this->f_matrix;
+   } else {
+      matrix = this->i_matrix;
+   }
+
+/* First deal with full MatrixMaps in which all matrix elements are stored. */
+   if( this->form == FULL ){
+
+/* Loop to apply the matrix to each point in turn, checking for
+   (and propagating) bad values in the process. The matrix elements are
+   accessed sequentially in row order. The next matrix element to be
+   used is identified by a pointer which is initialised to point to the
+   first element of the matrix prior to processing each point. */
+      for ( point = 0; point < npoint; point++ ) {
+         matrix_element = matrix;
+
+/* Each output co-ordinate value is created by summing the product of the
+   corresponding input co-ordinates and the elements of one row of the
+   matrix. */
+         for ( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+            sum = 0.0;
+
+            for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+
+/*  Check the current input coordinate value and the current matrix element.
+    If the coordinate value is bad, then the output value will also be
+    bad unless the matrix element is zero. That is, a zero matrix element
+    results in the input coordinate value being ignored, even if it is bad.
+    This prevents bad input values being propagated to output axes which
+    are independant of the bad input axis. A bad matrix element always results
+    in the output value being bad. In either of these cases, break out of the
+    loop, remembering to advance the pointer to the next matrix element so
+    that it points to the start of the next row ready for doing the next
+    output coordinate. */
+               if ( ( ptr_in[ in_coord ][ point ] == AST__BAD &&
+                                      (*matrix_element) != 0.0 ) ||
+                    (*matrix_element) == AST__BAD ) {
+                  sum = AST__BAD;
+                  matrix_element += ncoord_in - in_coord;
+                  break;
+
+/*  If the input coordinate and the current matrix element are both
+    valid, increment the sum by their product, and step to the next matrix
+    element pointer If we arrive here with a bad input value, then the
+    matrix element must be zero, in which case the running sum is left
+    unchanged. */
+               } else {
+                  if ( ptr_in[ in_coord ][ point ] != AST__BAD ) {
+                     sum += ptr_in[ in_coord ][ point ] * (*matrix_element);
+                  }
+                  matrix_element++;
+               }
+            }
+
+/*  Store the output coordinate value. */
+            ptr_out[ out_coord ][ point ] = sum;
+
+         }
+
+      }
+
+/* Now deal with unit and diagonal MatrixMaps. */
+   } else {
+
+/* Find the number of output axes for which input data is available. */
+      if( ncoord_in < ncoord_out ){
+         nax = ncoord_in;
+      } else {
+         nax = ncoord_out;
+      }
+
+/* For unit matrices, copy the input axes to the corresponding output axes. */
+      if( this->form == UNIT ){
+         for( out_coord = 0; out_coord < nax; out_coord++ ) {
+            (void) memcpy( ptr_out[ out_coord ],
+                           (const void *) ptr_in[ out_coord ],
+                           sizeof( double )*(size_t)npoint );
+         }
+
+/* For diagonal matrices, scale each input axis using the appropriate
+   diagonal element from the matrix, and store in the output. */
+      } else {
+         for( out_coord = 0; out_coord < nax; out_coord++ ){
+            diag_term = matrix[ out_coord ];
+            outdata = ptr_out[ out_coord ];
+            indata = ptr_in[ out_coord ];
+
+            if( diag_term != AST__BAD ){
+               for( point = 0; point < npoint; point++ ){
+                  val = *(indata++);
+                  if( val != AST__BAD ){
+                     *(outdata++) = diag_term*val;
+                  } else {
+                     *(outdata++) = AST__BAD;
+                  }
+               }
+
+            } else {
+               for( point = 0; point < npoint; point++ ){
+                  *(outdata++) = AST__BAD;
+               }
+            }
+         }
+      }
+
+/* If there are any remaining output axes, fill the first one with zeros. */
+      if( nax < ncoord_out ){
+         outdata = ptr_out[ nax ];
+         for( point = 0; point < npoint; point++ ) *(outdata++) = 0.0;
+
+/* Copy this axis to any remaining output axes. */
+         outdata = ptr_out[ nax ];
+         for( out_coord = nax + 1; out_coord < ncoord_out; out_coord++ ) {
+            (void) memcpy( ptr_out[ out_coord ], (const void *) outdata,
+                           sizeof( double )*(size_t)npoint );
+         }
+      }
+   }
+}
+
+static void TransformLoopBlocked( AstMatrixMap *this, int forward, int npoint,
+                                  int ncoord_in, int ncoord_out,
+                                  double **ptr_in, double **ptr_out,
+                                  int *status ) {
+/*
+*  Name:
+*     TransformLoopBlocked
+
+*  Purpose:
+*     Apply the full matrix of a MatrixMap to a set of points, a block at
+*     a time.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     void TransformLoopBlocked( AstMatrixMap *this, int forward, int npoint,
+*                                int ncoord_in, int ncoord_out,
+*                                double **ptr_in, double **ptr_out,
+*                                int *status )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     This function multiplies a set of points by one of the matrices of a
+*     MatrixMap, which must be stored in full form, taking the points in
+*     blocks of MATRIXMAP_BLOCK_POINTS with the loop over points innermost.
+*     For each block and each output it forms the product of the first
+*     input and its matrix element at every point of the block, then adds
+*     the product of each further input and its element across the block.
+*     The arithmetic at each point is the same as that of
+*     TransformLoopScalar in the same order, so the results are identical,
+*     but the innermost loops are loops over independent points that the
+*     compiler can vectorise, and the block's inputs stay in cache while
+*     the outputs are accumulated.
+*
+*     Each input of a block is first scanned for bad values. If there are
+*     any, a bad input value is taken as zero when the sums are formed,
+*     since the product of the AST__BAD flag value and an element could
+*     overflow and so raise a floating-point exception. The outputs whose
+*     element for a bad input is non-zero are then set bad, as
+*     TransformLoopScalar does; an output whose element for the bad input is
+*     zero is left with its sum, to which the bad input added nothing.
+*     An output whose row of the matrix holds a bad element is set bad at
+*     every point. Setting outputs bad reads the inputs of a block after its outputs
+*     have been written, so this function must not be used when an output
+*     array is also an input array.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap, whose matrix must be stored in full
+*        form.
+*     forward
+*        Non-zero to apply the forward matrix, zero to apply the inverse
+*        matrix. The Invert attribute of the MatrixMap is ignored.
+*     npoint
+*        The number of points to transform.
+*     ncoord_in
+*        The number of inputs of the matrix being applied.
+*     ncoord_out
+*        The number of outputs of the matrix being applied.
+*     ptr_in
+*        An array of "ncoord_in" pointers, each pointing to an array of
+*        "npoint" input values.
+*     ptr_out
+*        An array of "ncoord_out" pointers, each pointing to an array of
+*        "npoint" elements to receive the output values.
+*     status
+*        Pointer to the inherited status variable.
+*/
+
+/* Local Variables: */
+   const double *pin;            /* Input values for the current block */
+   const double *row;            /* Elements of the current row of the matrix */
+   double *matrix;               /* Pointer to start of matrix element array */
+   double *pout;                 /* Output values for the current block */
+   double m;                     /* Current matrix element */
+   double val;                   /* Input value, or zero if it is bad */
+   int blen;                     /* Number of points in the current block */
+   int in_coord;                 /* Index of input coordinate */
+   int nbad;                     /* Number of bad input values in the block */
+   int out_coord;                /* Index of output coordinate */
+   int point;                    /* Index of point within the block */
+   int row_bad;                  /* Does the row hold a bad element? */
+   int start;                    /* Index of the first point of the block */
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Get a pointer to the array holding the required matrix elements, according
+   to the direction of mapping required. */
+   if ( forward ) {
+      matrix = this->f_matrix;
+   } else {
+      matrix = this->i_matrix;
+   }
+
+/* Loop over the blocks of points. */
+   for( start = 0; start < npoint; start += MATRIXMAP_BLOCK_POINTS ) {
+      blen = npoint - start;
+      if( blen > MATRIXMAP_BLOCK_POINTS ) blen = MATRIXMAP_BLOCK_POINTS;
+
+/* See if any input is bad at any point of the block. The scan only counts,
+   so that it vectorises. */
+      nbad = 0;
+      for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         pin = ptr_in[ in_coord ] + start;
+         for( point = 0; point < blen; point++ ) {
+            nbad += ( pin[ point ] == AST__BAD );
+         }
+      }
+
+/* Each output is the sum over the inputs of the input value times the
+   element of the output's row of the matrix. */
+      for ( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+         row = matrix + out_coord*ncoord_in;
+         pout = ptr_out[ out_coord ] + start;
+
+/* A row holding a bad element gives a bad output at every point. */
+         row_bad = 0;
+         for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+            if( row[ in_coord ] == AST__BAD ) row_bad = 1;
+         }
+         if( row_bad ) {
+            for( point = 0; point < blen; point++ ) pout[ point ] = AST__BAD;
+            continue;
+         }
+
+/* If the block has any bad inputs, take each as zero, since the product of
+   the AST__BAD flag value and an element could overflow and so raise a
+   floating-point exception. Adding the zero leaves the sum unchanged. */
+         if( nbad ) {
+            for( point = 0; point < blen; point++ ) pout[ point ] = 0.0;
+            for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+               m = row[ in_coord ];
+               pin = ptr_in[ in_coord ] + start;
+               for( point = 0; point < blen; point++ ) {
+                  val = ( pin[ point ] == AST__BAD ) ? 0.0 : pin[ point ];
+                  pout[ point ] += m*val;
+               }
+            }
+            continue;
+         }
+
+/* The first term initialises the output. It is added to zero, as the
+   per-point loop does, so that a zero product has the same sign. */
+         m = row[ 0 ];
+         pin = ptr_in[ 0 ] + start;
+         for( point = 0; point < blen; point++ ) {
+            pout[ point ] = 0.0 + m*pin[ point ];
+         }
+
+/* Add each further term. A zero element is not skipped, so that an
+   input that is not finite gives the same result as the per-point loop. */
+         for ( in_coord = 1; in_coord < ncoord_in; in_coord++ ) {
+            m = row[ in_coord ];
+            pin = ptr_in[ in_coord ] + start;
+            for( point = 0; point < blen; point++ ) {
+               pout[ point ] += m*pin[ point ];
+            }
+         }
+      }
+
+/* A bad input makes bad every output whose element for that input is not
+   zero. An output whose element is zero keeps its sum. */
+      if( !nbad ) continue;
+      for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
+         pin = ptr_in[ in_coord ] + start;
+         for ( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+            if( matrix[ out_coord*ncoord_in + in_coord ] == 0.0 ) continue;
+            pout = ptr_out[ out_coord ] + start;
+            for( point = 0; point < blen; point++ ) {
+               if( pin[ point ] == AST__BAD ) pout[ point ] = AST__BAD;
+            }
+         }
+      }
+   }
+}
+
 static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
                                int forward, AstPointSet *out, int *status ) {
 /*
@@ -5116,22 +6350,14 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Local Variables: */
    AstPointSet *result;          /* Pointer to output PointSet */
    AstMatrixMap *map;            /* Pointer to MatrixMap to be applied */
-   double diag_term;             /* Current diagonal element value */
-   double *indata;               /* Pointer to next input data value */
-   double *matrix;               /* Pointer to start of matrix element array */
-   double *matrix_element;       /* Pointer to current matrix element value */
-   double *outdata;              /* Pointer to next output data value */
    double **ptr_in;              /* Pointer to input coordinate data */
    double **ptr_out;             /* Pointer to output coordinate data */
-   double sum;                   /* Partial output value */
-   double val;                   /* Data value */
-   int in_coord;                 /* Index of output coordinate */
-   int nax;                      /* Output axes for which input axes exist */
+   int blocked;                  /* Use the blocked loop? */
+   int in_coord;                 /* Index of input coordinate */
    int ncoord_in;                /* Number of coordinates per input point */
    int ncoord_out;               /* Number of coordinates per output point */
    int npoint;                   /* Number of points */
    int out_coord;                /* Index of output coordinate */
-   int point;                    /* Loop counter for points */
 
 /* Check the global error status. */
    if ( !astOK ) return NULL;
@@ -5161,130 +6387,26 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    direction specified and whether the mapping has been inverted. */
    if ( astGetInvert( map ) ) forward = !forward;
 
-/* Get a pointer to the array holding the required matrix elements, according
-   to the direction of mapping required. */
-   if ( forward ) {
-      matrix = map->f_matrix;
-   } else {
-      matrix = map->i_matrix;
-   }
-
 /* Perform coordinate arithmetic. */
 /* ------------------------------ */
+/* A full matrix is applied to a block of points at a time if there are
+   enough points for that to pay, and if no output array is also an input
+   array (the blocked loop reads the inputs of a block after writing its
+   outputs). Otherwise, and for unit and diagonal matrices, the points are
+   transformed one at a time. */
    if ( astOK ) {
-
-/* First deal with full MatrixMaps in which all matrix elements are stored. */
-      if( map->form == FULL ){
-
-/* Loop to apply the matrix to each point in turn, checking for
-   (and propagating) bad values in the process. The matrix elements are
-   accessed sequentially in row order. The next matrix element to be
-   used is identified by a pointer which is initialised to point to the
-   first element of the matrix prior to processing each point. */
-         for ( point = 0; point < npoint; point++ ) {
-            matrix_element = matrix;
-
-/* Each output co-ordinate value is created by summing the product of the
-   corresponding input co-ordinates and the elements of one row of the
-   matrix. */
-            for ( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
-               sum = 0.0;
-
-               for ( in_coord = 0; in_coord < ncoord_in; in_coord++ ) {
-
-/*  Check the current input coordinate value and the current matrix element.
-    If the coordinate value is bad, then the output value will also be
-    bad unless the matrix element is zero. That is, a zero matrix element
-    results in the input coordinate value being ignored, even if it is bad.
-    This prevents bad input values being propagated to output axes which
-    are independant of the bad input axis. A bad matrix element always results
-    in the output value being bad. In either of these cases, break out of the
-    loop, remembering to advance the pointer to the next matrix element so
-    that it points to the start of the next row ready for doing the next
-    output coordinate. */
-                  if ( ( ptr_in[ in_coord ][ point ] == AST__BAD &&
-                                         (*matrix_element) != 0.0 ) ||
-                       (*matrix_element) == AST__BAD ) {
-                     sum = AST__BAD;
-                     matrix_element += ncoord_in - in_coord;
-                     break;
-
-/*  If the input coordinate and the current matrix element are both
-    valid, increment the sum by their product, and step to the next matrix
-    element pointer If we arrive here with a bad input value, then the
-    matrix element must be zero, in which case the running sum is left
-    unchanged. */
-                  } else {
-                     if ( ptr_in[ in_coord ][ point ] != AST__BAD ) {
-                        sum += ptr_in[ in_coord ][ point ] * (*matrix_element);
-                     }
-                     matrix_element++;
-                  }
-               }
-
-/*  Store the output coordinate value. */
-               ptr_out[ out_coord ][ point ] = sum;
-
-            }
-
+      blocked = ( map->form == FULL ) && ( npoint >= MATRIXMAP_BLOCK_MIN );
+      for( in_coord = 0; blocked && in_coord < ncoord_in; in_coord++ ) {
+         for( out_coord = 0; out_coord < ncoord_out; out_coord++ ) {
+            if( ptr_in[ in_coord ] == ptr_out[ out_coord ] ) blocked = 0;
          }
-
-/* Now deal with unit and diagonal MatrixMaps. */
+      }
+      if( blocked ) {
+         TransformLoopBlocked( map, forward, npoint, ncoord_in, ncoord_out,
+                               ptr_in, ptr_out, status );
       } else {
-
-/* Find the number of output axes for which input data is available. */
-         if( ncoord_in < ncoord_out ){
-            nax = ncoord_in;
-         } else {
-            nax = ncoord_out;
-         }
-
-/* For unit matrices, copy the input axes to the corresponding output axes. */
-         if( map->form == UNIT ){
-            for( out_coord = 0; out_coord < nax; out_coord++ ) {
-               (void) memcpy( ptr_out[ out_coord ],
-                              (const void *) ptr_in[ out_coord ],
-                              sizeof( double )*(size_t)npoint );
-            }
-
-/* For diagonal matrices, scale each input axis using the appropriate
-   diagonal element from the matrix, and store in the output. */
-         } else {
-            for( out_coord = 0; out_coord < nax; out_coord++ ){
-               diag_term = matrix[ out_coord ];
-               outdata = ptr_out[ out_coord ];
-               indata = ptr_in[ out_coord ];
-
-               if( diag_term != AST__BAD ){
-                  for( point = 0; point < npoint; point++ ){
-                     val = *(indata++);
-                     if( val != AST__BAD ){
-                        *(outdata++) = diag_term*val;
-                     } else {
-                        *(outdata++) = AST__BAD;
-                     }
-                  }
-
-               } else {
-                  for( point = 0; point < npoint; point++ ){
-                     *(outdata++) = AST__BAD;
-                  }
-               }
-            }
-         }
-
-/* If there are any remaining output axes, fill the first one with zeros. */
-         if( nax < ncoord_out ){
-            outdata = ptr_out[ nax ];
-            for( point = 0; point < npoint; point++ ) *(outdata++) = 0.0;
-
-/* Copy this axis to any remaining output axes. */
-            outdata = ptr_out[ nax ];
-            for( out_coord = nax + 1; out_coord < ncoord_out; out_coord++ ) {
-               (void) memcpy( ptr_out[ out_coord ], (const void *) outdata,
-                              sizeof( double )*(size_t)npoint );
-            }
-         }
+         TransformLoopScalar( map, forward, npoint, ncoord_in, ncoord_out,
+                              ptr_in, ptr_out, status );
       }
    }
 
@@ -5317,6 +6439,11 @@ static int ScalingRowCol( AstMatrixMap *map, int axis, int *status ){
 *     must be square. A value of one is returned if every element of the
 *     row and column corresponding to the given axis is zero, except for
 *     the diagonal term which must be non-zero.
+*
+*     The elements are compared with exactly zero, since they carry the
+*     units of the axes that they connect, and so a significant element may
+*     have any size. CompressMatrix has already replaced by zero any element
+*     that is negligible compared with the others in its row and column.
 
 *  Parameters:
 *     map
@@ -5356,33 +6483,23 @@ static int ScalingRowCol( AstMatrixMap *map, int axis, int *status ){
 /* Get the number of input axes for the MatrixMap. */
       ncol = astGetNin( map );
 
-/* Check that all elements of the "axis"th row are effectively zero, except
-   for the "axis"th element which must be non-zero. */
+/* Check that all elements of the "axis"th row are zero, except for the
+   "axis"th element which must be non-zero. */
       el = map->f_matrix + axis*ncol;
       for( i = 0; i < ncol; i++ ) {
-         if( i == axis ) {
-            if( fabs( *el ) <= DBL_EPSILON ) {
-               ret = 0;
-               break;
-            }
-         } else if( fabs( *el ) > DBL_EPSILON ) {
+         if( ( i == axis ) == ( *el == 0.0 ) ) {
             ret = 0;
             break;
          }
          el++;
       }
 
-/* Check that all elements of the "axis"th column are effectively zero, except
-   for the "axis"th element which must be non-zero. */
+/* Check that all elements of the "axis"th column are zero, except for the
+   "axis"th element which must be non-zero. */
       if( ret ) {
          el = map->f_matrix + axis;
          for( i = 0; i < ncol; i++ ) {
-            if( i == axis ) {
-               if( fabs( *el ) <= DBL_EPSILON ) {
-                  ret = 0;
-                  break;
-               }
-            } else if( fabs( *el ) > DBL_EPSILON ) {
+            if( ( i == axis ) == ( *el == 0.0 ) ) {
                ret = 0;
                break;
             }
@@ -6036,9 +7153,18 @@ AstMatrixMap *astInitMatrixMap_( void *mem, size_t size, int init,
 
 /* If a full MatrixMap is being created, then memory is needed to hold
    all the terms. */
+/* The elements of a matrix are counted and indexed with ints throughout
+   this class, so a matrix cannot have more of them than an int can hold. */
          } else {
-            nel = nin*nout ;
             used_form = FULL;
+            if( (int64_t) nin*(int64_t) nout > INT_MAX ) {
+               astError( AST__TOOBG, "astInitMatrixMap(%s): A full matrix "
+                         "with %d rows and %d columns has too many "
+                         "elements.", status, name, nout, nin );
+               nel = 0;
+            } else {
+               nel = nin*nout;
+            }
          }
 
 /* Allocate memory for the forward matrix, storing the supplied matrix
@@ -6162,6 +7288,7 @@ AstMatrixMap *astLoadMatrixMap_( void *mem, size_t size,
 */
 
 #define KEY_LEN 50               /* Maximum length of a keyword */
+#define MXLOADEL 9999999         /* Most elements a dump can name */
 
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
 /* Local Variables: */
@@ -6225,7 +7352,25 @@ AstMatrixMap *astLoadMatrixMap_( void *mem, size_t size,
       nout = astGetNout( (AstMapping *) new );
 
       if( new->form == FULL ){
-         nel = nin*nout;
+
+/* A dump names the elements of the matrix "M0", "M1", and so on, and a
+   name in a dump can have no more than eight characters. So no dump can
+   supply more than MXLOADEL elements, and a full matrix that claims to
+   have more was not written by AST. Without this check, a few bytes of
+   input could make this function allocate and fill two arrays of the
+   square of the largest number of axes that a Mapping can have, a size
+   that does not even fit in the int used to hold it. */
+         if( (int64_t) nin*(int64_t) nout > MXLOADEL ) {
+            if( astOK ) {
+               astError( AST__LDERR, "astLoadMatrixMap(%s): The full matrix "
+                         "read has %d rows and %d columns, but a dump cannot "
+                         "hold more than %d elements.", status, name, nout,
+                         nin, MXLOADEL );
+            }
+            nel = 0;
+         } else {
+            nel = nin*nout;
+         }
 
       } else if( new->form == DIAGONAL ){
          nel = astMIN( nin, nout );
@@ -6296,6 +7441,7 @@ AstMatrixMap *astLoadMatrixMap_( void *mem, size_t size,
 
 /* Undefine macros local to this function. */
 #undef KEY_LEN
+#undef MXLOADEL
 }
 
 /* Virtual function interfaces. */
@@ -6310,10 +7456,638 @@ AstMatrixMap *astLoadMatrixMap_( void *mem, size_t size,
    have been over-ridden by a derived class. However, it should still have the
    same interface. */
 
+int astMtrUsable_( AstMatrixMap *this, int invert, int *status ){
+/*
+*+
+*  Name:
+*     astMtrUsable
+
+*  Purpose:
+*     See if the matrix applied by a MatrixMap is defined and free of bad
+*     values.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int astMtrUsable( AstMatrixMap *this, int invert )
+
+*  Class Membership:
+*     MatrixMap method.
+
+*  Description:
+*     This function looks at the matrix that the forward transformation
+*     of a MatrixMap would apply if the Invert attribute of the MatrixMap
+*     had a given value. It indicates if that matrix is defined and every
+*     one of its elements has a value. It is for use when simplifying
+*     Mappings, to decide if a MatrixMap can be merged with a neighbour.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap.
+*     invert
+*        The value to assume for the Invert attribute of the MatrixMap.
+*        The current value of the attribute is ignored.
+
+*  Returned Value:
+*     Non-zero if the matrix is defined and contains no bad values, and
+*     zero otherwise. Zero is also returned if an error occurs.
+*-
+*/
+   if( !astOK ) return 0;
+   return FwdUsable( this, invert, status );
+}
+
+AstMatrixMap *astMtrProduct_( AstMatrixMap *this, AstMatrixMap *a,
+                              int *status ){
+/*
+*+
+*  Name:
+*     astMtrProduct
+
+*  Purpose:
+*     Multiply a MatrixMap by another MatrixMap, if the product is usable.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     AstMatrixMap *astMtrProduct( AstMatrixMap *this, AstMatrixMap *a )
+
+*  Class Membership:
+*     MatrixMap method.
+
+*  Description:
+*     This function creates the same MatrixMap as astMtrMult (the one
+*     equivalent to applying "this" and then "a"), but only if that
+*     MatrixMap is a faithful replacement for the two supplied. It is
+*     for use when simplifying Mappings, where a product that cannot be
+*     formed means only that the two MatrixMaps are left as they are.
+
+*  Parameters:
+*     this
+*        Pointer to the first MatrixMap.
+*     a
+*        Pointer to a second MatrixMap.
+
+*  Returned Value:
+*     A pointer to the product MatrixMap. A NULL pointer is returned,
+*     without an error being reported, if the forward transformation of
+*     either MatrixMap is undefined, if the matrix it applies contains a
+*     bad value, or if any element of the product has no value.
+
+*  Notes:
+*     -  An error is reported if the two MatrixMaps have incompatible
+*     shapes.
+*     - A NULL pointer will also be returned if this function is invoked
+*     with the AST error status set, or if it should fail for any reason.
+*-
+*/
+   if( !astOK ) return NULL;
+   return Multiply( this, a, 1, status );
+}
+
+int *astMtrSplitInputs_( AstMatrixMap *this, int nout, const int *out,
+                         int *nin, int *status ){
+/*
+*+
+*  Name:
+*     astMtrSplitInputs
+
+*  Purpose:
+*     Find the inputs that astMapSplit needs to split off given outputs.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int *astMtrSplitInputs( AstMatrixMap *this, int nout, const int *out,
+*                             int *nin )
+
+*  Class Membership:
+*     MatrixMap member function.
+
+*  Description:
+*     The astMapSplit method of this class is given a set of inputs. It
+*     fails if any output depends both on a selected input and on an
+*     unselected input. Otherwise it returns a Mapping with every output
+*     that depends on a selected input, in ascending order. An output
+*     depends on an input if the element of the matrix that relates them
+*     is neither zero nor bad.
+*
+*     This function answers the opposite question. It is given a set of
+*     outputs, and finds the smallest set of inputs for which astMapSplit
+*     would return exactly those outputs. That is every input that one of
+*     the outputs depends on, so long as each output depends on at least
+*     one input and no other output depends on any of them. If no other
+*     set of inputs gives exactly those outputs, then any that does has
+*     these inputs plus others on which no output depends.
+*
+*     It allows a caller that would otherwise have to try every set of
+*     inputs in turn to go straight to the only one that can work.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap, taking account of whether it has
+*        been inverted.
+*     nout
+*        The number of outputs.
+*     out
+*        Pointer to an array holding the zero-based indices of the
+*        outputs.
+*     nin
+*        Pointer to an int in which to return the number of inputs
+*        found.
+
+*  Returned Value:
+*     A pointer to a dynamically allocated array holding the zero-based
+*     indices of the inputs, in ascending order. It should be freed using
+*     astFree when no longer needed. A NULL pointer is returned if there is
+*     no set of inputs for which astMapSplit would return exactly the
+*     supplied outputs.
+
+*  Notes:
+*     - astMapSplit can still fail for the inputs returned, since it will
+*     not split off an output that has a bad matrix element for any of
+*     the selected inputs. So the caller should not assume that it works.
+*     - A NULL pointer is returned, and "*nin" is set to zero, if an error
+*     has already occurred or if this function should fail for any reason.
+*-
+*/
+
+/* Local Variables: */
+   char *used;                /* Does a supplied output depend on each input? */
+   char *wanted;              /* Was each output supplied? */
+   double *mat;               /* Pointer to the matrix for this MatrixMap */
+   double el;                 /* A matrix element */
+   int *result;               /* The returned array */
+   int any;                   /* Does the output depend on any input? */
+   int i;                     /* Loop count */
+   int icol;                  /* Column (input) index */
+   int irow;                  /* Row (output) index */
+   int ncol;                  /* Number of columns (inputs) */
+   int nrow;                  /* Number of rows (outputs) */
+   int ok;                    /* Can the outputs be obtained? */
+
+/* Initialise */
+   result = NULL;
+   *nin = 0;
+
+/* Check the global error status. */
+   if( !astOK ) return result;
+
+/* Get the number of inputs and outputs. */
+   ncol = astGetNin( this );
+   nrow = astGetNout( this );
+
+/* Ensure the MatrixMap is stored in full form, and get the matrix that
+   defines the current forward transformation, as astMapSplit does. */
+   ExpandMatrix( this, status );
+   if( astGetInvert( this ) ) {
+      mat = this->i_matrix;
+   } else {
+      mat = this->f_matrix;
+   }
+
+/* Nothing can be split off if the matrix is undefined. */
+   wanted = astCalloc( nrow, sizeof( char ) );
+   used = astCalloc( ncol, sizeof( char ) );
+   if( mat && astOK ) {
+
+/* Flag the supplied outputs, checking that each is a valid index that is
+   given only once. */
+      ok = ( nout > 0 );
+      for( i = 0; i < nout && ok; i++ ) {
+         if( out[ i ] < 0 || out[ i ] >= nrow || wanted[ out[ i ] ] ) {
+            ok = 0;
+         } else {
+            wanted[ out[ i ] ] = 1;
+         }
+      }
+
+/* Flag every input that a supplied output depends on. An output that
+   depends on no input is never returned by astMapSplit. */
+      for( irow = 0; irow < nrow && ok; irow++ ) {
+         if( wanted[ irow ] ) {
+            any = 0;
+            for( icol = 0; icol < ncol; icol++ ) {
+               el = mat[ irow*ncol + icol ];
+               if( el != 0.0 && el != AST__BAD ) {
+                  used[ icol ] = 1;
+                  any = 1;
+               }
+            }
+            if( !any ) ok = 0;
+         }
+      }
+
+/* No other output can depend on any of these inputs. If it depended only
+   on them, astMapSplit would return it as well. If it also depended on
+   another input, astMapSplit would fail. */
+      for( irow = 0; irow < nrow && ok; irow++ ) {
+         if( !wanted[ irow ] ) {
+            for( icol = 0; icol < ncol; icol++ ) {
+               el = mat[ irow*ncol + icol ];
+               if( used[ icol ] && el != 0.0 && el != AST__BAD ) {
+                  ok = 0;
+                  break;
+               }
+            }
+         }
+      }
+
+/* If the outputs can be obtained, return the flagged inputs. */
+      if( ok ) {
+         result = astMalloc( sizeof( int )*(size_t) ncol );
+         if( astOK ) {
+            for( icol = 0; icol < ncol; icol++ ) {
+               if( used[ icol ] ) result[ ( *nin )++ ] = icol;
+            }
+         }
+      }
+   }
+
+/* Free resources. */
+   wanted = astFree( wanted );
+   used = astFree( used );
+
+/* Re-compress the supplied MatrixMap. */
+   CompressMatrix( this, status );
+
+/* Return nothing if an error has occurred. */
+   if( !astOK ) {
+      result = astFree( result );
+      *nin = 0;
+   }
+
+   return result;
+}
+
 AstMatrixMap *astMtrRot_( AstMatrixMap *this, double theta,
                                 const double axis[], int *status ){
    if( !astOK ) return NULL;
    return (**astMEMBER(this,MatrixMap,MtrRot))( this, theta, axis, status );
+}
+
+int astMtrSolve_( int n, double *a, double *y, double *det, int *status ){
+/*
+*+
+*  Name:
+*     astMtrSolve
+
+*  Purpose:
+*     Invert a square matrix and solve a set of simultaneous equations.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int astMtrSolve( int n, double *a, double *y, double *det )
+
+*  Class Membership:
+*     MatrixMap function.
+
+*  Description:
+*     This function replaces a square matrix by its inverse, and
+*     optionally finds the vector X for which A.X = Y.
+*
+*     The elements of a matrix that connects two sets of axes carry the
+*     units of those axes, so the size of an element, or of the
+*     determinant, says nothing about whether the matrix is singular. The
+*     matrix for a cube with sky axes in radians and wavelength in metres
+*     may have a determinant of 1.0E-22 or less. So the matrix is taken to
+*     be singular only if subtracting nearly equal numbers has left nothing
+*     but rounding error, either in one of the pivots or in the product of
+*     the inverse with the matrix. Each test compares a sum with the sum of
+*     the absolute values of its terms. Multiplying a row or column of the
+*     matrix by a constant changes both by the same factor, and so does not
+*     affect the result.
+*
+*     Each row, and then each column, is first scaled so that its largest
+*     element is of order unity. This gives a better choice of pivots, and
+*     prevents overflow. The scale factors are powers of two, so that
+*     applying and removing them introduces no rounding error.
+*
+*     The inverse is then corrected so that the error in each element is
+*     small compared to the terms from which that element is formed, and
+*     not just compared to the largest element. In particular, an element
+*     that would be zero if there were no rounding errors is returned as
+*     exactly zero. An axis value may be many orders of magnitude larger
+*     than the size of a pixel on that axis, so even a very small error in
+*     such an element could cause a significant change on an unrelated axis.
+
+*  Parameters:
+*     n
+*        The number of rows and columns in the matrix.
+*     a
+*        Pointer to the "n*n" elements of the matrix, in row order. None
+*        of them should be AST__BAD. The matrix is replaced by its inverse
+*        on exit. The contents are undefined if the matrix is singular.
+*     y
+*        Pointer to the "n" elements of the vector Y. They are replaced by
+*        those of X on exit. The contents are undefined if the matrix is
+*        singular. A NULL pointer may be supplied if only the inverse is
+*        needed.
+*     det
+*        Pointer to a double in which to return the determinant of the
+*        supplied matrix. Zero is returned if the matrix is singular. A NULL
+*        pointer may be supplied if the determinant is not needed.
+
+*  Returned Value:
+*     One if the matrix was inverted, and zero if it is singular. No error
+*     is reported if it is singular.
+
+*  Notes:
+*     - The determinant of a matrix that is not singular may be too small
+*     to be represented, in which case it is returned as zero. Use the
+*     function value to determine if the matrix is singular.
+*     - The inversion uses Gauss-Jordan elimination with partial pivoting,
+*     followed by one step of iterative refinement.
+*     - Zero is returned if this function is invoked with the global error
+*     status set, or if it should fail for any reason.
+*-
+*/
+
+/* Use the private function that does the work. */
+   return SolveMatrix( n, a, y, det, 1, status );
+}
+
+int astMtrSolveVec_( int n, double *a, double *y, int *status ){
+/*
+*+
+*  Name:
+*     astMtrSolveVec
+
+*  Purpose:
+*     Solve a set of simultaneous equations without inverting the matrix.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     int astMtrSolveVec( int n, double *a, double *y )
+
+*  Class Membership:
+*     MatrixMap function.
+
+*  Description:
+*     This function finds the vector X for which A.X = Y. It is faster than
+*     astMtrSolve if there are two or three equations, and is intended for
+*     iterative algorithms that solve a different set of equations for every
+*     point that is transformed.
+*
+*     Like astMtrSolve, it does not let the units of the equations decide
+*     whether the matrix is singular. The determinant of the matrix is a sum
+*     of products that each contain one element from every row and column.
+*     So multiplying a row or column by a constant multiplies every product
+*     by the same constant, and does not change the ratio of the determinant
+*     to the sum of the absolute values of the products. The matrix is
+*     singular if that ratio is no greater than could be caused by rounding
+*     errors.
+
+*  Parameters:
+*     n
+*        The number of equations.
+*     a
+*        Pointer to the "n*n" elements of the matrix, in row order. None
+*        of them should be AST__BAD. The contents are undefined on exit.
+*     y
+*        Pointer to the "n" elements of the vector Y. They are replaced by
+*        those of X on exit. The contents are undefined if the matrix is
+*        singular.
+
+*  Returned Value:
+*     One if the equations were solved, and zero if the matrix is singular.
+*     No error is reported if it is singular.
+
+*  Notes:
+*     - Zero is returned if this function is invoked with the global error
+*     status set, or if it should fail for any reason.
+*-
+*/
+
+/* Local Variables: */
+   double c0;                 /* Cofactor of first element in row */
+   double c1;                 /* Cofactor of second element in row */
+   double c2;                 /* Cofactor of third element in row */
+   double det;                /* Determinant */
+   double p0;                 /* A product of elements */
+   double p1;                 /* A product of elements */
+   double p2;                 /* A product of elements */
+   double p3;                 /* A product of elements */
+   double p4;                 /* A product of elements */
+   double p5;                 /* A product of elements */
+   double sum;                /* Sum of the absolute values of the terms */
+   double x0;                 /* First element of solution */
+   double x1;                 /* Second element of solution */
+   double x2;                 /* Third element of solution */
+
+/* Check the global error status. */
+   if( !astOK ) return 0;
+
+/* Two equations. The test on "sum" fails if it is a NaN. */
+   if( n == 2 ) {
+      p0 = a[ 0 ]*a[ 3 ];
+      p1 = a[ 1 ]*a[ 2 ];
+      sum = fabs( p0 ) + fabs( p1 );
+      if( sum > MTRSOLVE_MINSUM && sum < MTRSOLVE_MAXSUM ) {
+         det = p0 - p1;
+         if( fabs( det ) <= MTRSOLVE_DETTOL*sum ) return 0;
+         x0 = ( a[ 3 ]*y[ 0 ] - a[ 1 ]*y[ 1 ] )/det;
+         x1 = ( a[ 0 ]*y[ 1 ] - a[ 2 ]*y[ 0 ] )/det;
+         y[ 0 ] = x0;
+         y[ 1 ] = x1;
+         return 1;
+      }
+
+/* Three equations. Find the cofactors of the first row, and so the
+   determinant. */
+   } else if( n == 3 ) {
+      p0 = a[ 4 ]*a[ 8 ];
+      p1 = a[ 5 ]*a[ 7 ];
+      p2 = a[ 5 ]*a[ 6 ];
+      p3 = a[ 3 ]*a[ 8 ];
+      p4 = a[ 3 ]*a[ 7 ];
+      p5 = a[ 4 ]*a[ 6 ];
+      sum = fabs( a[ 0 ] )*( fabs( p0 ) + fabs( p1 ) ) +
+            fabs( a[ 1 ] )*( fabs( p2 ) + fabs( p3 ) ) +
+            fabs( a[ 2 ] )*( fabs( p4 ) + fabs( p5 ) );
+      if( sum > MTRSOLVE_MINSUM && sum < MTRSOLVE_MAXSUM ) {
+         c0 = p0 - p1;
+         c1 = p2 - p3;
+         c2 = p4 - p5;
+         det = a[ 0 ]*c0 + a[ 1 ]*c1 + a[ 2 ]*c2;
+         if( fabs( det ) <= MTRSOLVE_DETTOL*sum ) return 0;
+
+/* Each element of the solution is the product of Y with the cofactors of
+   one column, divided by the determinant. */
+         x0 = c0*y[ 0 ] + ( a[ 2 ]*a[ 7 ] - a[ 1 ]*a[ 8 ] )*y[ 1 ] +
+                          ( a[ 1 ]*a[ 5 ] - a[ 2 ]*a[ 4 ] )*y[ 2 ];
+         x1 = c1*y[ 0 ] + ( a[ 0 ]*a[ 8 ] - a[ 2 ]*a[ 6 ] )*y[ 1 ] +
+                          ( a[ 2 ]*a[ 3 ] - a[ 0 ]*a[ 5 ] )*y[ 2 ];
+         x2 = c2*y[ 0 ] + ( a[ 1 ]*a[ 6 ] - a[ 0 ]*a[ 7 ] )*y[ 1 ] +
+                          ( a[ 0 ]*a[ 4 ] - a[ 1 ]*a[ 3 ] )*y[ 2 ];
+         y[ 0 ] = x0/det;
+         y[ 1 ] = x1/det;
+         y[ 2 ] = x2/det;
+         return 1;
+      }
+   }
+
+/* Use the general method for more equations, or if the terms could not be
+   evaluated safely. The accuracy of the solution does not depend on whether
+   the inverse matrix is refined. */
+   return SolveMatrix( n, a, y, NULL, 0, status );
+}
+
+AstPointSet *astMtrTranShift_( AstMatrixMap *this, AstPointSet *in,
+                               int forward, int *status ){
+/*
+*+
+*  Name:
+*     astMtrTranShift
+
+*  Purpose:
+*     Transform the shift terms of a WinMap using a MatrixMap.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "matrixmap.h"
+*     AstPointSet *astMtrTranShift( AstMatrixMap *this, AstPointSet *in,
+*                                   int forward )
+
+*  Class Membership:
+*     MatrixMap function.
+
+*  Description:
+*     When a WinMap is moved to the other side of a MatrixMap, the shift
+*     terms of the new WinMap are found by transforming the shift terms
+*     of the old one using a MatrixMap. This function does that, as
+*     astTransform would, and then sets to zero each new shift term that
+*     is zero but for rounding.
+*
+*     Each new shift term is the sum of the old shift terms, each
+*     multiplied by an element of the matrix. If these products cancel,
+*     the sum is not exactly zero in general, and what is left depends on
+*     the order of the operations and on how each was rounded (for
+*     instance on whether the compiler contracts a multiply and an add),
+*     and not on the Mappings. So the uncertainty of the sum is found,
+*     taking each shift term, each matrix element, each product and each
+*     partial sum to be good to one unit in its last place, and the sum
+*     is set to zero if it is no larger than that. One unit is allowed,
+*     rather than the half unit of a correctly rounded value, because the
+*     shift terms and the elements of an inverse matrix have themselves
+*     been calculated, and are not correctly rounded.
+*
+*     No other test is made for a shift term that is negligible. The
+*     terms of a WinMap carry the units of its axes, so a shift may be
+*     significant however small it is.
+
+*  Parameters:
+*     this
+*        Pointer to the MatrixMap.
+*     in
+*        Pointer to a PointSet holding a single position, the axis values
+*        of which are the shift terms.
+*     forward
+*        Non-zero to use the forward transformation of the MatrixMap, and
+*        zero to use the inverse transformation.
+
+*  Returned Value:
+*     Pointer to a new PointSet holding a single position, the axis
+*     values of which are the transformed shift terms.
+
+*  Notes:
+*     - A NULL pointer is returned if an error has already occurred, or
+*     if this function should fail for any reason.
+*-
+*/
+
+/* Local Variables: */
+   AstPointSet *pset1;        /* Each shift term on its own axis */
+   AstPointSet *pset2;        /* Contribution of each term to each sum */
+   AstPointSet *result;       /* Returned PointSet */
+   double **ptr1;             /* Pointer to pset1 data */
+   double **ptr2;             /* Pointer to pset2 data */
+   double **ptr_in;           /* Pointer to the supplied shift terms */
+   double **ptr_out;          /* Pointer to the returned shift terms */
+   double size;               /* Sum of the absolute values of the products */
+   double unc;                /* Uncertainty of a returned shift term */
+   int i;                     /* Axis index */
+   int j;                     /* Index of supplied shift term */
+   int nin;                   /* Number of supplied shift terms */
+   int nout;                  /* Number of returned shift terms */
+
+/* Check the global error status. */
+   if ( !astOK ) return NULL;
+
+/* Transform the shift terms. */
+   result = astTransform( this, in, forward, NULL );
+
+/* Create a PointSet in which point "j" holds the "j"th shift term on
+   axis "j" and zero on every other axis. Transforming it in the same way
+   gives each of the products that are added together to form each of the
+   returned shift terms. */
+   nin = astGetNcoord( in );
+   ptr_in = astGetPoints( in );
+   pset1 = astPointSet( nin, nin, "", status );
+   ptr1 = astGetPoints( pset1 );
+   if( astOK ){
+      for( i = 0; i < nin; i++ ) {
+         for( j = 0; j < nin; j++ ) {
+            ptr1[ i ][ j ] = ( i == j ) ? ptr_in[ j ][ 0 ] : 0.0;
+         }
+      }
+   }
+   pset2 = astTransform( this, pset1, forward, NULL );
+
+/* Check each returned shift term. */
+   ptr_out = astGetPoints( result );
+   ptr2 = astGetPoints( pset2 );
+   if( astOK ){
+      nout = astGetNcoord( result );
+      for( i = 0; i < nout; i++ ) {
+
+/* Add up the absolute values of the products. The shift term is left as
+   it is if any of them is undefined. */
+         size = 0.0;
+         for( j = 0; j < nin; j++ ) {
+            if( ptr2[ i ][ j ] == AST__BAD ) break;
+            size += fabs( ptr2[ i ][ j ] );
+         }
+
+/* Each product is uncertain by one unit in its last place on account of
+   each of its two factors, and again because it is rounded. Each partial
+   sum is rounded too, other than the last, and is no larger than the sum
+   of the absolute values of the products. The factor of one unit in the
+   last place is applied when the test is made. */
+         if( j == nin && ptr_out[ i ][ 0 ] != AST__BAD ) {
+            unc = 3.0*size;
+            if( nin > 2 ) unc += ( nin - 2 )*size;
+            if( unc <= DBL_MAX &&
+                fabs( ptr_out[ i ][ 0 ] ) <= DBL_EPSILON*unc ) {
+               ptr_out[ i ][ 0 ] = 0.0;
+            }
+         }
+      }
+   }
+
+/* Free resources. */
+   pset1 = astAnnul( pset1 );
+   pset2 = astAnnul( pset2 );
+
+/* If an error occurred, annul the returned PointSet. */
+   if( !astOK ) result = astAnnul( result );
+
+/* Return the result. */
+   return result;
 }
 
 AstMatrixMap *astMtrMult_( AstMatrixMap *this, AstMatrixMap *a, int *status ){

@@ -274,6 +274,53 @@ f     - AST_REMOVEFRAME: Remove a Frame from a FrameSet
 *        instead.
 *     11-DEC-2017 (DSB):
 *        Added method astGetNode.
+*     6-OCT-2026 (TIMJ):
+*        In astLoadFrameSet, treat a Current index below 1 as unset, as is
+*        done for Base. The check repeated the one for Base instead.
+*     12-OCT-2026 (TIMJ):
+*        In AddVariant and SetVariant, clear the Domain of the current
+*        Frame after changing it temporarily if it was not set before,
+*        instead of setting it to the default value it had.
+*     8-NOV-2026 (TIMJ):
+*        Validate the node graph read by astLoadFrameSet. The Frame node,
+*        link, variants and Base/Current indices were stored from the dump
+*        with no range check, so a corrupt dump could make astGetFrame or
+*        astGetMapping read or write outside the Frame or node arrays.
+*        ValidateFrameIndex now also range-checks the Base and Current
+*        indices it returns, and GetVarFrm stops walking the variants chain
+*        if it finds a cycle, so neither can act on a corrupt value.
+*     13-NOV-2026 (TIMJ):
+*        astLoadFrameSet now reads the Frames and Mappings one at a time,
+*        and stops at the first that is missing or of the wrong class. It
+*        used to size its arrays from the counts in the dump and leave a
+*        NULL pointer for each object that was missing, so a large count
+*        used a huge amount of memory and time, and a missing object was
+*        dereferenced later. It also checks that the links between the
+*        nodes form a tree, and that the Mappings and Frames agree about
+*        the number of axes at every node.
+*     16-NOV-2026 (TIMJ):
+*        GetAllVariants: do not write to the byte before the buffer if the
+*        Domain of the first variant is too long to be stored in it.
+*     16-NOV-2026 (TIMJ):
+*        Cast: initialise the virtual function table of the FrameSet class
+*        before comparing it with that of another class, in case only
+*        objects of sub-classes have been created so far.
+*     19-NOV-2026 (TIMJ):
+*        Cast: only cast into a sub-class of FrameSet if the FrameSet is an
+*        instance of that sub-class. A FrameSet was copied as if it were a
+*        Plot, which read beyond the end of the FrameSet.
+*     10-DEC-2026 (TIMJ):
+*        GetAllVariants: initialise the returned pointer.
+*     13-DEC-2026 (TIMJ):
+*        FrameChain: invert the copy of each Mapping that starts a link
+*        according to the direction in which the path uses that Mapping.
+*        The direction of the first Mapping on the path was used, so a
+*        path that went up the tree and then down returned a FrameSet
+*        whose links on the way down were inverted.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -814,17 +861,15 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->Integrity_Frame = NULL; \
-   globals->Integrity_Method = ""; \
-   globals->Integrity_Lost = 0; \
-   globals->GetAllVariants_Buff[ 0 ] = 0; \
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(FrameSet)
+astMAKE_INITGLOBALS(FrameSet) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Integrity_Frame = NULL;
+   globals->Integrity_Method = "";
+   globals->Integrity_Lost = 0;
+   globals->GetAllVariants_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(FrameSet,Class_Init)
@@ -1723,6 +1768,7 @@ f     AST_MIRRORVARIANTS routine
    AstMapping *map3;
    char *myname;
    const char *dom;
+   int dom_set;
    int icur;
    int ifrm;
    int new;
@@ -1796,11 +1842,16 @@ f     AST_MIRRORVARIANTS routine
    current Frame in "this". Temporarily match the Domains so that
    astConvert can work. */
          vfrm = astGetFrame( vfs, AST__CURRENT );
+         dom_set = astTestDomain( frm );
          dom = astGetDomain( frm );
          if( dom ) dom = astStore( NULL, dom, strlen( dom ) + 1 );
          astSetDomain( frm, astGetDomain( vfrm ) );
          tfs = astConvert( vfrm, frm, "" );
-         astSetDomain( frm, dom );
+         if( dom_set ) {
+            astSetDomain( frm, dom );
+         } else {
+            astClearDomain( frm );
+         }
          if( tfs ) {
             map1 = astGetMapping( tfs, AST__BASE, AST__CURRENT );
             tfs = astAnnul( tfs );
@@ -2417,6 +2468,14 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
 /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(NULL);
 
+/* The virtual function table for this class is compared with that of
+   "obj" below. It has not yet been initialised if the only objects
+   created so far belong to sub-classes of FrameSet, so do it now. */
+   if( !class_init ) {
+      astInitFrameSetVtab( &class_vtab, "FrameSet" );
+      class_init = 1;
+   }
+
 /* See how many steps up the class inheritance ladder it is from "obj"
    to this class (FrameSet). A positive value is returned if FrameSet
    is a sub-class of "obj". A negative value is returned if "obj" is
@@ -2426,11 +2485,19 @@ static AstObject *Cast( AstObject *this_object, AstObject *obj, int *status ) {
    generation_gap = astClassCompare( (AstObjectVtab *) &class_vtab,
                                      astVTAB( obj ) );
 
-/* If "obj" is a FrameSet or a sub-class of FrameSet, we can cast by
+/* If "obj" is a FrameSet or a sub-class of FrameSet, a cast is
+   possible only if "this" is an instance of the class of "obj" (that is,
+   it is of that class or of a sub-class of it). If so, we can cast by
    truncating the vtab for "this" so that it matches the vtab of "obJ",
-   and then taking a deep copy of "this". */
+   and then taking a deep copy of "this". Otherwise "this" does not hold
+   the components that the class of "obj" needs, and a NULL pointer is
+   returned. */
    if( generation_gap <= 0 && generation_gap != AST__COUSIN ) {
-      new = astCastCopy( this_object, obj );
+      generation_gap = astClassCompare( astVTAB( this_object ),
+                                        astVTAB( obj ) );
+      if( generation_gap >= 0 && generation_gap != AST__COUSIN ) {
+         new = astCastCopy( this_object, obj );
+      }
 
 /* If "obj" is not a FrameSet or a sub-class of FrameSet (e.g. a Frame or
    some sub-class of Frame), we attempt to cast the current Frame into
@@ -4164,7 +4231,7 @@ static AstFrameSet *FrameChain( AstFrameSet *this, int method,
                   totmap = tmp;
                } else {
                   totmap = astCopy( path[ ipath ] );
-                  if ( !forward[ 0 ] ) astInvert( totmap );
+                  if ( !forward[ ipath ] ) astInvert( totmap );
                }
 
 /* If the Mapping has an associated Frame, the Frame will describe the outputs
@@ -6022,15 +6089,23 @@ static int GetVarFrm( AstFrameSet *this, int iframe, int *status ) {
    result = iframe;
 
 /* If the nominated Frame is mirroring another Frame, return the index of
-   the mirrored Frame. Walk up the chain until we reach a Frame which is
-   not a mirror for another Frame. */
-   while( this->varfrm[ result - 1 ] > 0 ) {
-      if( this->varfrm[ result - 1 ] == result ) {
-         astError( AST__INTER, "GetVarFrm(FrameSet): FrameSet is corrupt "
-                   "(internal programming error).", status );
-         break;
-      } else {
-         result = this->varfrm[ result - 1 ];
+   the mirrored Frame. Walk up the chain until we reach a Frame which is not
+   a mirror for another Frame. A valid chain visits each Frame at most once,
+   so stop and report corruption if a step points outside the valid range or
+   if more than "nframe" steps are taken - which can only happen if the chain
+   contains a cycle, as a FrameSet read from a corrupt dump might. */
+   {
+      int nframe = astGetNframe( this );
+      int nstep = 0;
+      while( astOK && this->varfrm[ result - 1 ] > 0 ) {
+         int next = this->varfrm[ result - 1 ];
+         if( next == result || next < 1 || next > nframe || ++nstep > nframe ) {
+            astError( AST__FRSIN, "astGetVarFrm(%s): Invalid or corrupt "
+                      "FrameSet - the chain of mirrored Frames is not valid.",
+                      status, astGetClass( this ) );
+            break;
+         }
+         result = next;
       }
    }
 
@@ -6214,19 +6289,19 @@ void astInitFrameSetVtab_(  AstFrameSetVtab *vtab, const char *name, int *status
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
 
-   parent_clear = object->Clear;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_clear, object->Clear );
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
    object->Clear = Clear;
 
-   parent_vset = object->VSet;
+   astSaveParent( parent_vset, object->VSet );
    object->VSet = VSet;
 
-   parent_getusedefs = object->GetUseDefs;
+   astSaveParent( parent_getusedefs, object->GetUseDefs );
    object->GetUseDefs = GetUseDefs;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
@@ -6911,7 +6986,7 @@ static const char *GetAllVariants( AstFrameSet *this, int *status ) {
    AstFrame *vfrm;
    AstFrameSet *vfs;
    const char *dom;
-   const char *result;
+   const char *result = NULL;
    int ifrm;
    int nc;
    int icur;
@@ -6958,8 +7033,9 @@ static const char *GetAllVariants( AstFrameSet *this, int *status ) {
          vfrm = astAnnul( vfrm );
       }
 
-/* Remove the final space. */
-      getallvariants_buff[ nc - 1 ] = 0;
+/* Remove the final space. Nothing was stored if the first Domain did
+   not fit. */
+      getallvariants_buff[ ( nc > 0 ) ? nc - 1 : 0 ] = 0;
 
 /* Return a pointer to the buffer. */
       result = getallvariants_buff;
@@ -9940,6 +10016,7 @@ static void SetVariant( AstFrameSet *this, const char *variant, int *status ) {
    AstMapping *map1;
    char *myvar;
    const char *dom;
+   int dom_set;
    int icur;
    int ifrm;
    int inode;
@@ -10003,11 +10080,16 @@ static void SetVariant( AstFrameSet *this, const char *variant, int *status ) {
    variant is already selected. */
          } else if( ifrm + 1 != astGetCurrent( vfs ) ){
             vfrm = astGetFrame( vfs, AST__CURRENT );
+            dom_set = astTestDomain( frm );
             dom = astGetDomain( frm );
             if( dom ) dom = astStore( NULL, dom, strlen( dom ) + 1 );
             astSetDomain( frm, astGetDomain( vfrm ) );
             tfs = astConvert( frm, vfrm, "" );
-            astSetDomain( frm, dom );
+            if( dom_set ) {
+               astSetDomain( frm, dom );
+            } else {
+               astClearDomain( frm );
+            }
             if( tfs ) {
                map1 = astGetMapping( tfs, AST__BASE, AST__CURRENT );
                tfs = astAnnul( tfs );
@@ -10021,7 +10103,11 @@ static void SetVariant( AstFrameSet *this, const char *variant, int *status ) {
                vfrm = astGetFrame( vfs, ifrm + 1 );
                astSetDomain( frm, astGetDomain( vfrm ) );
                tfs = astConvert( vfrm, frm, "" );
-               astSetDomain( frm, dom );
+               if( dom_set ) {
+                  astSetDomain( frm, dom );
+               } else {
+                  astClearDomain( frm );
+               }
                if( tfs ) {
                   map3 = astGetMapping( tfs, AST__BASE, AST__CURRENT );
                   tfs = astAnnul( tfs );
@@ -11700,29 +11786,38 @@ static int ValidateFrameIndex( AstFrameSet *this, int iframe,
    if ( !astOK ) return result;
 
 /* Check if the base or current Frame was specified and retrieve the
-   required Frame index from the FrameSet. */
+   required Frame index from the FrameSet. Otherwise use the supplied index
+   directly. */
    if ( iframe == AST__BASE ) {
       result = astGetBase( this );
    } else if ( iframe == AST__CURRENT ) {
       result = astGetCurrent( this );
-
-/* Otherwise, determine how many Frames there are in the FrameSet. */
    } else {
-      nframe = astGetNframe( this );
-      if ( astOK ) {
+      result = iframe;
+   }
 
-/* Check that the supplied index is within range and report an error
-   if it is not. */
-         if ( ( iframe < 1 ) || ( iframe > nframe ) ) {
+/* Determine how many Frames there are in the FrameSet. */
+   nframe = astGetNframe( this );
+   if ( astOK ) {
+
+/* Check that the index is within range and report an error if it is not.
+   The index may have come from the Base or Current attribute rather than
+   the caller, so this also guards the Frame array against an out-of-range
+   value left by a corrupt FrameSet (for example one read from a dump). */
+      if ( ( result < 1 ) || ( result > nframe ) ) {
+         if ( iframe == AST__BASE || iframe == AST__CURRENT ) {
+            astError( AST__FRMIN, "%s(%s): Invalid or corrupt FrameSet - the "
+                      "%s Frame index (%d) is outside the range 1 to %d.",
+                      status, method, astGetClass( this ),
+                      ( iframe == AST__BASE ) ? "Base" : "Current",
+                      result, nframe );
+         } else {
             astError( AST__FRMIN, "%s(%s): Invalid Frame index (%d) given.", status,
                       method, astGetClass( this ), iframe );
             astError( AST__FRMIN, "This value should be in the range 1 to "
                       "%d (or AST__CURRENT or AST__BASE).", status, nframe );
-
-/* If OK, return the validated index value. */
-         } else {
-            result = iframe;
          }
+         result = 0;
       }
    }
 
@@ -13074,12 +13169,20 @@ AstFrameSet *astLoadFrameSet_( void *mem, size_t size,
 
 /* Local Variables: */
    AstFrameSet *new;             /* Pointer to the new FrameSet */
+   AstObject *obj;               /* Pointer to an Object read from the dump */
    char key[ KEY_LEN + 1 ];      /* Buffer for keyword string */
-   int ifr;                      /* Get a pointer to the thread specific global data structure. */
-
-/* Loop counter for Frames */
+   int *work;                    /* Work array with an element for each node */
+   int ifr;                      /* Loop counter for Frames */
    int inode;                    /* Loop counter for nodes */
+   int ival;                     /* Integer value read from the dump */
+   int jnode;                    /* Index of another node */
+   int nframe;                   /* Number of Frames stated in the dump */
+   int nin;                      /* Number of Mapping inputs */
+   int nnode;                    /* Number of nodes stated in the dump */
+   int nout;                     /* Number of Mapping outputs */
+   int nstep;                    /* Number of links followed */
 
+/* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(channel);
 
 /* Initialise. */
@@ -13128,92 +13231,208 @@ AstFrameSet *astLoadFrameSet_( void *mem, size_t size,
 
 /* Nframe. */
 /* ------- */
-      new->nframe = astReadInt( channel, "nframe", 1 );
-      if ( new->nframe < 0 ) new->nframe = 1;
+      nframe = astReadInt( channel, "nframe", 1 );
+      if ( nframe < 0 ) nframe = 1;
 
 /* Number of nodes. */
 /* ---------------- */
-      new->nnode = astReadInt( channel, "nnode", new->nframe );
-      if ( new->nnode < 1 ) new->nnode = 1;
+      nnode = astReadInt( channel, "nnode", nframe );
+      if ( nnode < 1 ) nnode = 1;
 
-/* Allocate memory to hold Frame and node information. */
-      new->frame = astMalloc( sizeof( AstFrame *) * (size_t) new->nframe );
-      new->node = astMalloc( sizeof( int ) * (size_t) new->nframe );
-      new->varfrm = astMalloc( sizeof( int ) * (size_t) new->nframe );
-      new->link = astMalloc( sizeof( int ) * (size_t) ( new->nnode - 1 ) );
-      new->invert = astMalloc( sizeof( int ) * (size_t) ( new->nnode - 1 ) );
-      new->map = astMalloc( sizeof( AstMapping * ) *
-                            (size_t) ( new->nnode - 1 ) );
-
-/* If an error occurs, ensure that all allocated memory is freed. */
-      if ( !astOK ) {
-         new->frame = astFree( new->frame );
-         new->node = astFree( new->node );
-         new->varfrm = astFree( new->varfrm );
-         new->link = astFree( new->link );
-         new->invert = astFree( new->invert );
-         new->map = astFree( new->map );
-
-/* Otherwise, initialise the arrays which will hold Object pointers. */
-      } else {
-         for ( ifr = 1; ifr <= new->nframe; ifr++ ) {
-            new->frame[ ifr - 1 ] = NULL;
-         }
-         for ( inode = 1; inode < new->nnode; inode++ ) {
-            new->map[ inode - 1 ] = NULL;
-         }
+/* A dump holds every Frame and every Mapping of a FrameSet, so read each
+   in turn and stop at the first that is missing. The arrays that hold them
+   grow as they are read, so that they are never larger than the dump
+   justifies. The numbers of Frames and nodes stored in the FrameSet are
+   always the numbers read so far, so that it can be deleted at any time. */
+      new->nframe = 0;
+      new->nnode = 1;
 
 /* Read Frame data... */
-         for ( ifr = 1; ifr <= new->nframe; ifr++ ) {
+      for ( ifr = 0; astOK && ifr < nframe; ifr++ ) {
 
 /* Frame objects. */
 /* -------------- */
 /* Create the required keyword and then read the Frame. */
-            (void) sprintf( key, "frm%d", ifr );
-            new->frame[ ifr - 1 ] = astReadObject( channel, key, NULL );
+         (void) sprintf( key, "frm%d", ifr + 1 );
+         obj = astReadObject( channel, key, NULL );
+         if ( !astCheckLoaded( obj, Frame, 1, name, "Frame" ) ) {
+            if ( obj ) obj = astAnnul( obj );
+            break;
+         }
+
+/* Extend the arrays and store the Frame. */
+         new->frame = astGrow( new->frame, ifr + 1, sizeof( AstFrame * ) );
+         new->node = astGrow( new->node, ifr + 1, sizeof( int ) );
+         new->varfrm = astGrow( new->varfrm, ifr + 1, sizeof( int ) );
+         if ( !astOK ) {
+            obj = astAnnul( obj );
+            break;
+         }
+         new->frame[ ifr ] = (AstFrame *) obj;
+         new->node[ ifr ] = 0;
+         new->varfrm[ ifr ] = 0;
+         new->nframe = ifr + 1;
 
 /* Node index for each Frame. */
 /* -------------------------- */
-            (void) sprintf( key, "nod%d", ifr );
-            new->node[ ifr - 1 ] = astReadInt( channel, key, ifr ) - 1;
+/* Convert to a zero-based index. Every value that is not a valid one-based
+   index becomes -1, which is rejected below, so that the subtraction
+   cannot overflow. */
+         (void) sprintf( key, "nod%d", ifr + 1 );
+         ival = astReadInt( channel, key, ifr + 1 );
+         new->node[ ifr ] = ( ival > 0 ) ? ival - 1 : -1;
 
 /* Index of variants Frame. */
 /* ------------------------ */
-            (void) sprintf( key, "vfr%d", ifr );
-            new->varfrm[ ifr - 1 ] = astReadInt( channel, key, 0 );
-         }
+         (void) sprintf( key, "vfr%d", ifr + 1 );
+         new->varfrm[ ifr ] = astReadInt( channel, key, 0 );
+      }
 
 /* Read node data... */
-         for ( inode = 1; inode < new->nnode; inode++ ) {
-
-/* Links between nodes. */
-/* -------------------- */
-            (void) sprintf( key, "lnk%d", inode + 1 );
-            new->link[ inode - 1 ] = astReadInt( channel, key, 0 ) - 1;
-
-/* Inversion flags. */
-/* ---------------- */
-            (void) sprintf( key, "inv%d", inode + 1 );
-            new->invert[ inode - 1 ] = astReadInt( channel, key, 0 );
+      for ( inode = 1; astOK && inode < nnode; inode++ ) {
 
 /* Mapping objects. */
 /* ---------------- */
-            (void) sprintf( key, "map%d", inode + 1 );
-            new->map[ inode - 1 ] = astReadObject( channel, key, NULL );
+         (void) sprintf( key, "map%d", inode + 1 );
+         obj = astReadObject( channel, key, NULL );
+         if ( !astCheckLoaded( obj, Mapping, 1, name, "Mapping" ) ) {
+            if ( obj ) obj = astAnnul( obj );
+            break;
          }
+
+/* Extend the arrays and store the Mapping. */
+         new->map = astGrow( new->map, inode, sizeof( AstMapping * ) );
+         new->link = astGrow( new->link, inode, sizeof( int ) );
+         new->invert = astGrow( new->invert, inode, sizeof( int ) );
+         if ( !astOK ) {
+            obj = astAnnul( obj );
+            break;
+         }
+         new->map[ inode - 1 ] = (AstMapping *) obj;
+         new->link[ inode - 1 ] = 0;
+         new->invert[ inode - 1 ] = 0;
+         new->nnode = inode + 1;
+
+/* Links between nodes. */
+/* -------------------- */
+/* Convert to a zero-based index as for the Frame nodes above. */
+         (void) sprintf( key, "lnk%d", inode + 1 );
+         ival = astReadInt( channel, key, 0 );
+         new->link[ inode - 1 ] = ( ival > 0 ) ? ival - 1 : -1;
+
+/* Inversion flags. */
+/* ---------------- */
+         (void) sprintf( key, "inv%d", inode + 1 );
+         new->invert[ inode - 1 ] = ( astReadInt( channel, key, 0 ) != 0 );
+      }
 
 /* Read remaining data... */
 
 /* Base. */
 /* ----- */
-         new->base = astReadInt( channel, "base", -INT_MAX );
-         if ( new->base < 1 ) new->base = -INT_MAX;
+      new->base = astReadInt( channel, "base", -INT_MAX );
+      if ( new->base < 1 ) new->base = -INT_MAX;
 
 /* Current. */
 /* -------- */
-         new->current = astReadInt( channel, "currnt", -INT_MAX );
-         if ( new->base < 1 ) new->base = -INT_MAX;
+      new->current = astReadInt( channel, "currnt", -INT_MAX );
+      if ( new->current < 1 ) new->current = -INT_MAX;
+
+/* Validate the graph read from the dump before any of it can be used as an
+   array index. astReadInt applies no range check, so a corrupt dump could
+   otherwise leave an out-of-range node, link, variants or Base/Current index
+   that would be used to read or write outside the Frame or node arrays (for
+   example by astGetFrame or astGetMapping). A valid FrameSet always has at
+   least one Frame, every Frame sits at an existing node and may mirror
+   another Frame's variants, every node but the first is derived from an
+   existing node, and Base/Current are either unset or a valid Frame index. */
+      if ( astOK ) {
+         int ok = ( new->nframe >= 1 );
+         for ( ifr = 0; ok && ifr < new->nframe; ifr++ ) {
+            if ( new->node[ ifr ] < 0 || new->node[ ifr ] >= new->nnode ||
+                 new->varfrm[ ifr ] < 0 ||
+                 new->varfrm[ ifr ] > new->nframe ) ok = 0;
+         }
+         for ( inode = 1; ok && inode < new->nnode; inode++ ) {
+            if ( new->link[ inode - 1 ] < 0 ||
+                 new->link[ inode - 1 ] >= new->nnode ) ok = 0;
+         }
+         if ( ok && new->base != -INT_MAX &&
+              ( new->base < 1 || new->base > new->nframe ) ) ok = 0;
+         if ( ok && new->current != -INT_MAX &&
+              ( new->current < 1 || new->current > new->nframe ) ) ok = 0;
+         if ( !ok ) {
+            astError( AST__FRSIN, "astLoadFrameSet(%s): Invalid or corrupt "
+                      "FrameSet read from the dump - a Frame, node, "
+                      "variants or Base/Current index is out of range.",
+                      status, astGetClass( new ) );
+         }
       }
+
+/* The nodes of a valid FrameSet form a tree with the first node at its
+   root, so following the links from any node leads to the first node. The
+   functions that find a path between two nodes rely on this, and would
+   never return if the links formed a loop. Work along the links from each
+   node until a node known to lead to the first node is reached, which
+   takes more steps than there are nodes only if there is a loop. */
+      work = astCalloc( new->nnode, sizeof( int ) );
+      if ( astOK ) {
+         work[ 0 ] = 1;
+         for ( inode = 1; inode < new->nnode; inode++ ) {
+            jnode = inode;
+            for ( nstep = 0; !work[ jnode ] && nstep < new->nnode; nstep++ ) {
+               jnode = new->link[ jnode - 1 ];
+            }
+            if ( !work[ jnode ] ) {
+               astError( AST__FRSIN, "astLoadFrameSet(%s): Invalid or "
+                         "corrupt FrameSet read from the dump - the links "
+                         "between its nodes form a loop.", status,
+                         astGetClass( new ) );
+               break;
+            }
+            for ( jnode = inode; !work[ jnode ];
+                  jnode = new->link[ jnode - 1 ] ) work[ jnode ] = 1;
+         }
+      }
+
+/* The Mapping at each node converts positions at the node it is derived
+   from into positions at its own node, so it fixes the number of
+   coordinates at both. Check that the Mappings agree with each other about
+   this number for every node, and with the number of axes of every Frame at
+   the node. Otherwise a position passed from one to the next would have the
+   wrong number of coordinates. A node with no Mapping to fix its number of
+   coordinates is flagged by a value of -1. */
+      if ( astOK ) {
+         for ( inode = 0; inode < new->nnode; inode++ ) work[ inode ] = -1;
+         for ( inode = 1; astOK && inode < new->nnode; inode++ ) {
+            astCheckLoadedMap( new->map[ inode - 1 ],
+                               new->invert[ inode - 1 ], name, "Mapping",
+                               &nin, &nout );
+            jnode = new->link[ inode - 1 ];
+            if ( work[ jnode ] == -1 ) work[ jnode ] = nin;
+            if ( work[ inode ] == -1 ) work[ inode ] = nout;
+            if ( astOK && ( work[ jnode ] != nin ||
+                            work[ inode ] != nout ) ) {
+               astError( AST__FRSIN, "astLoadFrameSet(%s): Invalid or "
+                         "corrupt FrameSet read from the dump - the Mapping "
+                         "for node %d has %d inputs and %d outputs, which "
+                         "the other Mappings do not allow.", status,
+                         astGetClass( new ), inode + 1, nin, nout );
+            }
+         }
+         for ( ifr = 0; astOK && ifr < new->nframe; ifr++ ) {
+            nin = work[ new->node[ ifr ] ];
+            nout = astGetNaxes( new->frame[ ifr ] );
+            if ( astOK && nin != -1 && nin != nout ) {
+               astError( AST__FRSIN, "astLoadFrameSet(%s): Invalid or "
+                         "corrupt FrameSet read from the dump - Frame %d "
+                         "has %d axes but the Mappings that connect it to "
+                         "the other Frames need it to have %d.", status,
+                         astGetClass( new ), ifr + 1, nout, nin );
+            }
+         }
+      }
+      work = astFree( work );
 
 /* If an error occurred, clean up by deleting the new FrameSet. */
       if ( !astOK ) new = astDelete( new );

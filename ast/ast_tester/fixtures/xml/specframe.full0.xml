@@ -1,0 +1,18 @@
+<SpecFrame xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Description of spectral coordinate system-->
+   <_attribute name="Title" value="Frequency (LSRK)" desc="Title of coordinate system" default="true"/>
+   <_attribute name="Naxes" value="1" desc="Number of coordinate axes"/>
+   <_attribute name="Domain" value="SPECTRUM" desc="Coordinate system domain" default="true"/>
+   <_attribute name="Epoch" value="2000" desc="Julian epoch of observation" default="true"/>
+   <_attribute name="Lbl1" value="Frequency" desc="Label for axis 1" default="true"/>
+   <_attribute name="System" value="FREQ" desc="Coordinate system type"/>
+   <_attribute name="Uni1" value="GHz" desc="Units for axis 1" default="true"/>
+   <Axis label="Ax1" desc="Axis number 1">
+      <!--Coordinate axis-->
+      <_attribute name="Unit" value="GHz" desc="Axis units"/>
+   </Axis>
+   <_isa class="Frame" desc="Coordinate system description"/>
+   <_attribute name="SoR" value="LSRK" desc="Standard of rest"/>
+   <_attribute name="RstFrq" value="345800000000" desc="Rest frequency (Hz)"/>
+   <_attribute name="UFreq" value="GHz" desc="Preferred units for frequency"/>
+</SpecFrame>

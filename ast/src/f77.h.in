@@ -220,6 +220,9 @@
 *        management instead of CNF. This was driven by the change of
 *        TRAIL_TYPE from int to size_t in gfortran v8. Some AST source
 *        files were assuming int (e.g. fplot.c).
+*     10-DEC-2026 (TIMJ):
+*        F77_EXPORT_CHARACTERL: compare the character length with the
+*        supplied length as the same unsigned type.
 *     {enter_further_changes_here}
 *
 
@@ -580,7 +583,8 @@
    from C to Fortran using functions in the AST memory.c module. */
 /* #define F77_EXPORT_CHARACTER(C,F,L) cnfExprt(C,F,L) */
 #define F77_EXPORT_CHARACTERL(C,F,L) \
-   if( F##_length > L ) F##_length = L; \
+   if( F##_length > (@TRAIL_TYPE@)(L) ) \
+      F##_length = (@TRAIL_TYPE@)(L); \
    astStringExport( C, F, F##_length ); \
 
 #define F77_EXPORT_CHARACTER(C,F) { \

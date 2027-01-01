@@ -537,6 +537,83 @@ static void gen_slamap_fixtures(const char *dir) {
         write_fixture(dir, "sla_prec_merge", (AstMapping*)sm);
         sm = astAnnul(sm);
     }
+
+    /* slamap-26 and slamap-27: a run of three SlaMaps.  GALEQ cancels
+       EQGAL, and EQECL cancels ECLEQ for the same date (MJD 58849), so the
+       first run is an identity; without the final EQECL only ECLEQ is
+       left. */
+    {
+        double date[] = {58849.0};
+        AstSlaMap *s1 = astSlaMap(0, " ");
+        AstSlaMap *s2 = astSlaMap(0, " ");
+        AstSlaMap *s3 = astSlaMap(0, " ");
+        astSlaAdd(s1, "EQGAL", 0, NULL);
+        astSlaAdd(s2, "GALEQ", 0, NULL);
+        astSlaAdd(s2, "ECLEQ", 1, date);
+        astSlaAdd(s3, "EQECL", 1, date);
+        AstCmpMap *c12 = astCmpMap(s1, s2, 1, " ");
+        AstCmpMap *cm = astCmpMap(c12, s3, 1, " ");
+        write_fixture(dir, "sla_run_identity", (AstMapping*)cm);
+        cm = astAnnul(cm); c12 = astAnnul(c12);
+        s2 = astAnnul(s2); s3 = astAnnul(s3);
+
+        AstSlaMap *p2 = astSlaMap(0, " ");
+        AstSlaMap *p3 = astSlaMap(0, " ");
+        astSlaAdd(p2, "GALEQ", 0, NULL);
+        astSlaAdd(p3, "ECLEQ", 1, date);
+        c12 = astCmpMap(s1, p2, 1, " ");
+        cm = astCmpMap(c12, p3, 1, " ");
+        write_fixture(dir, "sla_run_partial", (AstMapping*)cm);
+        cm = astAnnul(cm); c12 = astAnnul(c12);
+        s1 = astAnnul(s1); p2 = astAnnul(p2); p3 = astAnnul(p3);
+    }
+}
+
+/* ===== SplineMap fixtures ===== */
+
+/* A bilinear (order 2) SplineMap over +/-1100 on both axes, which covers
+   the sampled inputs, giving u = x + a*x*y and v = y + b*x*y.  An order-2
+   spline is linear in each variable between its knots, so it reproduces a
+   bilinear function exactly, and its coefficients are the function's values
+   at the knots.  The knots are at the ends of the range and, if zero_knot
+   is set, also at zero, which gives SplineMap's Equal a zero knot to
+   compare.  With |a| and |b| below 1/1100, u increases with x and v with y,
+   as the iterative inverse requires. */
+static AstSplineMap *bilinear_spline(double a, double b, int zero_knot,
+                                     const char *options) {
+    static const double ends[] = {-1100.0, 1100.0};
+    static const double ends_and_zero[] = {-1100.0, 0.0, 1100.0};
+    const double *grid = zero_knot ? ends_and_zero : ends;
+    int n = zero_knot ? 3 : 2;
+    double t[5], cu[9], cv[9];
+    t[0] = grid[0];
+    for (int i = 0; i < n; i++) t[i + 1] = grid[i];
+    t[n + 1] = grid[n - 1];
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            double x = grid[i], y = grid[j];
+            cu[i*n + j] = x + a*x*y;
+            cv[i*n + j] = y + b*x*y;
+        }
+    }
+    return astSplineMap(2, 2, n, n, t, t, cu, cv, "%s", options);
+}
+
+static void gen_splinemap_fixtures(const char *dir) {
+    printf("SplineMap fixtures:\n");
+
+    /* splinemap-01 and splinemap-02: a SplineMap followed by its inverse
+       cancels to a UnitMap.  InvTol is tightened so that the pair is an
+       identity to rounding rather than to the default 1e-6. */
+    {
+        AstSplineMap *s1 = bilinear_spline(1.0e-4, 5.0e-5, 0,
+                                           "InvTol=1.0E-14,InvNiter=20");
+        AstSplineMap *s2 = astCopy(s1);
+        astInvert(s2);
+        AstCmpMap *cm = astCmpMap(s1, s2, 1, " ");
+        write_fixture(dir, "spline_inverse_cancel", (AstMapping*)cm);
+        cm = astAnnul(cm); s1 = astAnnul(s1); s2 = astAnnul(s2);
+    }
 }
 
 /* ===== SpecMap fixtures ===== */
@@ -837,17 +914,32 @@ static void gen_unitnormmap_fixtures(const char *dir) {
 
 /* ===== GrismMap fixtures ===== */
 
+/* GrismMap attributes for the fixtures.  A default GrismMap has neither a
+   grating (GrismG and GrismM are zero) nor a prism (GrismNRP and GrismAlpha
+   are zero), which makes its forward transformation AST__BAD everywhere and
+   its inverse a constant, so a fixture built from one is compared at
+   nothing.  GRISM_PARAMS sets every attribute.  GRISM_GRATING is a grating
+   alone and GRISM_PRISM a prism alone, each with the reference wavelength
+   at w = 0; they leave the other attributes at their defaults, so that
+   between them the fixtures also dump and load a GrismMap with each
+   attribute unset.  GRISM_PRISM is in meters, with a glass's dispersion of
+   -0.05 per micron: neg_grism_same_direction feeds one GrismMap's
+   wavelength to another as its grism parameter, and a wavelength in
+   Angstrom is so large there that the second GrismMap barely depends on
+   it, which makes inverting the pair lose most of its precision. */
 #define GRISM_PARAMS \
     "GrismNR=1.5,GrismNRP=-1e-6,GrismWaveR=5000," \
     "GrismAlpha=0.1,GrismG=2e-4,GrismM=1," \
     "GrismEps=0.02,GrismTheta=0.03"
+#define GRISM_GRATING "GrismG=1e-4,GrismM=1"
+#define GRISM_PRISM "GrismNRP=-5e4,GrismAlpha=0.1,GrismWaveR=5e-7"
 
 static void gen_grismmap_fixtures(const char *dir) {
     printf("GrismMap fixtures:\n");
 
     /* grismmap-03: ZoomMap + inverted GrismMap → absorbed */
     {
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_GRATING);
         astInvert(gm);
         AstZoomMap *zm = astZoomMap(1, 2.0, " ");
         AstCmpMap *cm = astCmpMap(zm, gm, 1, " ");
@@ -864,16 +956,34 @@ static void gen_grismmap_fixtures(const char *dir) {
         cm = astAnnul(cm); gm = astAnnul(gm); zm = astAnnul(zm);
     }
 
-    /* grismmap-02: forward GrismMap + inverted GrismMap (opposite GrmM) → cancel */
+    /* grismmap-01: forward GrismMap + its inverse → cancel to UnitMap.
+       The _tail variant adds a trailing ZoomMap, which is shuffled down
+       into the place of the canceled pair. */
     {
         AstGrismMap *g1 = astGrismMap(GRISM_PARAMS);
-        AstGrismMap *g2 = astGrismMap(
-            "GrismNR=1.5,GrismNRP=-1e-6,GrismWaveR=5000,"
-            "GrismAlpha=0.1,GrismG=2e-4,GrismM=-1,"
-            "GrismEps=0.02,GrismTheta=0.03");
+        AstGrismMap *g2 = astGrismMap(GRISM_PARAMS);
         astInvert(g2);
         AstCmpMap *cm = astCmpMap(g1, g2, 1, " ");
         write_fixture(dir, "grism_inverse_cancel", (AstMapping*)cm);
+        AstZoomMap *zm = astZoomMap(1, 3.0, " ");
+        AstCmpMap *tail = astCmpMap(cm, zm, 1, " ");
+        write_fixture(dir, "grism_inverse_cancel_tail", (AstMapping*)tail);
+        tail = astAnnul(tail); zm = astAnnul(zm);
+        cm = astAnnul(cm); g1 = astAnnul(g1); g2 = astAnnul(g2);
+    }
+
+    /* grismmap-07: forward GrismMap + inverse of a GrismMap of a different
+       order → not canceled, since the pair is not the identity.  A grating
+       alone is used because order -1 of GRISM_PARAMS puts the sine of the
+       reference diffraction angle at -1.15, which makes that GrismMap
+       AST__BAD everywhere. */
+    {
+        AstGrismMap *g1 = astGrismMap(GRISM_GRATING);
+        AstGrismMap *g2 = astGrismMap(GRISM_GRATING);
+        astSetI(g2, "GrismM", -1);
+        astInvert(g2);
+        AstCmpMap *cm = astCmpMap(g1, g2, 1, " ");
+        write_negative_fixture(dir, "neg_grism_different_order", (AstMapping*)cm);
         cm = astAnnul(cm); g1 = astAnnul(g1); g2 = astAnnul(g2);
     }
 }
@@ -1053,6 +1163,126 @@ static void gen_chebymap_fixtures(const char *dir) {
                                 (AstMapping*)cm);
         cm = astAnnul(cm);
     }
+
+    /* chebymap-03: standalone degree-3 2D ChebyMap with the iterative
+     * inverse selected → no simplification.
+     *
+     * Nothing to simplify; the fixture gives the transform oracle a
+     * bounded ChebyMap iterative inverse that converges at every sampled
+     * point. The series is a slightly distorted rotation of a 4096-pixel
+     * square, so every forward output lies inside the box when mapped
+     * back, and gen_transform_oracle samples the inputs over the box. */
+    {
+        double coeff_f[] = {
+            /* (coeff, out_axis, px, py) */
+            -1024.0, 1, 1, 0,
+            -1773.6, 1, 0, 1,
+             0.9,    1, 2, 0,
+            -0.4,    1, 1, 1,
+             0.3,    1, 0, 2,
+             0.05,   1, 3, 0,
+            -1773.6, 2, 1, 0,
+             1024.0, 2, 0, 1,
+            -0.7,    2, 2, 0,
+             0.2,    2, 1, 1,
+             0.6,    2, 0, 2,
+            -0.04,   2, 0, 3,
+        };
+        double lbnd[] = {-2048.0, -2048.0};
+        double ubnd[] = { 2048.0,  2048.0};
+        AstChebyMap *cm = astChebyMap(2, 2, 12, coeff_f, 0, NULL,
+                                       lbnd, ubnd, NULL, NULL, " ");
+        astSetI(cm, "IterInverse", 1);
+        write_negative_fixture(dir, "neg_chebymap_iterinverse_2d",
+                                (AstMapping*)cm);
+        cm = astAnnul(cm);
+    }
+
+    /* chebymap-04: standalone degree-2 3D ChebyMap with the iterative
+     * inverse selected → no simplification.
+     *
+     * As chebymap-03, in three dimensions: a near-identity series on
+     * [-8, 8]^3 whose Jacobian is well conditioned everywhere, so the
+     * bounded Newton iteration converges at every sampled point and the
+     * oracle records a three-dimensional ChebyMap iterative inverse. */
+    {
+        double coeff_f[] = {
+            /* (coeff, out_axis, px, py, pz) */
+            1.0,  1, 1, 0, 0,
+            0.05, 1, 0, 1, 0,
+            0.02, 1, 2, 0, 0,
+            0.01, 1, 0, 1, 1,
+            1.0,  2, 0, 1, 0,
+            0.05, 2, 0, 0, 1,
+            0.02, 2, 0, 2, 0,
+            0.01, 2, 1, 0, 1,
+            1.0,  3, 0, 0, 1,
+            0.05, 3, 1, 0, 0,
+            0.02, 3, 0, 0, 2,
+            0.01, 3, 1, 1, 0,
+        };
+        double lbnd[] = {-8.0, -8.0, -8.0};
+        double ubnd[] = { 8.0,  8.0,  8.0};
+        AstChebyMap *cm = astChebyMap(3, 3, 12, coeff_f, 0, NULL,
+                                       lbnd, ubnd, NULL, NULL, " ");
+        astSetI(cm, "IterInverse", 1);
+        write_negative_fixture(dir, "neg_chebymap_iterinverse_3d",
+                                (AstMapping*)cm);
+        cm = astAnnul(cm);
+    }
+}
+
+/* ===== PolyMap fixtures ===== */
+
+static void gen_polymap_fixtures(const char *dir) {
+    printf("PolyMap fixtures:\n");
+
+    /* polymap-01: standalone forward-only PolyMap whose outputs both ignore
+     * the second input -> no simplification.
+     *
+     * out1 = x and out2 = x*x, so the Jacobian column for y has no terms
+     * and the matrix is singular everywhere. The fixture gives the
+     * transform oracle the iterative inverse of such a PolyMap, which must
+     * return bad positions rather than fail. */
+    {
+        double coeff_f[] = {
+            /* (coeff, out_axis, px, py) */
+            1.0, 1, 1, 0,
+            1.0, 2, 2, 0,
+        };
+        AstPolyMap *pm = astPolyMap(2, 2, 2, coeff_f, 0, NULL, " ");
+        write_negative_fixture(dir, "neg_polymap_unused_input",
+                                (AstMapping*)pm);
+        pm = astAnnul(pm);
+    }
+
+    /* polymap-02: standalone degree-2 3D PolyMap with the iterative
+     * inverse selected -> no simplification.
+     *
+     * Nothing to simplify; the fixture gives the transform oracle an
+     * unbounded PolyMap iterative inverse in three dimensions that
+     * converges at every sampled point. The series is a near-identity
+     * whose quadratic terms stay small over [-4, 4]^3, the range
+     * gen_transform_oracle samples. */
+    {
+        double coeff_f[] = {
+            /* (coeff, out_axis, px, py, pz) */
+            1.0,    1, 1, 0, 0,
+            0.01,   1, 2, 0, 0,
+            0.005,  1, 0, 1, 1,
+            1.0,    2, 0, 1, 0,
+            0.01,   2, 0, 2, 0,
+           -0.005,  2, 1, 0, 1,
+            1.0,    3, 0, 0, 1,
+            0.01,   3, 0, 0, 2,
+            0.005,  3, 1, 1, 0,
+        };
+        AstPolyMap *pm = astPolyMap(3, 3, 9, coeff_f, 0, NULL, " ");
+        astSetI(pm, "IterInverse", 1);
+        write_negative_fixture(dir, "neg_polymap_iterinverse_3d",
+                                (AstMapping*)pm);
+        pm = astAnnul(pm);
+    }
 }
 
 /* ===== SwitchMap fixtures ===== */
@@ -1071,6 +1301,34 @@ static void gen_switchmap_fixtures(const char *dir) {
         write_fixture(dir, "switchmap_invert_normalize", (AstMapping*)sw);
         sw = astAnnul(sw); fsel = astAnnul(fsel); isel = astAnnul(isel);
         r1 = astAnnul(r1);
+    }
+
+    /* switchmap-02: two SwitchMaps in series that differ only in their
+       route Mappings, so they are not an equal-and-opposite pair.  A
+       SwitchMap uses the inverse transformation of its inverse selector, so
+       a forward selector ZoomMap of 2 and an inverse selector ZoomMap of 0.5
+       both pick the route for values in [0.25, 0.75).  Each SwitchMap can
+       then be inverted wherever its output is in that range too.  And when
+       one of them is inverted to compare it with the other, its selectors
+       match, so it is the routes that are found to differ.  The first
+       route's factor of 1.2 keeps part of the range inside the second
+       SwitchMap's, so the pair gives values for inputs in [0.25, 0.625). */
+    {
+        AstZoomMap *fsel1 = astZoomMap(1, 2.0, " ");
+        AstZoomMap *isel1 = astZoomMap(1, 0.5, " ");
+        AstZoomMap *r1 = astZoomMap(1, 1.2, " ");
+        AstZoomMap *fsel2 = astZoomMap(1, 2.0, " ");
+        AstZoomMap *isel2 = astZoomMap(1, 0.5, " ");
+        AstZoomMap *r2 = astZoomMap(1, 1.5, " ");
+        AstMapping *routes1[] = {(AstMapping*)r1};
+        AstMapping *routes2[] = {(AstMapping*)r2};
+        AstSwitchMap *sw1 = astSwitchMap(fsel1, isel1, 1, (void**)routes1, " ");
+        AstSwitchMap *sw2 = astSwitchMap(fsel2, isel2, 1, (void**)routes2, " ");
+        AstCmpMap *cm = astCmpMap(sw1, sw2, 1, " ");
+        write_negative_fixture(dir, "neg_switchmap_not_equal", (AstMapping*)cm);
+        cm = astAnnul(cm); sw1 = astAnnul(sw1); sw2 = astAnnul(sw2);
+        fsel1 = astAnnul(fsel1); isel1 = astAnnul(isel1); r1 = astAnnul(r1);
+        fsel2 = astAnnul(fsel2); isel2 = astAnnul(isel2); r2 = astAnnul(r2);
     }
 
     /* switchmap-04: SwitchMap internal simplification */
@@ -1223,9 +1481,13 @@ static void gen_slamap_extra_fixtures(const char *dir) {
         sm = astAnnul(sm);
     }
 
-    /* slamap-17: 2-arg AzEl (H2E+E2H) */
+    /* slamap-17: 2-arg AzEl (H2E+E2H), for an observer at latitude 0.9 rad
+       with a diurnal aberration of 1.4e-6 rad.  E2H inverts H2E only to
+       first order in the aberration, so a much larger one (0.001 is several
+       hundred times the Earth's) leaves the pair 5e-7 rad from the identity
+       that it simplifies to. */
     {
-        double args[] = {0.9, 0.001};
+        double args[] = {0.9, 1.4e-6};
         AstSlaMap *sm = astSlaMap(0, " ");
         astSlaAdd(sm, "H2E", 2, args);
         astSlaAdd(sm, "E2H", 2, args);
@@ -1269,6 +1531,30 @@ static void gen_pcdmap_extra_fixtures(const char *dir) {
         AstCmpMap *cm = astCmpMap(pm, zm, 1, " ");
         write_fixture(dir, "pcd_swap_zoom_simplifies", (AstMapping*)cm);
         cm = astAnnul(cm); pm = astAnnul(pm); zm = astAnnul(zm);
+    }
+
+    /* pcdmap-07: PcdMap swapped past an *inverted* ZoomMap. PcdZoom sets both
+       Mappings' Invert attributes to the merge list's values before reading
+       their attributes, which is effective for the PcdMap but not for the
+       ZoomMap: Zoom returns the stored factor whatever Invert says, and it is
+       Transform that takes the reciprocal. So the swap used to emit a forward
+       ZoomMap of the original factor, and a PcdMap whose centre and
+       coefficient were derived from it, giving a composition that scales by 2
+       where the input scaled by 0.5. The trailing inverted PcdMap is what
+       nominates the leading one for the swap. */
+    {
+        if (!astOK) astClearStatus;
+        double pcdcen[] = {0.3, -0.2};
+        AstPcdMap *pm1 = astPcdMap(0.01, pcdcen, " ");
+        AstPcdMap *pm2 = astPcdMap(0.01, pcdcen, " ");
+        astInvert(pm2);
+        AstZoomMap *zm = astZoomMap(2, 2.0, " ");
+        astInvert(zm);
+        AstCmpMap *inner = astCmpMap(zm, pm2, 1, " ");
+        AstCmpMap *cm = astCmpMap(pm1, inner, 1, " ");
+        write_fixture(dir, "pcd_inverted_zoom_swap", (AstMapping*)cm);
+        cm = astAnnul(cm); inner = astAnnul(inner);
+        pm1 = astAnnul(pm1); pm2 = astAnnul(pm2); zm = astAnnul(zm);
     }
 
     /* pcdmap-05: PcdMap swaps with PermMap(axis swap) to reach inverse */
@@ -1428,49 +1714,6 @@ static void gen_selectormap_fixtures(const char *dir) {
         write_fixture(dir, "selectormap_inverse_cancel", (AstMapping*)cm);
         cm = astAnnul(cm); s1 = astAnnul(s1); s2 = astAnnul(s2);
         box = astAnnul(box); f = astAnnul(f);
-    }
-}
-
-/* ===== DssMap fixtures ===== */
-
-static void gen_dssmap_fixtures(const char *dir) {
-    printf("DssMap fixtures:\n");
-
-    /* dssmap-07: non-inverted DssMap absorbs preceding WinMap.
-       Read DSS headers from dss.fits-dss to create a FrameSet, extract
-       the Mapping (which contains a DssMap), then compose with a WinMap. */
-    {
-        FILE *fp = fopen(
-            "ast_tester/fixtures/wcsconv/inputs/dss.fits-dss", "r");
-        if (fp) {
-            char line[256];
-            AstFitsChan *fc = astFitsChan(NULL, NULL, "Encoding=DSS");
-            while (fgets(line, sizeof(line), fp)) {
-                size_t len = strlen(line);
-                if (len > 0 && line[len-1] == '\n') line[len-1] = '\0';
-                astPutFits(fc, line, 0);
-            }
-            fclose(fp);
-            astClear(fc, "Card");
-            AstFrameSet *fs = (AstFrameSet *)astRead(fc);
-            if (fs && astIsAFrameSet(fs)) {
-                AstMapping *map = astGetMapping(fs, AST__BASE, AST__CURRENT);
-                /* Use unsimplified map — it should contain a DssMap. */
-                double ina[] = {0, 0}, inb[] = {1, 1};
-                double outa[] = {1, 1}, outb[] = {2, 2};
-                AstWinMap *wm = astWinMap(2, ina, inb, outa, outb, " ");
-                AstCmpMap *cm = astCmpMap(wm, map, 1, " ");
-                write_fixture(dir, "dss_winmap_absorb", (AstMapping*)cm);
-                cm = astAnnul(cm); wm = astAnnul(wm);
-                map = astAnnul(map);
-                fs = astAnnul(fs);
-            } else {
-                fprintf(stderr, "WARNING: Could not read DSS FrameSet\n");
-            }
-            fc = astAnnul(fc);
-        } else {
-            fprintf(stderr, "WARNING: Could not open ast_tester/dss.fits-dss\n");
-        }
     }
 }
 
@@ -1678,8 +1921,8 @@ static void gen_negative_fixtures(const char *dir) {
     /* grismmap-08: two GrismMaps same direction — refuses cancel */
     {
         if (!astOK) astClearStatus;
-        AstGrismMap *g1 = astGrismMap(" ");
-        AstGrismMap *g2 = astGrismMap(" ");
+        AstGrismMap *g1 = astGrismMap(GRISM_PRISM);
+        AstGrismMap *g2 = astGrismMap(GRISM_PRISM);
         AstCmpMap *cm = astCmpMap(g1, g2, 1, " ");
         write_negative_fixture(dir, "neg_grism_same_direction", (AstMapping*)cm);
         cm = astAnnul(cm); g1 = astAnnul(g1); g2 = astAnnul(g2);
@@ -1837,10 +2080,8 @@ static void gen_negative_fixtures_2(const char *dir) {
     /* splinemap-06: two SplineMaps same direction — refuses cancel */
     {
         if (!astOK) astClearStatus;
-        double tx[] = {0, 1}, ty[] = {0, 1};
-        double cu[] = {1.5}, cv[] = {2.5};
-        AstSplineMap *s1 = astSplineMap(1, 1, 1, 1, tx, ty, cu, cv, " ");
-        AstSplineMap *s2 = astSplineMap(1, 1, 1, 1, tx, ty, cu, cv, " ");
+        AstSplineMap *s1 = bilinear_spline(1.0e-4, 5.0e-5, 1, " ");
+        AstSplineMap *s2 = bilinear_spline(1.0e-4, 5.0e-5, 1, " ");
         AstCmpMap *cm = astCmpMap(s1, s2, 1, " ");
         write_negative_fixture(dir, "neg_spline_same_direction", (AstMapping*)cm);
         cm = astAnnul(cm); s1 = astAnnul(s1); s2 = astAnnul(s2);
@@ -2002,6 +2243,68 @@ static void gen_negative_fixtures_3(const char *dir) {
         cm = astAnnul(cm); p1 = astAnnul(p1); p2 = astAnnul(p2);
     }
 
+    /* polymap-11: two PolyMaps in opposite directions whose forward
+       transformations agree and whose explicit inverses do not. Equal used to
+       compare the forward coefficients a second time where it meant the
+       inverse ones, so the pair compared equal and MapMerge cancelled it to a
+       UnitMap, changing the composition. The forward term is a square for the
+       same reason as polymap-10: a linear forward transformation is rebuilt as
+       a MatrixMap and a ShiftMap, which discards the explicit inverse and
+       would cancel the pair whatever Equal said. */
+    {
+        if (!astOK) astClearStatus;
+        double coeff_f[] = {1.0, 1, 2};
+        double coeff_i1[] = {0.5, 1, 1};
+        double coeff_i2[] = {0.7, 1, 1};
+        AstPolyMap *p1 = astPolyMap(1, 1, 1, coeff_f, 1, coeff_i1, " ");
+        AstPolyMap *p2 = astPolyMap(1, 1, 1, coeff_f, 1, coeff_i2, " ");
+        astInvert(p2);
+        AstCmpMap *cm = astCmpMap(p1, p2, 1, " ");
+        write_negative_fixture(dir, "neg_poly_different_inverse_coeffs",
+                               (AstMapping*)cm);
+        cm = astAnnul(cm); p1 = astAnnul(p1); p2 = astAnnul(p2);
+    }
+
+    /* The positive control for polymap-11: the same PolyMap in opposite
+       directions still cancels to a UnitMap, so the stricter comparison has
+       not simply stopped the branch working.
+
+       The inverse is *fitted* with astPolyTran rather than written by hand.
+       If f and g are both polynomials with g(f(x)) = x then their degrees
+       multiply to one, so both are linear -- a non-linear PolyMap cannot have
+       an exact polynomial inverse, and any hand-written pair is not a genuine
+       inverse pair. Cancelling such a pair to a UnitMap changes the
+       composition, so a hand-written control would assert a simplification
+       that does not preserve the transform. A fitted inverse is what a real
+       caller has, and the cancellation is then sound to the accuracy of the
+       fit. The forward has to stay non-linear, because a linear one is
+       rebuilt as a MatrixMap and a ShiftMap before Equal is ever reached.
+
+       The fit is over a narrow interval and to a low order, to keep the
+       coefficients in the dump as reproducible as possible; outside that
+       interval the fitted inverse is a poor approximation and the
+       composition is not close to the identity, which is a property of the
+       fit rather than of the merge. */
+    {
+        if (!astOK) astClearStatus;
+        double coeff_f[] = {1.0, 1, 2};              /* y = x^2 */
+        double ylo[] = {1.0}, yhi[] = {1.21};        /* x in [1, 1.1] */
+        AstPolyMap *raw = astPolyMap(1, 1, 1, coeff_f, 0, NULL, " ");
+        AstPolyMap *p1 = astPolyTran(raw, 0, 1.0e-9, 1.0e-6, 6, ylo, yhi);
+        if (p1) {
+            AstPolyMap *p2 = astCopy(p1);
+            astInvert(p2);
+            AstCmpMap *cm = astCmpMap(p1, p2, 1, " ");
+            write_fixture(dir, "poly_fitted_inverse_cancel", (AstMapping*)cm);
+            cm = astAnnul(cm); p2 = astAnnul(p2); p1 = astAnnul(p1);
+        } else {
+            fprintf(stderr, "ERROR: astPolyTran failed for "
+                            "poly_fitted_inverse_cancel\n");
+            if (!astOK) astClearStatus;
+        }
+        raw = astAnnul(raw);
+    }
+
     /* lutmap-07: two LutMaps in parallel — cancellation not attempted */
     {
         if (!astOK) astClearStatus;
@@ -2090,8 +2393,8 @@ static void gen_negative_fixtures_4(const char *dir) {
     /* grismmap-06: two GrismMaps with different attributes */
     {
         if (!astOK) astClearStatus;
-        AstGrismMap *g1 = astGrismMap("GrismNR=1.0");
-        AstGrismMap *g2 = astGrismMap("GrismNR=1.5");
+        AstGrismMap *g1 = astGrismMap(GRISM_GRATING ",GrismNR=1.0");
+        AstGrismMap *g2 = astGrismMap(GRISM_GRATING ",GrismNR=1.5");
         astInvert(g2);
         AstCmpMap *cm = astCmpMap(g1, g2, 1, " ");
         write_negative_fixture(dir, "neg_grism_different_attrs", (AstMapping*)cm);
@@ -2112,35 +2415,43 @@ static void gen_negative_fixtures_4(const char *dir) {
         sf1 = astAnnul(sf1); sf2 = astAnnul(sf2);
     }
 
-    /* unitnormmap-15: two forward UnitNormMaps — same direction refuses */
+    /* unitnormmap-15: two forward UnitNormMaps — same direction refuses.
+       A UnitNormMap has one more output than input, so the second one has to
+       take three inputs for the series to have matching arity; two 2-input
+       UnitNormMaps cannot be combined in series at all. */
     {
         if (!astOK) astClearStatus;
-        double c1[] = {1.0, 2.0};
-        double c2[] = {3.0, 4.0};
+        double c1[] = {0.0, 1.0};
+        double c2[] = {0.0, 1.0, 2.0};
         AstUnitNormMap *u1 = astUnitNormMap(2, c1, " ");
-        AstUnitNormMap *u2 = astUnitNormMap(2, c2, " ");
+        AstUnitNormMap *u2 = astUnitNormMap(3, c2, " ");
         AstCmpMap *cm = astCmpMap(u1, u2, 1, " ");
-        write_negative_fixture(dir, "neg_unitnormmap_same_direction", (AstMapping*)cm);
+        write_negative_fixture(dir, "neg_unitnormmap_same_dir", (AstMapping*)cm);
         cm = astAnnul(cm); u1 = astAnnul(u1); u2 = astAnnul(u2);
     }
 
-    /* unitnormmap-13: forward UnitNormMap + ShiftMap — wrong order refuses */
+    /* unitnormmap-13: forward UnitNormMap + ShiftMap — wrong order refuses.
+       The UnitNormMap has three outputs, so the ShiftMap must have three axes;
+       the merge is refused because the shift follows the UnitNormMap rather
+       than preceding it, not because of any arity problem. */
     {
         if (!astOK) astClearStatus;
-        double centre[] = {1.0, 2.0};
-        double shifts[] = {0.5, 0.5};
+        double centre[] = {0.0, 1.0};
+        double shifts[] = {1.0, 2.0, 3.0};
         AstUnitNormMap *unm = astUnitNormMap(2, centre, " ");
-        AstShiftMap *sm = astShiftMap(2, shifts, " ");
+        AstShiftMap *sm = astShiftMap(3, shifts, " ");
         AstCmpMap *cm = astCmpMap(unm, sm, 1, " ");
-        write_negative_fixture(dir, "neg_unitnormmap_fwd_then_shift", (AstMapping*)cm);
+        write_negative_fixture(dir, "neg_unitnormmap_fwd_shift", (AstMapping*)cm);
         cm = astAnnul(cm); unm = astAnnul(unm); sm = astAnnul(sm);
     }
 
-    /* wcsmap-10: two WcsMaps with different projection parameters */
+    /* wcsmap-10: two WcsMaps with different projection parameters. TPN is the
+       only projection in which a parameter of the longitude axis has any effect
+       on a WcsMap. */
     {
         if (!astOK) astClearStatus;
-        AstWcsMap *w1 = astWcsMap(2, AST__TAN, 1, 2, "PV1_1=0.5");
-        AstWcsMap *w2 = astWcsMap(2, AST__TAN, 1, 2, "PV1_1=1.0");
+        AstWcsMap *w1 = astWcsMap(2, AST__TPN, 1, 2, "PV1_1=0.5");
+        AstWcsMap *w2 = astWcsMap(2, AST__TPN, 1, 2, "PV1_1=1.0");
         astInvert(w2);
         AstCmpMap *cm = astCmpMap(w1, w2, 1, " ");
         write_negative_fixture(dir, "neg_wcs_different_params", (AstMapping*)cm);
@@ -2201,7 +2512,7 @@ static void gen_negative_fixtures_5(const char *dir) {
     /* grismmap-04: GrismMap in parallel — refuses */
     {
         if (!astOK) astClearStatus;
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_PRISM);
         AstZoomMap *zm = astZoomMap(1, 2.0, " ");
         AstCmpMap *cm = astCmpMap(gm, zm, 0, " ");
         write_negative_fixture(dir, "neg_grism_parallel", (AstMapping*)cm);
@@ -2211,7 +2522,7 @@ static void gen_negative_fixtures_5(const char *dir) {
     /* grismmap-09: inverted GrismMap followed by ZoomMap — wrong order */
     {
         if (!astOK) astClearStatus;
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_GRATING);
         astInvert(gm);
         AstZoomMap *zm = astZoomMap(1, 2.0, " ");
         AstCmpMap *cm = astCmpMap(gm, zm, 1, " ");
@@ -2222,7 +2533,7 @@ static void gen_negative_fixtures_5(const char *dir) {
     /* grismmap-10: forward GrismMap followed by non-ZoomMap */
     {
         if (!astOK) astClearStatus;
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_GRATING);
         double shifts[] = {1.0};
         AstShiftMap *sm = astShiftMap(1, shifts, " ");
         AstCmpMap *cm = astCmpMap(gm, sm, 1, " ");
@@ -2267,9 +2578,7 @@ static void gen_negative_fixtures_5(const char *dir) {
     /* splinemap-03: SplineMap in parallel — refuses */
     {
         if (!astOK) astClearStatus;
-        double tx[] = {0, 1}, ty[] = {0, 1};
-        double cu[] = {1.5}, cv[] = {2.5};
-        AstSplineMap *sm = astSplineMap(1, 1, 1, 1, tx, ty, cu, cv, " ");
+        AstSplineMap *sm = bilinear_spline(1.0e-4, 5.0e-5, 1, " ");
         AstZoomMap *zm = astZoomMap(1, 2.0, " ");
         AstCmpMap *cm = astCmpMap(sm, zm, 0, " ");
         write_negative_fixture(dir, "neg_spline_parallel", (AstMapping*)cm);
@@ -2314,15 +2623,13 @@ static void gen_negative_fixtures_6(const char *dir) {
         tm = astAnnul(tm);
     }
 
-    /* grismmap-13: GrismMap + ZoomMap(0) — zero zoom prevents merge */
-    {
-        if (!astOK) astClearStatus;
-        AstGrismMap *gm = astGrismMap(" ");
-        AstZoomMap *zm = astZoomMap(1, 0.0, " ");
-        AstCmpMap *cm = astCmpMap(gm, zm, 1, " ");
-        write_negative_fixture(dir, "neg_grism_zoom_zero", (AstMapping*)cm);
-        cm = astAnnul(cm); gm = astAnnul(gm); zm = astAnnul(zm);
-    }
+    /* There is no fixture for grismmap.c:570's `z != 0.0` guard. It cannot be
+       reached: astZoomMap refuses a zoom factor of zero outright, and a
+       ZoomMap whose Zoom has been cleared stores zero only as the unset
+       sentinel, for which astGetZoom returns 1.0. So no ZoomMap can present a
+       zero factor to GrismMap's MapMerge, and the guard beside the
+       `z != AST__BAD` test is dead. A case here used to try
+       astZoomMap(1, 0.0, " "), which reported AST__ZOOMI and wrote nothing. */
 
     /* polymap-08: PolyMap neighbour is not PolyMap — refuses cancel */
     {
@@ -2338,9 +2645,7 @@ static void gen_negative_fixtures_6(const char *dir) {
     /* splinemap-05: SplineMap with non-SplineMap neighbour */
     {
         if (!astOK) astClearStatus;
-        double tx[] = {0, 1}, ty[] = {0, 1};
-        double cu[] = {1.5}, cv[] = {2.5};
-        AstSplineMap *sm = astSplineMap(1, 1, 1, 1, tx, ty, cu, cv, " ");
+        AstSplineMap *sm = bilinear_spline(1.0e-4, 5.0e-5, 1, " ");
         AstZoomMap *zm = astZoomMap(2, 2.0, " ");
         AstCmpMap *cm = astCmpMap(sm, zm, 1, " ");
         write_negative_fixture(dir, "neg_spline_nonspline_neighbour", (AstMapping*)cm);
@@ -2521,7 +2826,7 @@ static void gen_negative_fixtures_8(const char *dir) {
     {
         if (!astOK) astClearStatus;
         AstZoomMap *zm = astZoomMap(1, 2.0, " ");
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_GRATING);
         AstCmpMap *cm = astCmpMap(zm, gm, 1, " ");
         write_negative_fixture(dir, "neg_grism_zoom_before_fwd", (AstMapping*)cm);
         cm = astAnnul(cm); zm = astAnnul(zm); gm = astAnnul(gm);
@@ -2532,7 +2837,7 @@ static void gen_negative_fixtures_8(const char *dir) {
         if (!astOK) astClearStatus;
         double shifts[] = {1.0};
         AstShiftMap *sm = astShiftMap(1, shifts, " ");
-        AstGrismMap *gm = astGrismMap(" ");
+        AstGrismMap *gm = astGrismMap(GRISM_GRATING);
         astInvert(gm);
         AstCmpMap *cm = astCmpMap(sm, gm, 1, " ");
         write_negative_fixture(dir, "neg_grism_nonzoom_before_inv", (AstMapping*)cm);
@@ -2999,14 +3304,14 @@ static void gen_negative_fixtures_9(const char *dir) {
         pm = astAnnul(pm);
     }
 
-    /* splinemap-07: two different SplineMaps in opposite directions — astEqual fails */
+    /* splinemap-07: two different SplineMaps in opposite directions — astEqual
+       fails.  The second one's inverse is evaluated, so its InvTol is
+       tightened for a result that is reproducible to rounding. */
     {
         if (!astOK) astClearStatus;
-        double tx[] = {0, 1}, ty[] = {0, 1};
-        double cu1[] = {1.5}, cv1[] = {2.5};
-        double cu2[] = {3.0}, cv2[] = {4.0};
-        AstSplineMap *s1 = astSplineMap(1, 1, 1, 1, tx, ty, cu1, cv1, " ");
-        AstSplineMap *s2 = astSplineMap(1, 1, 1, 1, tx, ty, cu2, cv2, " ");
+        AstSplineMap *s1 = bilinear_spline(1.0e-4, 5.0e-5, 1, " ");
+        AstSplineMap *s2 = bilinear_spline(2.0e-4, 1.0e-4, 1,
+                                           "InvTol=1.0E-14,InvNiter=20");
         astInvert(s2);
         AstCmpMap *cm = astCmpMap(s1, s2, 1, " ");
         write_negative_fixture(dir, "neg_spline_different_coeffs", (AstMapping*)cm);
@@ -3087,6 +3392,30 @@ static void gen_region_fixtures(const char *dir) {
         AstCmpMap *cm = astCmpMap(i1, i2, 0, " ");
         write_fixture(dir, "interval_parallel_merge", (AstMapping*)cm);
         cm = astAnnul(cm); i1 = astAnnul(i1); i2 = astAnnul(i2);
+        f1 = astAnnul(f1); f2 = astAnnul(f2);
+    }
+
+    /* An Interval in parallel with a PointList, which is how a Prism of the
+       two simplifies, merges into the PointList only when it has zero width
+       on every axis, since the merge attaches one constant per Interval axis
+       to every point. This Interval spans 0 to 10 on axis 1 and is unbounded
+       above on axis 2, so the merge is refused and the pair is left alone.
+       An unbounded Interval is the only kind that reaches Interval's
+       PointList branch with non-zero width: a bounded one simplifies to a
+       Box first, and a Box that is a point is merged by MergeBox instead. */
+    {
+        if (!astOK) astClearStatus;
+        AstFrame *f2 = astFrame(2, " ");
+        AstFrame *f1 = astFrame(1, " ");
+        double lbnd[] = {0.0, 0.0};
+        double ubnd[] = {10.0, AST__BAD};
+        double points[] = {3.0, 4.0};
+        AstInterval *iv = astInterval(f2, lbnd, ubnd, NULL, " ");
+        AstPointList *pl = astPointList(f1, 2, 1, 2, points, NULL, " ");
+        AstCmpMap *cm = astCmpMap(iv, pl, 0, " ");
+        write_negative_fixture(dir, "neg_interval_unbounded_pointlist",
+                               (AstMapping*)cm);
+        cm = astAnnul(cm); iv = astAnnul(iv); pl = astAnnul(pl);
         f1 = astAnnul(f1); f2 = astAnnul(f2);
     }
 
@@ -3482,18 +3811,13 @@ static void gen_audit_gap_fixtures(const char *dir) {
 
     /* A ChebyMap whose forward transformation holds a single T_1 term over
        bounds that are not the identity interval. A ChebyMap inherits PolyMap's
-       MapMerge -- polymap.c:2439 is the only place the slot is filled -- whose
-       replace-with-simpler half rebuilds an all-linear polynomial as a
-       MatrixMap and a ShiftMap from coeff_f and power_f alone
-       (polymap.c:3757-3850), never consulting the scale and offset that map
-       the input onto [-1,1]. The reduction therefore changes the
-       transformation: this pair simplifies to a ZoomMap of 2 where the
-       ChebyMap gives 0.4x-2. These two are the reproduction for that finding
-       and are deliberately not part of the Rust port's simplify corpus, which
-       would have to reproduce the wrong Mapping to consume them. See
-       docs/issues/c-library-quirks.md in the port. The control is the same
-       ChebyMap with a T_2 term, which is not linear and which C leaves
-       alone. */
+       MapMerge, whose replace-with-simpler half rebuilds an all-linear
+       polynomial as a MatrixMap and a ShiftMap. The ChebyMap's coefficients
+       apply to the normalised input z = scale*x + offset that maps [0,10]
+       onto [-1,1], so 2*T_1(z) is 0.4x - 2 and the reduction must fold the
+       scale and offset in: the result is a WinMap, not a ZoomMap of 2. The
+       control is the same ChebyMap with a T_2 term, which is not linear and
+       which C leaves alone. */
     {
         double lbnd[] = {0.0};
         double ubnd[] = {10.0};
@@ -3511,6 +3835,22 @@ static void gen_audit_gap_fixtures(const char *dir) {
                                       lbnd, ubnd, NULL, NULL, " ");
         write_negative_fixture(dir, "neg_cheby_quadratic_no_reduce",
                                (AstMapping*)cm);
+        cm = astAnnul(cm);
+    }
+
+    /* A forward-only ChebyMap whose output carries a constant term far
+       larger than its variation across the box: 1e10 + 0.5*T_1(z) over
+       [0,10]. Being linear it reduces to a WinMap, as above; the fixture
+       is here for the transform oracle, which records the iterative
+       inverse of the ChebyMap itself. That inverse must judge the slope
+       against the non-constant coefficients rather than the constant. */
+    {
+        double lbnd[] = {0.0};
+        double ubnd[] = {10.0};
+        double coeff_f[] = {1.0e10, 1.0, 0.0,  0.5, 1.0, 1.0};
+        AstChebyMap *cm = astChebyMap(1, 1, 2, coeff_f, 0, NULL,
+                                      lbnd, ubnd, NULL, NULL, " ");
+        write_fixture(dir, "cheby_large_offset", (AstMapping*)cm);
         cm = astAnnul(cm);
     }
 
@@ -3845,6 +4185,30 @@ static void gen_audit_gap_fixtures(const char *dir) {
         base = astAnnul(base); curr = astAnnul(curr);
     }
 
+    /* Two constant-fed base axes: base axis 2 is fixed at 99, outside the
+       Box, and base axis 3 at 5, inside it.  Each constant is a plane the
+       slice has to lie in, so the one that misses empties the intersection
+       whatever the other does, and the simplified Region is a NullRegion.
+       Ordered so the missing plane is seen first: box.c used to overwrite the
+       verdict on each constant-fed input rather than accumulating it, which
+       let the later, satisfied plane decide and produced a Box. */
+    {
+        if (!astOK) astClearStatus;
+        AstFrame *base = astFrame(3, "Domain=PIXEL");
+        AstFrame *curr = astFrame(2, "Domain=SLICE");
+        int inperm[] = {1, -1, -2};
+        int outperm[] = {1, 2};
+        double consts[] = {99.0, 5.0};
+        AstPermMap *pm = astPermMap(3, inperm, 2, outperm, consts, " ");
+        double lbnd[] = {0.0, 0.0, 0.0};
+        double ubnd[] = {10.0, 20.0, 30.0};
+        AstBox *box = astBox(base, 1, lbnd, ubnd, NULL, " ");
+        void *reg = map_region_unsimplified(box, pm, curr);
+        write_region_fixture(dir, "cap_box_permmap_null_first", reg);
+        box = astAnnul(box); pm = astAnnul(pm);
+        base = astAnnul(base); curr = astAnnul(curr);
+    }
+
     /* Negative control: both outputs are fed base axis 1, so the relation
        between the two Frames is not bi-directional. box.c:3818 abandons the
        branch, and abandoning it discards the parent simplification too, so the
@@ -3863,6 +4227,30 @@ static void gen_audit_gap_fixtures(const char *dir) {
         write_negative_region_fixture(dir, "cap_box_permmap_nonbidi", reg);
         box = astAnnul(box); pm = astAnnul(pm);
         base = astAnnul(base); curr = astAnnul(curr);
+    }
+
+    /* A Circle near the north pole on a CmpFrame whose SkyFrame is the second
+       component, mapped by a ShiftMap along the flat axis. astSimplify
+       leaves it as it is, but on the way it meshes the Circle, which goes
+       through Circle::RegBaseMesh and so through CmpFrame::NormBox with the
+       SkyFrame's part of the box routed through the second-component probe
+       PermMap. A probe of the wrong arity makes astTran2 report AST__NCPIN
+       and the simplification fails outright, so the fixture asserts that the
+       Region comes back unchanged and without error. */
+    {
+        if (!astOK) astClearStatus;
+        AstSkyFrame *sky = astSkyFrame(" ");
+        AstFrame *pf = astFrame(1, "Domain=FPLANE");
+        AstCmpFrame *cf = astCmpFrame(pf, sky, " ");
+        double centre[] = {50.0, 0.0, 1.2707963267948966};
+        double radius[] = {0.5};
+        double shift[] = {5.0, 0.0, 0.0};
+        AstCircle *c = astCircle(cf, 1, centre, radius, NULL, " ");
+        AstShiftMap *sm = astShiftMap(3, shift, " ");
+        void *reg = map_region_unsimplified(c, sm, cf);
+        write_negative_region_fixture(dir, "neg_circle_cmpframe_sky_second", reg);
+        c = astAnnul(c); sm = astAnnul(sm);
+        cf = astAnnul(cf); pf = astAnnul(pf); sky = astAnnul(sky);
     }
 
     /* There is no fixture for the bad-vertex guard at polygon.c:5400. A
@@ -4055,6 +4443,36 @@ static void gen_defunc_fixtures(const char *dir) {
         AstInterval *iv = astInterval(f, lbnd, ubnd, NULL, " ");
         AstRegion *unc = astGetUnc(iv, 1);
         write_fixture(dir, "defunc_interval_unbounded", (AstMapping *) unc);
+        unc = astAnnul(unc);
+        iv = astAnnul(iv);
+        f = astAnnul(f);
+    }
+    {
+        /* A bounding box with zero width on an axis gets 1.0E-6 of the axis
+           value there; an axis that is constant at zero has neither scale
+           and gets the absolute 1.0E-12 floor that astEQUAL uses, so the
+           uncertainty keeps a non-zero width and the PointList still
+           contains its own points. Axis 1 is constant at 5, axis 2 at 0,
+           axis 3 varies. */
+        AstFrame *f = astFrame(3, " ");
+        double pts[6] = { 5.0, 5.0, 0.0, 0.0, 3.0, 4.0 };
+        AstPointList *pl = astPointList(f, 2, 3, 2, pts, NULL, " ");
+        AstRegion *unc = astGetUnc(pl, 1);
+        write_fixture(dir, "defunc_pointlist_origin_axis", (AstMapping *) unc);
+        unc = astAnnul(unc);
+        pl = astAnnul(pl);
+        f = astAnnul(f);
+    }
+    {
+        /* The same floor in Interval's own default, which only an Interval
+           with an unbounded axis derives: axis 1 has both limits at zero,
+           axis 2 is half-open. */
+        AstFrame *f = astFrame(2, " ");
+        double lbnd[2] = { 0.0, 1.0 };
+        double ubnd[2] = { 0.0, AST__BAD };
+        AstInterval *iv = astInterval(f, lbnd, ubnd, NULL, " ");
+        AstRegion *unc = astGetUnc(iv, 1);
+        write_fixture(dir, "defunc_interval_point_at_origin", (AstMapping *) unc);
         unc = astAnnul(unc);
         iv = astAnnul(iv);
         f = astAnnul(f);
@@ -4451,6 +4869,7 @@ int main(void) {
     gen_tranmap_fixtures(dir);
     gen_ratemap_fixtures(dir);
     gen_slamap_fixtures(dir);
+    gen_splinemap_fixtures(dir);
     gen_specmap_fixtures(dir);
     gen_timemap_fixtures(dir);
     gen_permmap_fixtures(dir);
@@ -4461,6 +4880,7 @@ int main(void) {
     gen_sphmap_fixtures(dir);
     gen_pcdmap_fixtures(dir);
     gen_chebymap_fixtures(dir);
+    gen_polymap_fixtures(dir);
     gen_switchmap_fixtures(dir);
     gen_tranmap_extra_fixtures(dir);
     gen_matrix_cascade_fixtures(dir);

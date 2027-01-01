@@ -1,0 +1,6 @@
+TimeInterval TT GEOCENTER
+1996-01-01T00:00:00 1996-01-01T00:30:00
+Time mjd 50814.0 ERROR 1.2
+Resolution 0.8 PixSize 1024.0
+Spectral barycenter 1420.4 UNIT MHz
+Resolution 10.0

@@ -90,12 +90,12 @@ static void report_colliding_plus_spread(const char *label, int ncoll,
 }
 
 static void report(const char *label, int sizeguess, int nkey,
-                   const char *fmt) {
+                   const char *prefix, const char *suffix) {
     AstKeyMap *km = astKeyMap(" ");
     if (sizeguess > 0) astSetI(km, "SizeGuess", sizeguess);
     for (int i = 0; i < nkey; i++) {
         char key[64];
-        sprintf(key, fmt, i);
+        snprintf(key, sizeof key, "%s%d%s", prefix, i, suffix);
         astMapPut0I(km, key, i, NULL);
     }
     printf("%-28s sizeguess=%-8d nkey=%-6d MapSz=%d\n",
@@ -107,8 +107,8 @@ int main(void) {
     astBegin;
 
     /* The empty and near-empty cases: MIN_TABLE_SIZE. */
-    report("empty", 0, 0, "KEY_%d");
-    report("four keys", 0, 4, "KEY_%d");
+    report("empty", 0, 0, "KEY_", "");
+    report("four keys", 0, 4, "KEY_", "");
 
     /* The fixture's own key set. */
     {
@@ -123,14 +123,14 @@ int main(void) {
     }
 
     /* Populations that must force DoubleTableSize. */
-    report("100 keys", 0, 100, "KEY_%d");
-    report("500 keys", 0, 500, "KEY_%d");
-    report("1000 keys", 0, 1000, "KEY_%d");
+    report("100 keys", 0, 100, "KEY_", "");
+    report("500 keys", 0, 500, "KEY_", "");
+    report("1000 keys", 0, 1000, "KEY_", "");
 
     /* A second key shape, to catch a hash that happens to be uniform
      * only for KEY_%d. */
-    report("500 keys, k%d", 0, 500, "k%d");
-    report("500 keys, ZZ%d_TAIL", 0, 500, "ZZ%d_TAIL");
+    report("500 keys, k%d", 0, 500, "k", "");
+    report("500 keys, ZZ%d_TAIL", 0, 500, "ZZ", "_TAIL");
 
     /* Key sets that all land in one bucket of a 16-bucket table, which is
      * what actually drives DoubleTableSize. HashFun is static, so the
@@ -144,11 +144,11 @@ int main(void) {
     report_colliding_plus_spread("40 colliding + 40 spread", 40, 40);
 
     /* SizeGuess: SetSizeGuess divides by 10 then rounds up. */
-    report("guess 100", 100, 0, "KEY_%d");
-    report("guess 160", 160, 0, "KEY_%d");
-    report("guess 170", 170, 0, "KEY_%d");
-    report("guess 5000", 5000, 0, "KEY_%d");
-    report("guess 5000, 500 keys", 5000, 500, "KEY_%d");
+    report("guess 100", 100, 0, "KEY_", "");
+    report("guess 160", 160, 0, "KEY_", "");
+    report("guess 170", 170, 0, "KEY_", "");
+    report("guess 5000", 5000, 0, "KEY_", "");
+    report("guess 5000, 500 keys", 5000, 500, "KEY_", "");
 
     astEnd;
     return !astOK;

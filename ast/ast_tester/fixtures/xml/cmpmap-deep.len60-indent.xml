@@ -1,0 +1,59 @@
+<CmpMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <_attribute name="Nin" value="1"/>
+   <_isa class="Mapping"/>
+   <ZoomMap label="MapA">
+      <_attribute name="Nin" value="1"/>
+      <_isa class="Mapping"/>
+      <_attribute name="Zoom" value="1"/>
+   </ZoomMap>
+   <CmpMap label="MapB">
+      <_attribute name="Nin" value="1"/>
+      <_isa class="Mapping"/>
+      <ZoomMap label="MapA">
+         <_attribute name="Nin" value="1"/>
+         <_isa class="Mapping"/>
+         <_attribute name="Zoom" value="2"/>
+      </ZoomMap>
+      <CmpMap label="MapB">
+         <_attribute name="Nin" value="1"/>
+         <_isa class="Mapping"/>
+         <ZoomMap label="MapA">
+            <_attribute name="Nin" value="1"/>
+            <_isa class="Mapping"/>
+            <_attribute name="Zoom" value="3"/>
+         </ZoomMap>
+         <CmpMap label="MapB">
+            <_attribute name="Nin" value="1"/>
+            <_isa class="Mapping"/>
+            <ZoomMap label="MapA">
+               <_attribute name="Nin" value="1"/>
+               <_isa class="Mapping"/>
+               <_attribute name="Zoom" value="4"/>
+            </ZoomMap>
+            <CmpMap label="MapB">
+               <_attribute name="Nin" value="1"/>
+               <_isa class="Mapping"/>
+               <ZoomMap label="MapA">
+                  <_attribute name="Nin" value="1"/>
+                  <_isa class="Mapping"/>
+                  <_attribute name="Zoom" value="5"/>
+               </ZoomMap>
+               <CmpMap label="MapB">
+                  <_attribute name="Nin" value="1"/>
+                  <_isa class="Mapping"/>
+                  <ZoomMap label="MapA">
+                     <_attribute name="Nin" value="1"/>
+                     <_isa class="Mapping"/>
+                     <_attribute name="Zoom" value="6"/>
+                  </ZoomMap>
+                  <ZoomMap label="MapB">
+                     <_attribute name="Nin" value="1"/>
+                     <_isa class="Mapping"/>
+                     <_attribute name="Zoom" value="7"/>
+                  </ZoomMap>
+               </CmpMap>
+            </CmpMap>
+         </CmpMap>
+      </CmpMap>
+   </CmpMap>
+</CmpMap>

@@ -61,6 +61,21 @@ f     The NullRegion class does not define any new routines beyond those
 *        Over-ride astRegBasePick.
 *     26-JAN-2009 (DSB):
 *        Over-ride astMapMerge.
+*     9-OCT-2026 (TIMJ):
+*        GetDefUnc: create the default uncertainty in the base Frame, as
+*        astGetDefUnc requires. It was created in the current Frame, so a
+*        NullRegion whose base and current Frames differ in number of axes
+*        reported an error when its uncertainty was used.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     19-NOV-2026 (TIMJ):
+*        GetRegionBounds: return a bound for each axis of the current Frame,
+*        not of the base Frame.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -117,12 +132,10 @@ static AstMapping *(* parent_simplify)( AstMapping *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(NullRegion)
+astMAKE_INITGLOBALS(NullRegion) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(NullRegion,Class_Init)
@@ -209,6 +222,7 @@ static AstRegion *GetDefUnc( AstRegion *this, int *status ) {
 */
 
 /* Local Variables: */
+   AstFrame *bfrm;
    AstRegion *result;
    double *cen;
    double rad;
@@ -221,15 +235,18 @@ static AstRegion *GetDefUnc( AstRegion *this, int *status ) {
 /* Check inherited status */
    if( !astOK ) return result;
 
-/* Create a Circle centred on the origin with zero radius. */
-   n = astGetNaxes( this );
+/* Create a Circle in the base Frame, centred on the origin with zero
+   radius. */
+   bfrm = astGetFrame( this->frameset, AST__BASE );
+   n = astGetNaxes( bfrm );
    cen = astMalloc( sizeof(double)*(size_t) n );
    if( cen ) {
       for( i = 0; i < n; i++ ) cen[ i ] = 0.0;
       rad = 0.0;
-      result = (AstRegion *) astCircle( this, 1, cen, &rad, NULL, "", status );
+      result = (AstRegion *) astCircle( bfrm, 1, cen, &rad, NULL, "", status );
       cen = astFree( cen );
    }
+   bfrm = astAnnul( bfrm );
 
 /* Return the default uncertainty Region. */
    return result;
@@ -303,10 +320,10 @@ void astInitNullRegionVtab_(  AstNullRegionVtab *vtab, const char *name, int *st
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1246,13 +1263,14 @@ static void GetRegionBounds( AstRegion *this_region, double *lbnd, double *ubnd,
 
 /* Local Variables: */
    int i;                        /* Axis index */
-   int nc;                       /* No. of axes in base Frame */
+   int nc;                       /* No. of axes in current Frame */
 
 /* Check the global error status. */
    if ( !astOK ) return;
 
-/* Get the number of base Frame axes. */
-   nc = astGetNin( this_region->frameset );
+/* Get the number of current Frame axes, which is the number of elements
+   in each of the supplied arrays. */
+   nc = astGetNout( this_region->frameset );
 
 /* Set the upper bound less than the lower bound to indicate that the region
    contains no points. */
@@ -1509,8 +1527,13 @@ static AstPointSet *Transform( AstMapping *this_mapping, AstPointSet *in,
       }
    }
 
-/* Annul the result if an error has occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;

@@ -1,0 +1,21 @@
+SIMPLE  =                    T / Fiducial point away from the reference point
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2
+NAXIS1  =                  100
+NAXIS2  =                   80
+CTYPE1  = 'RA---COE'
+CRPIX1  =                 40.0
+CDELT1  =                 -0.2
+CRVAL1  =                 10.0
+CTYPE2  = 'DEC--COE'
+CRPIX2  =                 30.0
+CDELT2  =                  0.2
+CRVAL2  =                 50.0
+RADESYS = 'ICRS    '
+PV1_0   =                  1.0 / Put the fiducial point at the origin
+PV1_1   =                 20.0 / Native longitude of the fiducial point
+PV1_2   =                 35.0 / Native latitude of the fiducial point
+PV2_1   =                 45.0
+PV2_2   =                 25.0
+LONPOLE =                 20.0 / Native longitude of the celestial pole
+END

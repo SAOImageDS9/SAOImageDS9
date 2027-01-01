@@ -1,0 +1,249 @@
+# Classification of every FITS header fixture in headers.oracle by wcsdiff.py,
+# the comparison of AST's recorded transforms with wcslib's through astropy.
+# Fields: relpath | class | sky_arcsec | other_rel | inv_px | mask_diff | note
+# Classes, in precedence order: MISSING, NOMETA, NATIVE, WCSLIB_REJECT, AXES, UNITS, OFFSET, DIFF, MASK, AGREE.
+# The note is written by a person after triage and names the cause of any
+# divergence; "wcsdiff.py --write-expected" keeps a non-empty note as it is.
+ifu.head | AXES | 0 | 0 | 0 | 0 | two pixel axes and three world axes (NAXIS = 2, WCSAXES = 3, no CRPIX3): AST's FrameSet takes two pixel coordinates and wcslib takes three, so the rows are not compared; given 0 for the third, which is what AST uses for an axis with no CRPIX, wcslib agrees with AST; given 1, which is what FITS-WCS paper I section 2.2 implies for an axis beyond NAXIS, its wavelength is one CDELT3 (2.5E-10 m) greater; see https://github.com/Starlink/ast/issues/11
+plot/proj/air-oblique.head | AGREE | 2.77e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/air.head | AGREE | 2.74e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/ait-oblique.head | AGREE | 4.22e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/ait.head | AGREE | 3.02e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/arc-oblique.head | AGREE | 2.85e-10 | 0 | 2.56e-13 | 0 |
+plot/proj/arc.head | AGREE | 2.05e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/azp-oblique.head | AGREE | 2.29e-10 | 0 | 3.41e-13 | 0 |
+plot/proj/azp.head | AGREE | 2.29e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/bon-oblique.head | AGREE | 8.14e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/bon.head | AGREE | 7.7e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/car-oblique.head | AGREE | 2.28e-10 | 0 | 1.52e-11 | 0 |
+plot/proj/car.head | AGREE | 3.15e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/cea-oblique.head | AGREE | 2.95e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/cea.head | AGREE | 3.15e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/cod-oblique.head | AGREE | 2.26e-10 | 0 | 3.41e-13 | 0 |
+plot/proj/cod.head | AGREE | 3.1e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/coe-oblique.head | AGREE | 3.99e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/coe.head | AGREE | 3.86e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/coo-oblique.head | AGREE | 2.51e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/coo.head | AGREE | 3.04e-10 | 0 | 6.82e-13 | 0 |
+plot/proj/cop-oblique.head | AGREE | 2.28e-10 | 0 | 3.13e-13 | 0 |
+plot/proj/cop.head | AGREE | 3.39e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/csc-oblique.head | AGREE | 1.24e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/csc.head | AGREE | 1.2e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/cyp-oblique.head | AGREE | 3.11e-10 | 0 | 4.55e-13 | 0 |
+plot/proj/cyp.head | AGREE | 3.16e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/gls-oblique.head | AGREE | 2.94e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/gls.head | AGREE | 3.15e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/hpx-oblique.head | AGREE | 3.4e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/hpx.head | AGREE | 3.16e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/mer-oblique.head | AGREE | 2.99e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/mer.head | AGREE | 3.15e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/mol-oblique.head | AGREE | 2.59e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/mol.head | AGREE | 2.67e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/ncp-oblique.head | AGREE | 2.53e-10 | 0 | 4.55e-13 | 0 |
+plot/proj/par-oblique.head | AGREE | 2.72e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/par.head | AGREE | 3.04e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/pco-oblique.head | MASK | 5.19e-10 | 0 | 3.13e-13 | 1 | as plot/proj/pco.head: one boundary sample valid in AST only
+plot/proj/pco.head | MASK | 4.78e-10 | 0 | 1.14e-13 | 1 | one sample on the polyconic boundary, pixel (400.5, 134), is valid in AST and rejected by wcslib's bounds check
+plot/proj/qsc-oblique.head | AGREE | 3.16e-10 | 0 | 2.84e-13 | 0 |
+plot/proj/qsc.head | AGREE | 3.22e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/sfl-oblique.head | AGREE | 3.17e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/sfl.head | AGREE | 3.15e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/sin-oblique.head | AGREE | 3.14e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/sin.head | AGREE | 2.11e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/stg-oblique.head | AGREE | 2.74e-10 | 0 | 2.56e-13 | 0 |
+plot/proj/stg.head | AGREE | 1.97e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/szp-oblique.head | AGREE | 2.17e-10 | 0 | 1.99e-13 | 0 |
+plot/proj/szp.head | AGREE | 2.04e-10 | 0 | 1.42e-13 | 0 |
+plot/proj/tan-oblique.head | AGREE | 2.76e-10 | 0 | 3.98e-13 | 0 |
+plot/proj/tan.head | AGREE | 2.38e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/tpn-oblique.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | TPN is an AST-specific projection code; wcslib has none
+plot/proj/tpn.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | TPN is an AST-specific projection code; wcslib has none
+plot/proj/tsc-oblique.head | AGREE | 2.44e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/tsc.head | AGREE | 2.84e-10 | 0 | 1.71e-13 | 0 |
+plot/proj/xph-oblique.head | AGREE | 3.81e-10 | 0 | 2.27e-13 | 0 |
+plot/proj/xph.head | AGREE | 3.39e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/zea-oblique.head | AGREE | 2.78e-10 | 0 | 1.99e-13 | 0 |
+plot/proj/zea.head | AGREE | 2.32e-10 | 0 | 1.14e-13 | 0 |
+plot/proj/zpn-oblique.head | AGREE | 2.81e-10 | 0 | 4.95e-12 | 0 |
+plot/proj/zpn.head | AGREE | 2.22e-10 | 0 | 4.95e-12 | 0 |
+programs/joye_car_headers/CAR_model.head | AGREE | 2.24e-10 | 0 | 2.13e-14 | 0 |
+programs/joye_car_headers/CHIPASS_Equ.head | MASK | 1.84e-10 | 0 | 9.09e-13 | 2 | as wcsconv/inputs/car6.head: the corner pixel sits on the half-open end of AST's longitude range
+programs/joye_car_headers/car1.head | DIFF | 0 | 0 | 2.88e+03 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+programs/joye_car_headers/car2.head | DIFF | 0 | 0 | 2.88e+03 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+programs/joye_car_headers/car3.head | AGREE | 1.88e-10 | 0 | 3.98e-13 | 0 |
+programs/joye_car_headers/car4.head | DIFF | 0 | 0 | 2.16e+05 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+programs/joye_car_headers/car5.head | AGREE | 2.34e-10 | 0 | 1.82e-12 | 0 |
+programs/joye_car_headers/cmap_3years_GP_D2.head | AGREE | 9.14e-11 | 0 | 2.27e-13 | 0 |
+programs/joye_car_headers/total_hi.head | DIFF | 8.08e-11 | 0 | 720 | 0 | forward agrees; the inverse returns a pixel one full turn of longitude away (720 px), both preimages valid
+programs/stcschan-demos/stcs-ex1-field.head | AGREE | 9.83e-11 | 0 | 2.25e-11 | 0 |
+wcsconv/inputs/aips-felo.head | AGREE | 9.32e-11 | 4.89e-14 | 2.7e-11 | 0 |
+wcsconv/inputs/aips-freq.head | AGREE | 9.32e-11 | 0 | 2.7e-11 | 0 |
+wcsconv/inputs/aips-velo.head | AGREE | 9.32e-11 | 0 | 2.7e-11 | 0 |
+wcsconv/inputs/ait-highlatpole.head | AGREE | 1.79e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/ait-wholesky.head | AGREE | 4.16e-10 | 0 | 3.64e-12 | 0 |
+wcsconv/inputs/aitoff.head | AGREE | 3.52e-10 | 0 | 2.84e-14 | 0 |
+wcsconv/inputs/alt-spectral.head | DIFF | 3.24e+05 | 0 | 2.15e+10 | 14 | PV2_1=PV2_2=0 on the TAN longitude axis, as projp-pv.head: AST ignores them with a warning; deliberate
+wcsconv/inputs/atf.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | ATF is a pre-standard Aitoff code that AST accepts; wcslib does not
+wcsconv/inputs/awav-a2f.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | final-form spectral code whose S- and P-types are inconsistent; AST reads it as a spectral axis, wcslib rejects the header
+wcsconv/inputs/awav-gra-coude.head | AGREE | 0 | 6.06e-16 | 6.59e-12 | 0 |
+wcsconv/inputs/awav-gra-hydra.head | AGREE | 0 | 1.73e-16 | 5.85e-12 | 0 |
+wcsconv/inputs/awav-gra-mars.head | AGREE | 0 | 6.46e-16 | 2.05e-12 | 0 |
+wcsconv/inputs/awav-gri.head | DIFF | 0 | 6.53e-07 | 0.00246 | 0 | AWAV-GRI: the axis is in one medium and the grism works in the other, so the chain converts between air and vacuum wavelength; AST uses the IUGG (1999) refractive index of Paper III eq. (65) and wcslib the Edlen (1953) index (spx.c), 6.5e-7 relative and 0.0025 px at the ends of the array; the three AWAV-GRA headers, which convert nothing, agree to 7e-12 px; see fixtures/oracle/README.md
+wcsconv/inputs/axes-swap.head | AGREE | 1.02e-10 | 0 | 9.72e-11 | 0 |
+wcsconv/inputs/axref.head | AGREE | 1.83e-10 | 0 | 1.8e-10 | 0 |
+wcsconv/inputs/azel.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | AZ/EL are not celestial axis types to wcslib; AST reads an AzEl SkyFrame
+wcsconv/inputs/beta-frq.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/car1.head | DIFF | 0 | 0 | 2.88e+03 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+wcsconv/inputs/car2.head | DIFF | 0 | 0 | 2.88e+03 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+wcsconv/inputs/car3.head | AGREE | 1.88e-10 | 0 | 3.98e-13 | 0 |
+wcsconv/inputs/car4.head | DIFF | 0 | 0 | 2.16e+05 | 24 | CAR with CarLin off: AST moves CRPIX by whole turns so the array mid-point lies in [-180,180) (SpecTrans); wcslib keeps the header's window; the valid halves and the inverse pixels differ by one turn
+wcsconv/inputs/car5.head | AGREE | 2.34e-10 | 0 | 1.82e-12 | 0 |
+wcsconv/inputs/car6.head | MASK | 1.84e-10 | 0 | 9.09e-13 | 2 | pixel (1,1) is exactly 180 degrees from the reference: AST's accepted longitude range is half-open [-180,180) (WcsMap LonCheck), wcslib's is closed
+wcsconv/inputs/cd-cross.head | AGREE | 1.01e-10 | 0 | 3.05e-11 | 0 |
+wcsconv/inputs/cd-old.head | AGREE | 1.04e-10 | 0 | 4.66e-11 | 0 |
+wcsconv/inputs/class-ait.head | AGREE | 1.33e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/class-arc.head | AGREE | 7.73e-11 | 0 | 4.55e-12 | 0 |
+wcsconv/inputs/class-gal.head | AGREE | 6.48e-11 | 0 | 1.74e-12 | 0 |
+wcsconv/inputs/class-noproj.head | AXES | 0 | 0 | 0 | 0 | CLASS header with RA--/DEC- and no projection: AST applies the CLASS convention (DSB spectral axis plus a sky pair); wcslib sees three linear axes
+wcsconv/inputs/class-olddate.head | AGREE | 7.9e-11 | 0 | 4.18e-12 | 0 |
+wcsconv/inputs/class-sfl.head | AGREE | 2.34e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/class-sin.head | AGREE | 9.7e-11 | 0 | 5.72e-12 | 0 |
+wcsconv/inputs/class-spec-hel.head | DIFF | 0 | 1 | 2.82e+06 | 0 | as wcsconv/inputs/class-write.head: CRVAL1 is an offset from RESTFREQ in the CLASS convention, which wcslib does not know
+wcsconv/inputs/class-spec.head | DIFF | 0 | 1 | 2.82e+06 | 0 | as wcsconv/inputs/class-write.head: CRVAL1 is an offset from RESTFREQ in the CLASS convention, which wcslib does not know
+wcsconv/inputs/class-write.head | DIFF | 3.13e-11 | 1 | 2.82e+06 | 0 | CLASS encoding: wcslib reads the FREQ axis literally (CRVAL=0 at the reference pixel); AST derives the frequency from RESTFREQ and IMAGFREQ
+wcsconv/inputs/cname.head | AGREE | 1.83e-10 | 0 | 1.8e-10 | 0 |
+wcsconv/inputs/cobe.head | AGREE | 4.14e-10 | 0 | 8.53e-14 | 0 |
+wcsconv/inputs/crota-3d.head | AGREE | 7.33e-11 | 0 | 2.27e-10 | 0 |
+wcsconv/inputs/csc-pole.head | AGREE | 1.79e-11 | 0 | 1.56e-13 | 0 |
+wcsconv/inputs/cube-reorder.head | AGREE | 6.87e-11 | 0 | 4.87e-11 | 0 |
+wcsconv/inputs/cunit-alternate.head | AGREE | 1.83e-10 | 0 | 5.3e-12 | 0 |
+wcsconv/inputs/cunit-arcsec.head | AGREE | 1.83e-10 | 0 | 3.89e-10 | 0 |
+wcsconv/inputs/date-frac.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/date-short.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/date-z.head | AGREE | 1.1e-10 | 0 | 4.01e-12 | 0 |
+wcsconv/inputs/degen-wcsaxes.head | AGREE | 1.89e-10 | 1.38e-16 | 1.33e-09 | 0 |
+wcsconv/inputs/ecliptic-tan.head | AGREE | 2.89e-10 | 0 | 9.86e-12 | 0 |
+wcsconv/inputs/ener-vel.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/equinox-bj.head | AGREE | 8.8e-11 | 0 | 8.74e-11 | 0 |
+wcsconv/inputs/equinox-zero.head | AGREE | 8.8e-11 | 0 | 8.74e-11 | 0 |
+wcsconv/inputs/fiducial-ait.head | AGREE | 1.63e-10 | 0 | 1.07e-13 | 0 |
+wcsconv/inputs/fiducial-bon.head | AGREE | 1.78e-10 | 0 | 1.53e-13 | 0 |
+wcsconv/inputs/fiducial-car.head | AGREE | 1.91e-10 | 0 | 1.56e-13 | 0 |
+wcsconv/inputs/fiducial-cea.head | AGREE | 1.39e-10 | 0 | 1.71e-13 | 0 |
+wcsconv/inputs/fiducial-coe.head | AGREE | 2.11e-10 | 0 | 2.2e-13 | 0 |
+wcsconv/inputs/fiducial-cube.head | AGREE | 2e-10 | 0 | 1.42e-13 | 0 |
+wcsconv/inputs/fiducial-defpole.head | AGREE | 2.21e-10 | 0 | 1.42e-13 | 0 |
+wcsconv/inputs/fiducial-defpole180.head | AGREE | 1.12e-10 | 0 | 2.63e-13 | 0 |
+wcsconv/inputs/fiducial-hpx.head | AGREE | 1.54e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/fiducial-latpole.head | AGREE | 8.14e-11 | 0 | 8.53e-14 | 0 |
+wcsconv/inputs/fiducial-lonpole.head | AGREE | 1.28e-10 | 0 | 2.13e-13 | 0 |
+wcsconv/inputs/fiducial-nearpole.head | AGREE | 1.16e-10 | 0 | 2.9e-13 | 0 |
+wcsconv/inputs/fiducial-nopv0-tan.head | AGREE | 9.79e-11 | 0 | 2.84e-13 | 0 |
+wcsconv/inputs/fiducial-nopv0.head | AGREE | 3.1e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/fiducial-sfl.head | AGREE | 9.29e-11 | 0 | 5.68e-14 | 0 |
+wcsconv/inputs/fiducial-southpole.head | AGREE | 1.51e-10 | 0 | 2.84e-14 | 0 |
+wcsconv/inputs/fiducial-szp.head | AGREE | 1.38e-10 | 0 | 1.49e-13 | 0 |
+wcsconv/inputs/fiducial-tan.head | AGREE | 1.47e-10 | 0 | 1.99e-13 | 0 |
+wcsconv/inputs/fiducial-tsc.head | AGREE | 1.77e-10 | 0 | 1.42e-13 | 0 |
+wcsconv/inputs/fits-pc-alt.head | AGREE | 3.75e-11 | 0 | 3.22e-11 | 0 |
+wcsconv/inputs/fits-pc-altgal.head | AGREE | 1.1e-10 | 0 | 4.01e-12 | 0 |
+wcsconv/inputs/fits-pc-full.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/fits-pc-gal.head | AGREE | 9.98e-11 | 0 | 6.13e-12 | 0 |
+wcsconv/inputs/fits-pc-unit.head | AGREE | 3.75e-11 | 0 | 3.22e-11 | 0 |
+wcsconv/inputs/fk4-aips.head | AGREE | 1.6e-10 | 0 | 4.95e-11 | 0 |
+wcsconv/inputs/fk4-noeq.head | AGREE | 8.8e-11 | 0 | 8.74e-11 | 0 |
+wcsconv/inputs/fk5-noeq.head | AGREE | 8.8e-11 | 0 | 8.74e-11 | 0 |
+wcsconv/inputs/freq-f2w.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | final-form spectral code whose S- and P-types are inconsistent; AST reads it as a spectral axis, wcslib rejects the header
+wcsconv/inputs/freq-ghz-bary.head | AGREE | 1.6e-10 | 1.29e-16 | 3.3e-10 | 0 |
+wcsconv/inputs/freq-log.head | AGREE | 0 | 0 | 5.68e-14 | 0 |
+wcsconv/inputs/freq-pixel3d.head | AGREE | 0 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/freq-wav.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/galactic-tan.head | AGREE | 1.34e-10 | 0 | 3.89e-12 | 0 |
+wcsconv/inputs/gappt.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/gls-alternate.head | AGREE | 9.21e-11 | 0 | 1.28e-13 | 0 |
+wcsconv/inputs/gls-rotated.head | AGREE | 5.07e-11 | 0 | 6.39e-14 | 0 |
+wcsconv/inputs/gls.head | AGREE | 5.73e-11 | 0 | 1.45e-12 | 0 |
+wcsconv/inputs/grism.head | AGREE | 0 | 2.1e-16 | 1.17e-12 | 0 |
+wcsconv/inputs/helioecl.head | AGREE | 6.79e-11 | 0 | 0 | 0 |
+wcsconv/inputs/hpx-chipass.head | AGREE | 1.19e-10 | 0 | 4.55e-13 | 0 |
+wcsconv/inputs/hpx-wholesky.head | AGREE | 2.34e-10 | 0 | 1.82e-12 | 0 |
+wcsconv/inputs/hpx.head | AGREE | 2.28e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/iraf-longpole.head | AGREE | 2.78e-10 | 0 | 9.21e-11 | 0 |
+wcsconv/inputs/mercator.head | AGREE | 5.12e-11 | 0 | 1.91e-12 | 0 |
+wcsconv/inputs/multi-wcs-dup.head | AGREE | 9.98e-11 | 0 | 6.13e-12 | 0 |
+wcsconv/inputs/multi-wcs-spec.head | AGREE | 6.25e-11 | 0 | 8.97e-11 | 0 |
+wcsconv/inputs/multi-wcs.head | AGREE | 1.2e-10 | 0 | 3.14e-12 | 0 |
+wcsconv/inputs/ncp.head | AGREE | 8.64e-11 | 0 | 1.06e-10 | 0 |
+wcsconv/inputs/offset-sky-pole.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/offset-sky.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/offset-sref.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/origin.head | AGREE | 2.34e-10 | 0 | 1.41e-11 | 0 |
+wcsconv/inputs/pc-sparse.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/pixel-1d.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/pixel-2d.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/pixel-rotated.head | AGREE | 0 | 3.79e-16 | 2.84e-14 | 0 |
+wcsconv/inputs/pixel-shear.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/polco.head | NATIVE | 0 | 0 | 0 | 0 | AST native dump wrapped in FITS cards; no FITS-WCS for wcslib to read
+wcsconv/inputs/polco2.head | NATIVE | 0 | 0 | 0 | 0 | AST native dump wrapped in FITS cards; no FITS-WCS for wcslib to read
+wcsconv/inputs/projp-nopv0.head | AGREE | 8.01e-11 | 0 | 5.61e-11 | 0 |
+wcsconv/inputs/projp-pv.head | DIFF | 3.24e+05 | 0 | 5.54e+20 | 13 | PROJP and PV1_m on a TAN, all zero: wcslib applies (phi_0, theta_0)=(0, 0), which puts the image 90 degrees from CRVAL; AST ignores them with a warning, as such values are not meant; deliberate, see docs/reports/wcslib-validation-9.7.0.md
+wcsconv/inputs/projp-pv0only.head | AGREE | 8.01e-11 | 0 | 5.61e-11 | 0 |
+wcsconv/inputs/projp.head | AGREE | 8.01e-11 | 0 | 5.61e-11 | 0 |
+wcsconv/inputs/restfreq-ghz.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/restfreq-mhz.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/rfval.head | AGREE | 1.83e-10 | 0 | 1.8e-10 | 0 |
+wcsconv/inputs/sao-tan.head | DIFF | 3.16e+05 | 0 | 9.24e+06 | 0 | SAO CO1_n/CO2_n polynomial cards: AST reproduces wcstools' plate model to 1e-5 deg; wcslib ignores the cards; the fixture's CO1_2=1 is one degree per pixel, so the corners wrap the sky
+wcsconv/inputs/scp.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | SuperCOSMOS plate keywords (PLTSCALE, XPIXELSZ, OBJCTRA): wcslib takes them as a DSS distortion and fails for want of AMDX/AMDY coefficients ('Coefficient scale for DSS on axis 1 is zero'); AST reads the CD matrix
+wcsconv/inputs/serpens.head | AGREE | 2.51e-10 | 0 | 3.9e-11 | 0 |
+wcsconv/inputs/sfl-oblique.head | AGREE | 1.31e-10 | 0 | 4.41e-13 | 0 |
+wcsconv/inputs/sfl-origin.head | AGREE | 2.34e-10 | 0 | 5.68e-14 | 0 |
+wcsconv/inputs/sfl-pc.head | AGREE | 2.34e-10 | 0 | 1.42e-14 | 0 |
+wcsconv/inputs/sin-plain.head | AGREE | 7.73e-11 | 0 | 6.5e-12 | 0 |
+wcsconv/inputs/sip-3d-swap.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | as sip-3d.head: three-axis SIP is unsupported by astropy
+wcsconv/inputs/sip-3d.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | SIP on a three-axis image: astropy supports SIP only with exactly two celestial axes
+wcsconv/inputs/sip-alt.head | AGREE | 9.65e-11 | 0 | 5.29e-05 | 0 |
+wcsconv/inputs/sip-mosaic.head | AGREE | 1.23e-10 | 0 | 8.1e-05 | 0 |
+wcsconv/inputs/sip.head | AGREE | 4.86e-11 | 0 | 7.59e-05 | 0 |
+wcsconv/inputs/sip2.head | AGREE | 4.86e-11 | 0 | 7.59e-05 | 0 |
+wcsconv/inputs/skyref-alt.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/skyref.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/skyspec3d-class.head | AGREE | 1.1e-10 | 0 | 4.01e-12 | 0 |
+wcsconv/inputs/skyspec3d.head | AGREE | 1.1e-10 | 0 | 4.01e-12 | 0 |
+wcsconv/inputs/ssysobs.head | AGREE | 6.25e-11 | 0 | 8.97e-11 | 0 |
+wcsconv/inputs/tan-cdmatrix.head | AGREE | 9.16e-11 | 0 | 4.06e-12 | 0 |
+wcsconv/inputs/tan-polytan.head | DIFF | 3.24e+05 | 0 | 3.28e+10 | 13 | PVi_m on a TAN: AST's PolyTan convention (TPN distortion polynomial); wcslib reads PV1_1/PV1_2 as (phi_0, theta_0)
+wcsconv/inputs/tan-pv0.head | AGREE | 9.98e-11 | 0 | 6.11e-11 | 0 |
+wcsconv/inputs/tan-rotated.head | AGREE | 1.09e-10 | 0 | 5.88e-12 | 0 |
+wcsconv/inputs/tan-zeropv.head | DIFF | 3.24e+05 | 0 | 4.62e+20 | 13 | PV1_1=PV1_2=0 on a TAN: AST's PolyTan convention; wcslib reads them as (phi_0, theta_0)=(0,0)
+wcsconv/inputs/tidy-offsets.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/tidy-pole.head | OFFSET | 0 | 0 | 0 | 0 | SREF cards: AST reports offsets from the reference position; wcslib absolute coordinates; not compared
+wcsconv/inputs/timesys-tdb.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/timesys-tt.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/tnx-cheb.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | wcslib has no TNX (IRAF)
+wcsconv/inputs/tnx-offaxis.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | wcslib has no TNX (IRAF)
+wcsconv/inputs/tnx.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | wcslib has no TNX (IRAF)
+wcsconv/inputs/tpv-offaxis.head | AGREE | 5.72e-11 | 0 | 5.34e-09 | 0 |
+wcsconv/inputs/tsc.head | AGREE | 1.72e-10 | 0 | 1.14e-13 | 0 |
+wcsconv/inputs/ukirt-dtai.head | AGREE | 8.8e-11 | 0 | 8.74e-11 | 0 |
+wcsconv/inputs/unknown-cel.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/unknown-cel2.head | AGREE | 8.77e-11 | 0 | 2.17e-10 | 0 |
+wcsconv/inputs/unknown-spec.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | XXXX-WAV is an unknown spectral type to both; AST keeps it as a plain axis, wcslib rejects the header
+wcsconv/inputs/velo-aips.head | AGREE | 0 | 0 | 0 | 0 |
+wcsconv/inputs/velo-vel.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/vopt-f2w-kms.head | AGREE | 0 | 1.43e-14 | 1.71e-11 | 0 |
+wcsconv/inputs/vopt-f2w.head | AGREE | 1.6e-10 | 1.17e-13 | 1.2e-10 | 0 |
+wcsconv/inputs/vopt-geo.head | AGREE | 1.6e-10 | 1.08e-13 | 1.2e-10 | 0 |
+wcsconv/inputs/vopt-wav.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/vrad-lsrd.head | AGREE | 1.6e-10 | 1.14e-16 | 4.95e-11 | 0 |
+wcsconv/inputs/vrad-v2f-kms.head | AGREE | 0 | 2.2e-14 | 2.42e-11 | 0 |
+wcsconv/inputs/vrad-v2f.head | AGREE | 0 | 4.8e-14 | 5.87e-11 | 0 |
+wcsconv/inputs/vrad-wav.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/wave-1d.head | AGREE | 0 | 1.76e-16 | 7.39e-13 | 0 |
+wcsconv/inputs/wave-f2w.head | AGREE | 7.53e-11 | 0 | 2.96e-11 | 0 |
+wcsconv/inputs/wave-gra.head | DIFF | 0 | 6.53e-07 | 0.00245 | 0 | WAVE-GRA: the axis is in one medium and the grism works in the other, so the chain converts between air and vacuum wavelength; AST uses the IUGG (1999) refractive index of Paper III eq. (65) and wcslib the Edlen (1953) index (spx.c), 6.5e-7 relative and 0.0025 px at the ends of the array; the three AWAV-GRA headers, which convert nothing, agree to 7e-12 px; see fixtures/oracle/README.md
+wcsconv/inputs/wave-w2f.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | final-form spectral code whose S- and P-types are inconsistent; AST reads it as a spectral axis, wcslib rejects the header
+wcsconv/inputs/wavn-frq.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/zero-cdelt.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | a CDELT of zero: wcslib's matrix is singular; AST replaces the zero using CRVAL (fitschan, 2026-11-15)
+wcsconv/inputs/zopt-frq.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | spectral code with a draft paper III suffix (-WAV, -FRQ, -VEL) that AST still reads; wcslib knows only the final codes
+wcsconv/inputs/zpn.head | AGREE | 9.24e-11 | 0 | 1.11e-12 | 0 |
+wcsconv/inputs/zpx.head | WCSLIB_REJECT | 0 | 0 | 0 | 0 | wcslib has no ZPX (IRAF)

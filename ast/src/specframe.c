@@ -164,6 +164,37 @@ f     - AST_GETREFPOS: Get reference position in any celestial system
 *         explicitly.
 *     27-APR-2020 (DSB):
 *         Correct "Heliographic" to "heliocentric".
+*     6-OCT-2026 (TIMJ):
+*        In MakeSpecMapping, when aligning in the offset system, use the
+*        origin from the result frame if the target's zero point has no
+*        value in the result system (e.g. zero wavelength), rather than
+*        shifting by the negated AST__BAD value.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadSpecFrame, check that the dump supplied one axis.
+*     13-NOV-2026 (TIMJ):
+*        GetLabel: do not write beyond the end of the buffer when the
+*        formatted SpecOrigin value is long.
+*     16-NOV-2026 (TIMJ):
+*        GetLabel and GetSymbol: do not write beyond the end of the buffer
+*        when the Label or Symbol made by astUnitMapper is long. The Symbol
+*        buffer now holds 200 characters, since a Symbol such as that of a
+*        wave number axis with a Unit of "nm" has more than 20.
+*     16-NOV-2026 (TIMJ):
+*        Dump: use snprintf to format the name and comment of the item that
+*        holds the preferred units for a System.
+*     10-DEC-2026 (TIMJ):
+*        Match: initialise the index of the matching target axis. Dump: use
+*        an unsigned loop counter for the length of the UsedUnits keyword
+*        names.
+*     22-DEC-2026 (EMB):
+*         Make the SkyFrame used for formatting and unformatting RefRA and
+*         RefDec values belong to the calling thread, annulled when the
+*         thread created lazily on first use, rather than a process global
+*         variable locked to the thread the first creates it.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -198,7 +229,7 @@ f     - AST_GETREFPOS: Get reference position in any celestial system
 /* Define other numerical constants for use in this module. */
 #define GETATTRIB_BUFF_LEN 50
 #define GETLABEL_BUFF_LEN 200
-#define GETSYMBOL_BUFF_LEN 20
+#define GETSYMBOL_BUFF_LEN 200
 #define GETTITLE_BUFF_LEN 200
 
 /* Header files. */
@@ -265,23 +296,27 @@ static void (* parent_setsystem)( AstFrame *, AstSystemType, int * );
 static void (* parent_clearsystem)( AstFrame *, int * );
 static void (* parent_clearunit)( AstFrame *, int, int * );
 
-/* Define a variable to hold a SkyFrame which will be used for formatting
-   and unformatting sky positions, etc. */
-static AstSkyFrame *skyframe;
-
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->GetLabel_Buff[ 0 ] = 0; \
-   globals->GetSymbol_Buff[ 0 ] = 0; \
-   globals->GetTitle_Buff[ 0 ] = 0; \
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(SpecFrame)
+astMAKE_INITGLOBALS(SpecFrame) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->GetLabel_Buff[ 0 ] = 0;
+   globals->GetSymbol_Buff[ 0 ] = 0;
+   globals->GetTitle_Buff[ 0 ] = 0;
+   globals->SkyFrame = NULL;
+}
+
+/* Create the function that frees the per-thread resources held in the
+   global data for this module when the owning thread exits: annul the
+   SkyFrame used for formatting and unformatting sky positions. */
+astMAKE_FREEGLOBALS(SpecFrame) {
+   if( globals->SkyFrame ) {
+      globals->SkyFrame = astAnnul( globals->SkyFrame );
+   }
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(SpecFrame,Class_Init)
@@ -290,12 +325,7 @@ astMAKE_INITGLOBALS(SpecFrame)
 #define getlabel_buff astGLOBAL(SpecFrame,GetLabel_Buff)
 #define getsymbol_buff astGLOBAL(SpecFrame,GetSymbol_Buff)
 #define gettitle_buff astGLOBAL(SpecFrame,GetTitle_Buff)
-
-
-
-static pthread_mutex_t mutex2 = PTHREAD_MUTEX_INITIALIZER;
-#define LOCK_MUTEX2 pthread_mutex_lock( &mutex2 );
-#define UNLOCK_MUTEX2 pthread_mutex_unlock( &mutex2 );
+#define skyframe astGLOBAL(SpecFrame,SkyFrame)
 
 /* If thread safety is not needed, declare and initialise globals at static
    variables. */
@@ -308,7 +338,7 @@ static char getattrib_buff[ 51 ];
 static char getlabel_buff[ 201 ];
 
 /* Default GetSymbol buffer */
-static char getsymbol_buff[ 21 ];
+static char getsymbol_buff[ 201 ];
 
 /* Default Title string buffer */
 static char gettitle_buff[ 201 ];
@@ -319,8 +349,9 @@ static char gettitle_buff[ 201 ];
 static AstSpecFrameVtab class_vtab;   /* Virtual function table */
 static int class_init = 0;       /* Virtual function table initialised? */
 
-#define LOCK_MUTEX2
-#define UNLOCK_MUTEX2
+/* Define a variable to hold a SkyFrame which will be used for formatting
+   and unformatting sky positions, etc. */
+static AstSkyFrame *skyframe = NULL;
 
 #endif
 
@@ -1261,13 +1292,11 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 /* Create an FK5 J2000 SkyFrame which will be used for formatting and
    unformatting sky positions, etc. */
-   LOCK_MUTEX2
    if( !skyframe ) {
       astBeginPM;
       skyframe = astSkyFrame( "system=FK5,equinox=J2000", status );
       astEndPM;
    }
-   UNLOCK_MUTEX2
 
 /* Obtain the length of the attrib string. */
    len = strlen( attrib );
@@ -1596,8 +1625,9 @@ static const char *GetLabel( AstFrame *this, int axis, int *status ) {
 /* If a non-zero SpecOrigin has been specified, include the offset now. */
          orig = GetSpecOriginCur( (AstSpecFrame *) this, status );
          if( orig != 0.0 ) {
-            sprintf( getlabel_buff + strlen( getlabel_buff ), " offset from %s",
-                     astFormat( this, 0, orig ) );
+            snprintf( getlabel_buff + strlen( getlabel_buff ),
+                      sizeof( getlabel_buff ) - strlen( getlabel_buff ),
+                      " offset from %s", astFormat( this, 0, orig ) );
          }
 
 /* Modify this default to take account of the current value of the Unit
@@ -1614,7 +1644,8 @@ static const char *GetLabel( AstFrame *this, int axis, int *status ) {
                                  astGetUnit( this, axis ), result,
                                  &new_lab );
             if( new_lab ) {
-               result = strcpy( getlabel_buff, new_lab );
+               snprintf( getlabel_buff, sizeof( getlabel_buff ), "%s", new_lab );
+               result = getlabel_buff;
                new_lab = astFree( new_lab );
             }
 
@@ -1696,6 +1727,7 @@ f     invoked with STATUS set to an error value, or if it should fail for
 */
 
 /* Local Variables: */
+   astDECLARE_GLOBALS          /* Thread-specific global data */
    AstFrameSet *fs;            /* Conversion FrameSet */
    AstFrame *fb;               /* Base Frame */
    AstFrame *fc;               /* Current Frame */
@@ -1711,6 +1743,9 @@ f     invoked with STATUS set to an error value, or if it should fail for
 /* Check the global error status. */
    if ( !astOK ) return;
 
+/* Get a pointer to the thread specific global data structure. */
+   astGET_GLOBALS(this);
+
 /* If no SkyFrame was supplied, just return the stored RefRA and RefDec
    values. */
    if( !frm ) {
@@ -1722,13 +1757,11 @@ f     invoked with STATUS set to an error value, or if it should fail for
 
 /* Create an FK5 J2000 SkyFrame which will be used for formatting and
    unformatting sky positions, etc. */
-      LOCK_MUTEX2
       if( !skyframe ) {
          astBeginPM;
          skyframe = astSkyFrame( "system=FK5,equinox=J2000", status );
          astEndPM;
       }
-      UNLOCK_MUTEX2
 
 /* Find the Mapping from the SkyFrame which describes the internal format
    in which the RefRA and RefDec attribute values are stored, to the
@@ -1881,7 +1914,8 @@ static const char *GetSymbol( AstFrame *this, int axis, int *status ) {
                                  astGetUnit( this, axis ), result,
                                  &new_sym );
             if( new_sym ) {
-               result = strcpy( getsymbol_buff, new_sym );
+               snprintf( getsymbol_buff, sizeof( getsymbol_buff ), "%s", new_sym );
+               result = getsymbol_buff;
                new_sym = astFree( new_sym );
             }
 
@@ -2409,56 +2443,56 @@ void astInitSpecFrameVtab_(  AstSpecFrameVtab *vtab, const char *name, int *stat
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    frame = (AstFrameVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_getdomain = frame->GetDomain;
+   astSaveParent( parent_getdomain, frame->GetDomain );
    frame->GetDomain = GetDomain;
 
-   parent_getsystem = frame->GetSystem;
+   astSaveParent( parent_getsystem, frame->GetSystem );
    frame->GetSystem = GetSystem;
-   parent_setsystem = frame->SetSystem;
+   astSaveParent( parent_setsystem, frame->SetSystem );
    frame->SetSystem = SetSystem;
-   parent_clearsystem = frame->ClearSystem;
+   astSaveParent( parent_clearsystem, frame->ClearSystem );
    frame->ClearSystem = ClearSystem;
 
-   parent_getalignsystem = frame->GetAlignSystem;
+   astSaveParent( parent_getalignsystem, frame->GetAlignSystem );
    frame->GetAlignSystem = GetAlignSystem;
 
-   parent_getlabel = frame->GetLabel;
+   astSaveParent( parent_getlabel, frame->GetLabel );
    frame->GetLabel = GetLabel;
 
-   parent_getsymbol = frame->GetSymbol;
+   astSaveParent( parent_getsymbol, frame->GetSymbol );
    frame->GetSymbol = GetSymbol;
 
-   parent_gettitle = frame->GetTitle;
+   astSaveParent( parent_gettitle, frame->GetTitle );
    frame->GetTitle = GetTitle;
 
-   parent_clearunit = frame->ClearUnit;
+   astSaveParent( parent_clearunit, frame->ClearUnit );
    frame->ClearUnit = ClearUnit;
 
-   parent_getunit = frame->GetUnit;
+   astSaveParent( parent_getunit, frame->GetUnit );
    frame->GetUnit = GetUnit;
 
-   parent_setunit = frame->SetUnit;
+   astSaveParent( parent_setunit, frame->SetUnit );
    frame->SetUnit = SetUnit;
 
-   parent_match = frame->Match;
+   astSaveParent( parent_match, frame->Match );
    frame->Match = Match;
 
-   parent_overlay = frame->Overlay;
+   astSaveParent( parent_overlay, frame->Overlay );
    frame->Overlay = Overlay;
 
-   parent_subframe = frame->SubFrame;
+   astSaveParent( parent_subframe, frame->SubFrame );
    frame->SubFrame = SubFrame;
 
 /* Store replacement pointers for methods which will be over-ridden by new
@@ -2953,6 +2987,14 @@ static int MakeSpecMapping( AstSpecFrame *target, AstSpecFrame *result,
    if( astGetAlignSpecOffset( target ) && astGetAlignSpecOffset( result ) ) {
       result_origin = 0.0;
       astTran1( map1, 1, &result_origin, 1, &result_origin );
+
+/* The target's zero point may have no value in the result system (zero
+   wavelength has no frequency, for instance), and then there is no offset
+   system to align in. Use the origin from the result frame, as when not
+   aligning offsets, rather than shifting by the negated AST__BAD value. */
+      if( result_origin == AST__BAD ) {
+         result_origin = GetSpecOriginCur( result, status );
+      }
    } else {
       result_origin = GetSpecOriginCur( result, status );
    }
@@ -3104,7 +3146,7 @@ static int Match( AstFrame *template_frame, AstFrame *target, int matchsub,
    int iaxis0;                   /* Axis index underlying axis 0 */
    int iaxis;                    /* Axis index */
    int match;                    /* Coordinate conversion possible? */
-   int target_axis0;             /* Index of SpecFrame axis in the target */
+   int target_axis0 = -1;        /* Index of SpecFrame axis in the target */
    int target_naxes;             /* Number of target axes */
 
 /* Initialise the returned values. */
@@ -3611,6 +3653,7 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 */
 
 /* Local Vaiables: */
+   astDECLARE_GLOBALS            /* Thread-specific global data */
    AstMapping *umap;             /* Mapping between units */
    AstSpecFrame *this;           /* Pointer to the SpecFrame structure */
    AstStdOfRestType sor;         /* Standard of rest type code */
@@ -3629,18 +3672,19 @@ static void SetAttrib( AstObject *this_object, const char *setting, int *status 
 /* Check the global error status. */
    if ( !astOK ) return;
 
+/* Get a pointer to the thread specific global data structure. */
+   astGET_GLOBALS(this_object);
+
 /* Obtain a pointer to the SpecFrame structure. */
    this = (AstSpecFrame *) this_object;
 
 /* Create an FK5 J2000 SkyFrame which will be used for formatting and
    unformatting sky positions, etc. */
-   LOCK_MUTEX2
    if( !skyframe ) {
       astBeginPM;
       skyframe = astSkyFrame( "system=FK5,equinox=J2000", status );
       astEndPM;
    }
-   UNLOCK_MUTEX2
 
 /* Obtain the length of the setting string. */
    len = strlen( setting );
@@ -3967,6 +4011,7 @@ f        The global status.
 */
 
 /* Local Variables: */
+   astDECLARE_GLOBALS          /* Thread-specific global data */
    AstFrameSet *fs;            /* Conversion FrameSet */
    AstFrame *fb;               /* Base Frame */
    AstFrame *fc;               /* Current Frame */
@@ -3977,6 +4022,9 @@ f        The global status.
 
 /* Check the global error status. */
    if ( !astOK ) return;
+
+/* Get a pointer to the thread specific global data structure. */
+   astGET_GLOBALS(this);
 
 /* If no SkyFrame was supplied, just store the supplied RefRA and RefDec
    values. */
@@ -3989,13 +4037,11 @@ f        The global status.
 
 /* Create an FK5 J2000 SkyFrame which will be used for formatting and
    unformatting sky positions, etc. */
-      LOCK_MUTEX2
       if( !skyframe ) {
          astBeginPM;
          skyframe = astSkyFrame( "system=FK5,equinox=J2000", status );
          astEndPM;
       }
-      UNLOCK_MUTEX2
 
 /* Find the Mapping from the supplied SkyFrame, to the SkyFrame which
    describes the internal format in which the RefRA and RefDec attribute
@@ -6507,7 +6553,7 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
    double dval;                  /* Double value */
    int i;                        /* Loop count */
    int ival;                     /* int value */
-   int j;                        /* Loop count */
+   size_t j;                       /* Loop count */
    int set;                      /* Attribute value set? */
 
 /* Check the global error status. */
@@ -6683,9 +6729,11 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
    if( this->usedunits ) {
       for( i = 0; i < this->nuunits; i++ ) {
          if( this->usedunits[ i ] ) {
-            sprintf( buff, "U%s", astSystemString( this, (AstSystemType) i ));
+            snprintf( buff, sizeof( buff ),
+                      "U%s", astSystemString( this, (AstSystemType) i ));
             for( j = 2; j < strlen( buff ); j++ ) buff[ j ] = tolower( buff[ j ] );
-            sprintf( comm, "Preferred units for %s", SystemLabel( (AstSystemType) i, status ) );
+            snprintf( comm, sizeof( comm ),
+                      "Preferred units for %s", SystemLabel( (AstSystemType) i, status ) );
             astWriteString( channel, buff, 1, 0, this->usedunits[ i ], comm );
          }
       }
@@ -7033,6 +7081,9 @@ AstSpecFrame *astLoadSpecFrame_( void *mem, size_t size,
    new = astLoadFrame( mem, size, (AstFrameVtab *) vtab, name,
                        channel );
    if ( astOK ) {
+
+/* A SpecFrame always has one axis, which the rest of this class relies on. */
+      astCheckLoadedNaxes( new, name, 1 );
 
 /* Read input data. */
 /* ================ */

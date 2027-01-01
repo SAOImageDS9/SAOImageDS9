@@ -30,6 +30,9 @@
 /* Define to 1 if you have the `backtrace' function. */
 #cmakedefine HAVE_BACKTRACE 1
 
+/* Define to 1 if you have the `dladdr' function. */
+#cmakedefine HAVE_DLADDR 1
+
 /* Define to 1 if the system has the type `long double'. */
 #cmakedefine HAVE_LONG_DOUBLE 1
 
@@ -47,6 +50,13 @@
 
 /* The sscanf shows the non-ANSI behaviour reported by Bill Joye */
 #cmakedefine HAVE_NONANSI_SSCANF 1
+
+/* Define if functions can be compiled for AVX2 and FMA, and chosen at run
+   time */
+#cmakedefine HAVE_VMATH_AVX2 1
+
+/* Define if functions can be compiled for AVX-512, and chosen at run time */
+#cmakedefine HAVE_VMATH_AVX512 1
 
 /* Variable holding current function name. */
 #cmakedefine01 HAVE___FUNC__

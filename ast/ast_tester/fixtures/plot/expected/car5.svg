@@ -126,17 +126,30 @@
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="508,81 506,81 508,81 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="508,67 506,67 508,67 "/>
 <polyline fill="none" stroke="#ff0000" stroke-width="1" points="212,486 233,486 254,486 275,486 297,486 318,486 339,486 360,486 381,486 402,486 423,486 445,486 466,486 487,486 508,486 508,455 508,424 508,393 508,363 508,332 508,301 508,270 508,239 508,208 508,177 508,147 508,116 508,85 508,54 487,54 466,54 445,54 423,54 402,54 381,54 360,54 339,54 318,54 297,54 275,54 254,54 233,54 212,54 212,85 212,116 212,147 212,177 212,208 212,239 212,270 212,301 212,332 212,363 212,393 212,424 212,455 212,486 "/>
+<polygon fill="black" points="260,501 306,501 306,488 260,488 "/>
 <text x="283" y="488" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">351.4</text>
+<polygon fill="black" points="335,501 381,501 381,488 335,488 "/>
 <text x="358" y="488" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">351.0</text>
+<polygon fill="black" points="409,501 455,501 455,488 409,488 "/>
 <text x="432" y="488" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">350.6</text>
+<polygon fill="black" points="484,501 530,501 530,488 484,488 "/>
 <text x="507" y="488" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">350.2</text>
+<polygon fill="black" points="172,453 209,453 209,440 172,440 "/>
 <text x="209" y="445" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">-0.5</text>
+<polygon fill="black" points="180,383 209,383 209,370 180,370 "/>
 <text x="209" y="375" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">0.0</text>
+<polygon fill="black" points="180,313 209,313 209,300 180,300 "/>
 <text x="209" y="305" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">0.5</text>
+<polygon fill="black" points="180,243 209,243 209,230 180,230 "/>
 <text x="209" y="235" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">1.0</text>
+<polygon fill="black" points="180,173 209,173 209,160 180,160 "/>
 <text x="209" y="165" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">1.5</text>
+<polygon fill="black" points="180,103 209,103 209,90 180,90 "/>
 <text x="209" y="95" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="end" dominant-baseline="central">2.0</text>
+<polygon fill="black" points="281,516 439,516 439,503 281,503 "/>
 <text x="360" y="503" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="hanging">Galactic longitude</text>
-<text x="166" y="270" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(90,166,270)">Galactic latitude</text>
+<polygon fill="black" points="169,326 169,214 151,214 151,326 "/>
+<text x="166" y="270" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic" transform="rotate(-90,166,270)">Galactic latitude</text>
+<polygon fill="black" points="311,43 409,43 409,30 311,30 "/>
 <text x="360" y="41" font-family="sans-serif" font-size="14" fill="#ff0000" text-anchor="middle" dominant-baseline="alphabetic">A FITS test</text>
 </svg>

@@ -621,8 +621,14 @@ WCS.</li>
 <li>Ecliptic WCS now keeps its equinox: DS9 wrote it as an MJD
 (<code>EQUINOX = 51544.5</code>) in <code>save fits resample</code> and
 ignored the <code>EQUINOX</code> of ecliptic headers it read, so a
-B1950 ecliptic image mapped the same as a J2000 one (a fix backported
-from AST 9.6.0).</li>
+B1950 ecliptic image mapped the same as a J2000 one.</li>
+<li>A header that gives the native coordinates of the reference point
+(<code>PV1_1</code>/<code>PV1_2</code> on the longitude axis) without
+<code>PV1_0</code> now maps as the FITS standard and WCSLIB (astropy)
+say. DS9 ignored these keywords, so such images were drawn at the wrong
+sky position (from AST 9.7.0). The default <code>LONPOLE</code> now
+also includes <code>PV1_1</code>, as in version 4.0 of the FITS
+Standard.</li>
 </ul>
 <h3 id="files-contours-and-pdf-output">Files, contours and PDF
 output</h3>
@@ -788,9 +794,7 @@ fixes</a>)</td>
 </tr>
 <tr class="odd">
 <td>AST</td>
-<td>Updated to 9.5.0, with local fixes to its ASDF/GWCS reader that are
-not yet upstream, and a backport of the 9.6.0 ecliptic
-<code>EQUINOX</code> fix</td>
+<td>Updated to 9.7.0</td>
 </tr>
 <tr class="even">
 <td>libyaml</td>

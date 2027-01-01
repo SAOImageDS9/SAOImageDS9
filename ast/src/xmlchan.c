@@ -101,6 +101,26 @@ f     The XmlChan class does not define any new routines beyond those
 *        a stack buffer overflow when the positional frame has more
 *        than one axis (e.g. a SkyFrame).
 *        Fix astFree of static buffer in xmlchan.c Report function.
+*     13-NOV-2026 (TIMJ):
+*        In ReadInt and ReadInt64, report an error for an integer that is
+*        too large for the type.
+*     16-NOV-2026 (TIMJ):
+*        Format the messages that quote text from the document being read
+*        with snprintf. Long text where a unit, a time scale, a time or an
+*        element name was expected wrote beyond the end of the buffer.
+*     10-DEC-2026 (TIMJ):
+*        OutputText forgets the last space and closing quote of a line once
+*        the line is written, carries an open quote over to the next line,
+*        and breaks a line that has neither space nor quote after its last
+*        '>' before splitting it at the limit. A chunk that began where the
+*        last line broke and ran past XmlLength with no space or quote of
+*        its own, as a run of closing tags does, was broken at its own
+*        start, for ever. Compare the astUnformat character count with the
+*        string length as unsigned values.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 
 * Further STC work:
@@ -305,16 +325,14 @@ static const char *xformat[3] = { NATIVE_STRING, QUOTED_STRING, IVOA_STRING };
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->IsUsable_This = NULL; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->GetNextChar_C = NULL; \
-   globals->GetNextChar_Buf = NULL;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(XmlChan)
+astMAKE_INITGLOBALS(XmlChan) {
+   globals->Class_Init = 0;
+   globals->IsUsable_This = NULL;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->GetNextChar_C = NULL;
+   globals->GetNextChar_Buf = NULL;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(XmlChan,Class_Init)
@@ -1062,8 +1080,8 @@ static AstRegion *AstroCoordAreaReader( AstXmlChan *this, AstXmlElement *elem,
             if( spec_val != AST__BAD && nred > 0 ) {
 
                text = astGetUnit( spec_frame, 0 );
-               if( text ) sprintf( buff, "restfreq= %.*g %s", AST__DBL_DIG,
-                                   spec_val, text );
+               if( text ) snprintf( buff, sizeof( buff ), "restfreq= %.*g %s",
+                                    AST__DBL_DIG, spec_val, text );
 
                if( !red_frame || !astTestRestFreq( red_frame ) ) {
                   for( ired = 0; ired < nred; ired++ ) {
@@ -1449,8 +1467,9 @@ static int AstroCoordsReader( AstXmlChan *this, AstXmlElement *elem,
 /* If the supplied Frame has no sky frame, but we found a Position2D, then
    report a warning and ignore the Position2D. */
       } else if( scan->count[ 0 ] ) {
-         sprintf( buff, "contains a <%s> which is not being used.",
-                  astXmlGetName( scan->el[ 0 ][ 0 ] ) );
+         snprintf( buff, sizeof( buff ),
+                   "contains a <%s> which is not being used.",
+                   astXmlGetName( scan->el[ 0 ][ 0 ] ) );
          Report( this, elem, WARNING, buff, status );
       }
       afrm = astAnnul( afrm );
@@ -2018,9 +2037,10 @@ static double AstronTimeReader( AstXmlChan *this, AstXmlElement *elem,
          if( !astTestSystem( frm ) ) astSetSystem( frm, AST__MJD );
          iso = astXmlGetValue( scan->el[0][0], 0 );
          astClearTimeOrigin( cfrm );
-         if( iso && astUnformat( cfrm, 0, iso, &val ) != strlen( iso ) ) {
-            sprintf( buff, "contains unsupported ISO time format \"%s\"",
-                     iso );
+         if( iso && (size_t) astUnformat( cfrm, 0, iso, &val ) != strlen( iso ) ) {
+            snprintf( buff, sizeof( buff ),
+                      "contains unsupported ISO time format \"%s\"",
+                      iso );
             Report( this, elem, FAILURE, buff, status );
          }
 
@@ -2050,8 +2070,9 @@ static double AstronTimeReader( AstXmlChan *this, AstXmlElement *elem,
             astSetD( frm, "TimeOrigin", fval );
             fs = astAnnul( fs );
          } else if( astOK ) {
-            sprintf( buff, "contains inconsistent timescale (%s)",
-                     astGetC( cfrm, "timescale" ) );
+            snprintf( buff, sizeof( buff ),
+                      "contains inconsistent timescale (%s)",
+                      astGetC( cfrm, "timescale" ) );
             Report( this, elem, FAILURE, buff, status );
          }
       }
@@ -2078,8 +2099,9 @@ static double AstronTimeReader( AstXmlChan *this, AstXmlElement *elem,
          astTran1( fs, 1, &offset, 1, &result );
          fs = astAnnul( fs );
       } else if( astOK ) {
-         sprintf( buff, "contains inconsistent timescale (%s)",
-                  astGetC( cfrm, "timescale" ) );
+         snprintf( buff, sizeof( buff ),
+                   "contains inconsistent timescale (%s)",
+                   astGetC( cfrm, "timescale" ) );
          Report( this, elem, FAILURE, buff, status );
       }
 
@@ -2192,25 +2214,25 @@ void astInitXmlChanVtab_(  AstXmlChanVtab *vtab, const char *name, int *status )
    channel->ReadObject = ReadObject;
    channel->ReadString = ReadString;
 
-   parent_getindent = channel->GetIndent;
+   astSaveParent( parent_getindent, channel->GetIndent );
    channel->GetIndent = GetIndent;
 
-   parent_getfull = channel->GetFull;
+   astSaveParent( parent_getfull, channel->GetFull );
    channel->GetFull = GetFull;
 
-   parent_getcomment = channel->GetComment;
+   astSaveParent( parent_getcomment, channel->GetComment );
    channel->GetComment = GetComment;
 
 
 /* Save the inherited pointers to methods that will be extended, and
    replace them with pointers to the new member functions. */
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
 /* Declare the class dump, copy and delete functions.*/
@@ -2297,7 +2319,8 @@ static double AttrValueD( AstXmlChan *this, AstXmlElement *elem,
       len = strlen( value );
 
       if ( nf != 1 || nc < len ) {
-         sprintf( buff, "contains a bad <%s> value: \"%s\"", name, value );
+         snprintf( buff, sizeof( buff ),
+                   "contains a bad <%s> value: \"%s\"", name, value );
          Report( this, elem, WARNING, buff, status );
       }
    }
@@ -2374,7 +2397,8 @@ static int AttrValueI( AstXmlChan *this, AstXmlElement *elem, const char *name,
       len = strlen( value );
 
       if ( nf != 1 || nc < len ) {
-         sprintf( buff, "contains a bad <%s> value: \"%s\"", name, value );
+         snprintf( buff, sizeof( buff ),
+                   "contains a bad <%s> value: \"%s\"", name, value );
          Report( this, elem, WARNING, buff, status );
       }
    }
@@ -2477,7 +2501,8 @@ static int AttrValueB( AstXmlChan *this, AstXmlElement *elem, const char *name,
 /* If not, report a warning and return the default. */
       if( result == -1 ) {
          result = def;
-         sprintf( buff, "contains a bad <%s> value: \"%s\"", name, value );
+         snprintf( buff, sizeof( buff ),
+                   "contains a bad <%s> value: \"%s\"", name, value );
          Report( this, elem, WARNING, buff, status );
       }
    }
@@ -3625,8 +3650,9 @@ static int ElemListD( AstXmlChan *this, AstXmlElement *elem, int n,
          text = (char *) astXmlFormat( item );
          if( text ) {
             if( strlen( text ) > 30 ) text[ 30 ] = 0;
-            sprintf( buff, "contains the following which is being ignored: \"%s\"",
-                     text );
+            snprintf( buff, sizeof( buff ),
+                      "contains the following which is being ignored: \"%s\"",
+                      text );
             text = astFree( text );
             Report( this, elem, WARNING, buff, status );
          }
@@ -4210,9 +4236,10 @@ static AstXmlElement *FindElement( AstXmlChan *this, AstXmlElement *elem,
 /* Otherwise add a Warning (unles a Warning has already been issued). */
             } else if( !warned ) {
                warned = 1;
-               sprintf( buff, "contains more than one %s element. The "
-                        "second and subsequent such elements will be "
-                        "ignored", name );
+               snprintf( buff, sizeof( buff ),
+                         "contains more than one %s element. The "
+                         "second and subsequent such elements will be "
+                         "ignored", name );
                Report( this, elem, WARNING, buff, status );
             }
          }
@@ -6045,9 +6072,12 @@ static void OutputText( AstXmlChan *this, const char *text, int mxlen, int *stat
    char *breakat;                /* Pointer to terminating character */
    char *c;                      /* Pointer to start of next chunk */
    char *lastend;                /* Pointer to last closing quote */
+   char *lastgt;                 /* Pointer to character after last '>' */
    char *lastspace;              /* Pointer to last whitespace character */
    char *linestart;              /* Pointer to start of current line */
+   char newquote;                /* Quote character open where line breaks */
    char quote;                   /* Opening quote character */
+   char spacequote;              /* Quote character open at last space */
    char tt;                      /* Character temporarily replaced by 0 */
    int len;                      /* Length of current line */
 
@@ -6062,7 +6092,9 @@ static void OutputText( AstXmlChan *this, const char *text, int mxlen, int *stat
    } else {
       c = (char *) text - 1;
       quote = 0;
+      spacequote = 0;
       lastend = NULL;
+      lastgt = NULL;
       lastspace = NULL;
       len = 0;
       linestart = (char *) text;
@@ -6072,9 +6104,14 @@ static void OutputText( AstXmlChan *this, const char *text, int mxlen, int *stat
 
 /* Note if we are currently inside a quoted string. Remember the quote
    character (" or ') so that we can look out for the corresponding
-   closing quote. Note the position of the previous quote end. */
+   closing quote. Note the position of the previous quote end, and of the
+   character following the previous '>' outside any quote. */
          if( !quote ) {
-            if( *c == '\"' || *c == '\'' ) quote = *c;
+            if( *c == '\"' || *c == '\'' ) {
+               quote = *c;
+            } else if( *c == '>' ) {
+               lastgt = c + 1;
+            }
          } else {
             if( *c == quote ) {
                quote = 0;
@@ -6082,25 +6119,45 @@ static void OutputText( AstXmlChan *this, const char *text, int mxlen, int *stat
             }
          }
 
-/* Note the position of hte previous space. */
-         if( isspace( *c ) ) lastspace = c;
+/* Note the position of the previous space, and whether a quote was open
+   there. */
+         if( isspace( *c ) ) {
+            lastspace = c;
+            spacequote = quote;
+         }
 
 /* If we have exceeded the maximum allowed line length, split it. If we
    are inside a quote, we split it at the last quote end (if any). If we
    are not in a quote, we split it at the last space, or the last quote
-   end (which ever is closest). To cover the case where the end quote is
-   first character beyoind the limit, reduce the limit a bit. */
+   end (which ever is closest). Failing those, we split it after the last
+   '>', and failing that at the current character. Only the current line
+   is considered: the positions noted while writing earlier lines are
+   forgotten when each line is written (below), as a break at or before
+   the start of the current line would make no progress. To cover the
+   case where the end quote is first character beyond the limit, reduce
+   the limit a bit. Note the quote character (if any) that is open where
+   the line breaks, since the next line starts inside it. */
          len++;
+         newquote = 0;
          if( len >= mxlen - 2 ) {
             if( !quote || !lastend ) {
                if( lastend && lastspace ){
-                  breakat = ( lastend > lastspace ) ? lastend + 1: lastspace;
+                  if( lastend > lastspace ) {
+                     breakat = lastend + 1;
+                  } else {
+                     breakat = lastspace;
+                     newquote = spacequote;
+                  }
                } else if( lastend ){
                   breakat = lastend + 1;
                } else if( lastspace ){
                   breakat = lastspace;
+                  newquote = spacequote;
+               } else if( lastgt ){
+                  breakat = lastgt;
                } else {
                   breakat = c;
+                  newquote = quote;
                }
             } else {
                breakat = lastend + 1;
@@ -6120,14 +6177,17 @@ static void OutputText( AstXmlChan *this, const char *text, int mxlen, int *stat
 /* Write out the newly terminated chunk. */
             astPutNextText( this, linestart );
 
-/* Move on to ths start of the next chunk, decrement the number of characters
-   remaining, and re-instate the character previously over-written by
-   zero. */
+/* Move on to the start of the next chunk, decrement the number of characters
+   remaining, re-instate the character previously over-written by zero,
+   and forget the positions noted in the line just written. */
             c = breakat;
             linestart = c;
             *c = tt;
             len = 0;
-            quote = 0;
+            quote = newquote;
+            lastend = NULL;
+            lastgt = NULL;
+            lastspace = NULL;
          }
       }
 
@@ -6457,7 +6517,8 @@ static double PosAngleReader( AstXmlChan *this, AstXmlElement *elem, int *status
       result *= AST__DD2R/3600.0;
 
    } else {
-      sprintf( buff, "contains unusable angle units \"%s\"", paunit );
+      snprintf( buff, sizeof( buff ),
+                "contains unusable angle units \"%s\"", paunit );
       Report( this, elem, FAILURE, buff, status );
    }
 
@@ -6471,8 +6532,9 @@ static double PosAngleReader( AstXmlChan *this, AstXmlElement *elem, int *status
       result = AST__DPIBY2 - result;
 
    } else if( Ustrcmp( ref, "Y", status ) && Ustrcmp( ref, "North", status ) ) {
-      sprintf( buff, "contains unusable reference attribute \"%s\" "
-               "(will assume \"Y\" instead)", ref );
+      snprintf( buff, sizeof( buff ),
+                "contains unusable reference attribute \"%s\" "
+                "(will assume \"Y\" instead)", ref );
       Report( this, elem, WARNING, buff, status );
    }
 
@@ -7352,7 +7414,6 @@ static int ReadInt( AstChannel *this_channel, const char *name, int def, int *st
    AstXmlElement *element;       /* Pointer to element holding required value */
    const char *value;            /* Pointer to attribute value */
    int result;                   /* Value to be returned */
-   int nc;                       /* Number of characters read by astSscanf */
 
 /* Initialise. */
    result = 0;
@@ -7377,9 +7438,7 @@ static int ReadInt( AstChannel *this_channel, const char *name, int def, int *st
    if( element ) {
       value = astXmlGetAttributeValue( element, VALUE );
       if( value ) {
-         nc = 0;
-         if ( !( ( 1 == astSscanf( value, " %d %n", &result, &nc ) )
-                 && ( nc >= (int) strlen( value ) ) ) ) {
+         if ( !astChanStr2Int( value, &result ) ) {
             astError( AST__BADIN,
                       "astRead(XmlChan): The value \"%s = %s\" cannot "
                       "be read as an integer.", status, name, value );
@@ -7465,7 +7524,6 @@ static int64_t ReadInt64( AstChannel *this_channel, const char *name,
    AstXmlElement *element;       /* Pointer to element holding required value */
    const char *value;            /* Pointer to attribute value */
    int64_t result;               /* Value to be returned */
-   int nc;                       /* Number of characters read by astSscanf */
 
 /* Initialise. */
    result = 0;
@@ -7490,9 +7548,7 @@ static int64_t ReadInt64( AstChannel *this_channel, const char *name,
    if( element ) {
       value = astXmlGetAttributeValue( element, VALUE );
       if( value ) {
-         nc = 0;
-         if ( !( ( 1 == astSscanf( value, " %" SCNd64 " %n", &result, &nc ) )
-                 && ( nc >= (int) strlen( value ) ) ) ) {
+         if ( !astChanStr2Int64( value, &result ) ) {
             astError( AST__BADIN,
                       "astRead(XmlChan): The value \"%s = %s\" cannot "
                       "be read as an integer.", status, name, value );
@@ -7938,8 +7994,9 @@ static void ReCentreAnc( AstRegion *region, int nanc, AstKeyMap **ancs, int *sta
    the ancillary regions. */
                if( astTestTimeOrigin( (AstTimeFrame *) pfrm ) ) {
                   sprintf( orgatt, "TimeOrigin(%d)", i + 1 );
-                  sprintf( orgset, "TimeOrigin(%d)=%s", i + 1,
-                           astGetC( pfrm, "TimeOrigin" ) );
+                  snprintf( orgset, sizeof( orgset ),
+                            "TimeOrigin(%d)=%s", i + 1,
+                            astGetC( pfrm, "TimeOrigin" ) );
                }
 
 /* If the System attribute is set, save its value. Create strings
@@ -7947,8 +8004,8 @@ static void ReCentreAnc( AstRegion *region, int nanc, AstKeyMap **ancs, int *sta
    the ancillary regions. */
                if( astTestSystem( pfrm ) ) {
                   sprintf( sysatt, "System(%d)", i + 1 );
-                  sprintf( sysset, "System(%d)=%s", i + 1,
-                           astGetC( pfrm, "System" ) );
+                  snprintf( sysset, sizeof( sysset ), "System(%d)=%s", i + 1,
+                            astGetC( pfrm, "System" ) );
                }
 
                time_unit = astGetUnit( pfrm, 0 );
@@ -9183,8 +9240,9 @@ static IVOAScan *ScanIVOAElement( AstXmlChan *this, AstXmlElement *elem, int n,
             text = (char *) astXmlFormat( item );
             if( text ) {
                if( strlen( text ) > 30 ) text[ 30 ] = 0;
-               sprintf( buff, "contains the following which is being ignored: \"%s\"",
-                        text );
+               snprintf( buff, sizeof( buff ),
+                         "contains the following which is being ignored: \"%s\"",
+                         text );
                text = astFree( text );
                Report( this, elem, WARNING, buff, status );
             }
@@ -9198,16 +9256,18 @@ static IVOAScan *ScanIVOAElement( AstXmlChan *this, AstXmlElement *elem, int n,
             if( result->count[ j ] < min[ j ] ) {
                w1 = ( result->count[ j ] == 1 ) ? "element" : "elements";
                w2 = ( min[ j ] == 1 ) ? "is" : "are";
-               sprintf( buff, "contains %d <%s> %s but at least %d %s needed",
-                        result->count[ j ], names[ j ], w1, min[ j ], w2 );
+               snprintf( buff, sizeof( buff ),
+                         "contains %d <%s> %s but at least %d %s needed",
+                         result->count[ j ], names[ j ], w1, min[ j ], w2 );
                Report( this, elem, FAILURE, buff, status );
 
             } else if ( result->count[ j ] > max[ j ] ) {
                w1 = ( result->count[ j ] == 1 ) ? "element" : "elements";
                w2 = ( max[ j ] == 1 ) ? "is" : "are";
-               sprintf( buff, "contains %d <%s> %s but no more than %d %s "
-                        "allowed (only the first will be used)",
-                        result->count[ j ], names[ j ], w1, max[ j ], w2 );
+               snprintf( buff, sizeof( buff ),
+                         "contains %d <%s> %s but no more than %d %s "
+                         "allowed (only the first will be used)",
+                         result->count[ j ], names[ j ], w1, max[ j ], w2 );
                Report( this, elem, WARNING, buff, status );
             }
          }
@@ -9726,7 +9786,8 @@ static AstSystemType SpecSys( AstXmlChan *this, AstXmlElement *elem,
 
 /* Otherwise, report an error if requested. */
             } else if( report ){
-               sprintf( buff, "contains unsupported spectral units \"%s\"", unit );
+               snprintf( buff, sizeof( buff ),
+                         "contains unsupported spectral units \"%s\"", unit );
                Report( this, elem, FAILURE, buff, status );
             }
          }
@@ -10439,8 +10500,9 @@ static AstRegion *SphereReader( AstXmlChan *this, AstXmlElement *elem,
             map = astAnnul( map );
 
          } else if( astOK ) {
-            sprintf( buff, "has inconsistent units attributes \"%s\" and "
-                     "\"%s\"", unit, runit );
+            snprintf( buff, sizeof( buff ),
+                      "has inconsistent units attributes \"%s\" and "
+                      "\"%s\"", unit, runit );
             Report( this, elem, FAILURE, buff, status );
          }
       }
@@ -10617,9 +10679,10 @@ static AstObject *StcMetadataReader( AstXmlChan *this,
    warning and skip the element. */
             if( astMapHasKey( map, id ) ) {
                if( map != map3 ) {
-                  sprintf( buff, "contains two or more %s elements with the "
-                           "same ID (\"%s\"). Only the first one will be used",
-                           name, id );
+                  snprintf( buff, sizeof( buff ),
+                            "contains two or more %s elements with the "
+                            "same ID (\"%s\"). Only the first one will be used",
+                            name, id );
                   Report( this, elem, WARNING, buff, status );
                } else {
                   Report( this, elem, WARNING, "contains two or more AstroCoords "
@@ -10643,8 +10706,9 @@ static AstObject *StcMetadataReader( AstXmlChan *this,
                    !astXmlCheckType( item, AST__XMLWHITE ) ) {
          text = (char *) astXmlFormat( item );
          if( strlen( text ) > 30 ) text[ 30 ] = 0;
-         sprintf( buff, "contains the following which is being ignored: \"%s\"",
-                  text );
+         snprintf( buff, sizeof( buff ),
+                   "contains the following which is being ignored: \"%s\"",
+                   text );
          text = astFree( text );
          Report( this, elem, WARNING, buff, status );
       }
@@ -10693,9 +10757,9 @@ static AstObject *StcMetadataReader( AstXmlChan *this,
 
 /* Report a warning if no AstroCoordSystem with this id is available. */
       } else {
-         sprintf( buff, "refers to an AstroCoordSystem with "
-                 "ID \"%s\", but no such AstroCoordSystem is available "
-                 "within the parent %s", id, stc_class );
+         snprintf( buff, sizeof( buff ), "refers to an AstroCoordSystem with "
+                  "ID \"%s\", but no such AstroCoordSystem is available "
+                  "within the parent %s", id, stc_class );
          Report( this, aca, WARNING, buff, status );
       }
    }
@@ -11653,7 +11717,8 @@ static AstTimeScaleType TimeScaleReader( AstXmlChan *this, AstXmlElement *elem, 
          result = AST__LMST;
 
       } else {
-         sprintf( buff, "contains unsupported timescale %s", tstxt );
+         snprintf( buff, sizeof( buff ),
+                   "contains unsupported timescale %s", tstxt );
          Report( this, elem, FAILURE, buff, status );
          result = AST__BADTS;
       }

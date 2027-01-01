@@ -1,0 +1,2 @@
+AST__BADIN
+astRead(StcsChan): Expected a CoordinateArea or a closing parenthesis but found 'fred' in an STC-S description: 'Union ICRS ( Circle 10 20 1 fred'.

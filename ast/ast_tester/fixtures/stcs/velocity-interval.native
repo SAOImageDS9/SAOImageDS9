@@ -1,0 +1,104 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "AREA" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin Circle 	# Circular or spherical region
+#         Title = "ICRS coordinates" 	# Title of coordinate system
+#         Naxes = 2 	# Number of coordinate axes
+#         Domain = "SKY" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Right ascension" 	# Label for axis 1
+#         Lbl2 = "Declination" 	# Label for axis 2
+#         System = "ICRS" 	# Coordinate system type
+#         Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#         Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#         Dir1 = 0 	# Plot axis 1 in reverse direction
+#         Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#         Top2 = 1.5707963267948966 	# Highest legal axis value
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin SkyFrame 	# Description of celestial coordinate system
+#               Title = "ICRS coordinates" 	# Title of coordinate system
+                Naxes = 2 	# Number of coordinate axes
+#               Domain = "SKY" 	# Coordinate system domain
+#               Epoch = 2000 	# Julian epoch of observation
+#               Lbl1 = "Right ascension" 	# Label for axis 1
+#               Lbl2 = "Declination" 	# Label for axis 2
+                System = "ICRS" 	# Coordinate system type
+#               Uni1 = "hh:mm:ss.s" 	# Units for axis 1
+#               Uni2 = "ddd:mm:ss" 	# Units for axis 2
+#               Dir1 = 0 	# Plot axis 1 in reverse direction
+#               Bot2 = -1.5707963267948966 	# Lowest legal axis value
+#               Top2 = 1.5707963267948966 	# Highest legal axis value
+                Ax1 = 	# Axis number 1
+                   Begin SkyAxis 	# Celestial coordinate axis
+                   End SkyAxis
+                Ax2 = 	# Axis number 2
+                   Begin SkyAxis 	# Celestial coordinate axis
+                   End SkyAxis
+             IsA Frame 	# Coordinate system description
+#               SkyTol = 0.001 	# Smallest significant separation [arc-sec]
+             End SkyFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 2 	# Number of points
+                Ncoord = 2 	# Number of coordinates per point
+                X1 = 0.17453292519943295 	# Coordinate values...
+                X2 = 0.3490658503988659
+                X3 = 0.19310635074456914
+                X4 = 0.34906250706369762
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End Circle
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 4 	# Total member count
+          Key1 = "SPACE_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                KyErr = 0 	# Report non-existant keys?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 10 	# Total member count
+                Key1 = "CENTRE" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "10 20" 	# Item value
+                Key2 = "DCENTRE" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Nel2 = 2 	# Vector length
+                V2_1 = 10 	# Item values
+                V2_2 = 20
+                Key3 = "FRAME" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "ICRS" 	# Item value
+                Key4 = "ID" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "Circle" 	# Item value
+                Key5 = "RADIUS" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "1" 	# Item value
+             End KeyMap
+          Key2 = "VELOCITY_PROPS" 	# Item name
+          Typ2 = 4 	# Item data type (AST Object)
+          Val2 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 6 	# Total member count
+                Key1 = "HILIMIT" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "2" 	# Item value
+                Key2 = "ID" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "VelocityInterval" 	# Item value
+                Key3 = "LOLIMIT" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "1" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

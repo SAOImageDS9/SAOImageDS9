@@ -1,0 +1,16 @@
+SIMPLE  =                    T / AIPS GLS with rotated axes
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2
+NAXIS1  =                  100
+NAXIS2  =                   80
+CTYPE1  = 'RA---GLS'
+CRPIX1  =                 40.0
+CDELT1  =                 -0.2
+CRVAL1  =                 80.0
+CTYPE2  = 'DEC--GLS'
+CRPIX2  =                 30.0
+CDELT2  =                  0.2
+CRVAL2  =                -33.7
+CROTA2  =                 25.0 / Rotation of the latitude axis (deg)
+EQUINOX =               2000.0
+END

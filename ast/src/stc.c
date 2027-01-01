@@ -75,6 +75,24 @@ f     - AST_GETSTCNCOORD: Returns the number of AstroCoords elements in an Stc
 *        Override astGetObjSize.
 *     13-MAR-2009 (DSB):
 *        Over-ride astRegBasePick.
+*     9-OCT-2026 (TIMJ):
+*        GetRegion: return the Negated value of the encapsulated Region
+*        unchanged. The Stc's own Negated attribute is read from, and
+*        set on, the encapsulated Region, so inverting the value again
+*        when the Stc was negated cancelled the negation, and a negated
+*        Stc covered the same points as the un-negated one.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadStc, check that the dump supplied an encapsulated Region
+*        with the axes of the Stc, and that each AstroCoords is described
+*        by a KeyMap holding Regions. The array of KeyMaps now grows as
+*        they are read, rather than being sized by a count taken from the
+*        dump without question.
+*     10-DEC-2026 (TIMJ):
+*        Remove variables that were set but never read.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -173,12 +191,10 @@ static const char *regcom[ NREG ] = { "AstroCoords error region",
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Stc)
+astMAKE_INITGLOBALS(Stc) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Stc,Class_Init)
@@ -297,16 +313,12 @@ static void ClearAttrib( AstObject *this_object, const char *attrib, int *status
 
 /* Local Variables: */
    AstStc *this;                 /* Pointer to the Stc structure */
-   int len;                      /* Length of attrib string */
 
 /* Check the global error status. */
    if ( !astOK ) return;
 
 /* Obtain a pointer to the Stc structure. */
    this = (AstStc *) this_object;
-
-/* Obtain the length of the "attrib" string. */
-   len = strlen( attrib );
 
 /* Check the attribute name and clear the appropriate attribute. */
 
@@ -773,7 +785,6 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 /* Local Variables: */
    AstStc *this;                 /* Pointer to the Stc structure */
    const char *result;           /* Pointer value to return */
-   int len;                      /* Length of attrib string */
 
 /* Initialise. */
    result = NULL;
@@ -783,9 +794,6 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 /* Obtain a pointer to the Stc structure. */
    this = (AstStc *) this_object;
-
-/* Obtain the length of the attrib string. */
-   len = strlen( attrib );
 
 /* Compare "attrib" with each recognised attribute name in turn,
    obtaining the value of the required attribute. If necessary, write
@@ -1024,9 +1032,9 @@ static void GetRegion( AstStc *this, AstRegion **reg, int *neg, int *status ) {
    structure. */
    if( neg ) *neg = astGetNegated( this->region );
 
-/* If the Stc has been inverted, we modify the boolean operator and
-   negation flags so that they reflect the inverted Stc. */
-   if( astGetNegated( this ) && neg ) *neg = *neg ? 0 : 1;
+/* The Negated attribute of the Stc is read from, and set on, the
+   encapsulated Region (see GetNegated and SetNegated), so the value
+   obtained above already reflects any negation of the Stc. */
 }
 
 static const char *GetRegionClass( AstStc *this, int *status ){
@@ -1484,84 +1492,84 @@ void astInitStcVtab_(  AstStcVtab *vtab, const char *name, int *status ) {
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
 
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
 
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
 
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
-   parent_setregfs = region->SetRegFS;
+   astSaveParent( parent_setregfs, region->SetRegFS );
    region->SetRegFS = SetRegFS;
 
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
-   parent_clearclosed = region->ClearClosed;
+   astSaveParent( parent_clearclosed, region->ClearClosed );
    region->ClearClosed = ClearClosed;
 
-   parent_setclosed = region->SetClosed;
+   astSaveParent( parent_setclosed, region->SetClosed );
    region->SetClosed = SetClosed;
 
    region->TestClosed = TestClosed;
    region->GetClosed = GetClosed;
 
-   parent_regsetattrib = region->RegSetAttrib;
+   astSaveParent( parent_regsetattrib, region->RegSetAttrib );
    region->RegSetAttrib = RegSetAttrib;
 
-   parent_regclearattrib = region->RegClearAttrib;
+   astSaveParent( parent_regclearattrib, region->RegClearAttrib );
    region->RegClearAttrib = RegClearAttrib;
 
-   parent_clearnegated = region->ClearNegated;
+   astSaveParent( parent_clearnegated, region->ClearNegated );
    region->ClearNegated = ClearNegated;
 
-   parent_setnegated = region->SetNegated;
+   astSaveParent( parent_setnegated, region->SetNegated );
    region->SetNegated = SetNegated;
 
    region->TestNegated = TestNegated;
    region->GetNegated = GetNegated;
 
-   parent_setmeshsize = region->SetMeshSize;
+   astSaveParent( parent_setmeshsize, region->SetMeshSize );
    region->SetMeshSize = SetMeshSize;
 
-   parent_clearmeshsize = region->ClearMeshSize;
+   astSaveParent( parent_clearmeshsize, region->ClearMeshSize );
    region->ClearMeshSize = ClearMeshSize;
 
    region->TestMeshSize = TestMeshSize;
    region->GetMeshSize = GetMeshSize;
 
-   parent_setfillfactor = region->SetFillFactor;
+   astSaveParent( parent_setfillfactor, region->SetFillFactor );
    region->SetFillFactor = SetFillFactor;
 
-   parent_clearfillfactor = region->ClearFillFactor;
+   astSaveParent( parent_clearfillfactor, region->ClearFillFactor );
    region->ClearFillFactor = ClearFillFactor;
 
    region->TestFillFactor = TestFillFactor;
    region->GetFillFactor = GetFillFactor;
 
-   parent_getusedefs = object->GetUseDefs;
+   astSaveParent( parent_getusedefs, object->GetUseDefs );
    object->GetUseDefs = GetUseDefs;
 
-   parent_getdefunc = region->GetDefUnc;
+   astSaveParent( parent_getdefunc, region->GetDefUnc );
    region->GetDefUnc = GetDefUnc;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -2840,8 +2848,6 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 */
 
 /* Local Variables: */
-   AstStc *this;                 /* Pointer to the Stc structure */
-   int len;                      /* Length of attrib string */
    int result;                   /* Result value to return */
 
 /* Initialise. */
@@ -2849,12 +2855,6 @@ static int TestAttrib( AstObject *this_object, const char *attrib, int *status )
 
 /* Check the global error status. */
    if ( !astOK ) return result;
-
-/* Obtain a pointer to the Stc structure. */
-   this = (AstStc *) this_object;
-
-/* Obtain the length of the attrib string. */
-   len = strlen( attrib );
 
 /* Check the attribute name and test the appropriate attribute. */
 
@@ -3546,6 +3546,7 @@ AstStc *astLoadStc_( void *mem, size_t size, AstStcVtab *vtab,
    char key[ KEY_LEN + 1 ];      /* Buffer for keyword string */
    int ico;                      /* Loop counter for AstroCoords */
    int ikey;                     /* Index of KeyMap */
+   int ncoord;                   /* Number of AstroCoords in the dump */
 
 /* Get a pointer to the thread specific global data structure. */
    astGET_GLOBALS(channel);
@@ -3597,6 +3598,16 @@ AstStc *astLoadStc_( void *mem, size_t size, AstStcVtab *vtab,
 /* Encapsulated Region. */
 /* -------------------- */
       new->region = astReadObject( channel, "region", NULL );
+      astCheckLoaded( new->region, Region, 1, name, "encapsulated Region" );
+
+/* The encapsulated Region is defined in the base Frame of the Stc. */
+      if( astOK && astGetNaxes( new->region ) !=
+                   astGetNin( ((AstRegion *) new)->frameset ) ) {
+         astError( AST__LDERR, "astLoadStc(%s): The Region encapsulated by "
+                   "the %s read has %d axes, but the %s has %d.", status,
+                   name, name, astGetNaxes( new->region ), name,
+                   astGetNin( ((AstRegion *) new)->frameset ) );
+      }
 
 /* Get a pointer to the base Frame in the FrameSet encapsulated by the
    parent Region structure. */
@@ -3618,26 +3629,44 @@ AstStc *astLoadStc_( void *mem, size_t size, AstStcVtab *vtab,
 /* AstroCoords info */
 /* ---------------- */
 /* The number of AstroCoords described in the new Stc. */
-      new->ncoord = astReadInt( channel, "ncoord", 0 );
-      if( new->ncoord < 0 ) new->ncoord = 0;
+      ncoord = astReadInt( channel, "ncoord", 0 );
+      if( ncoord < 0 ) ncoord = 0;
 
-/* Read back each KeyMap describing these AstroCoords. */
-      new->coord = astMalloc( sizeof( AstKeyMap *) * (size_t) new->ncoord );
-      for( ico = 1; ico <= new->ncoord; ico++ ) {
-         (void) sprintf( key, "coord%d", ico );
-         new->coord[ ico - 1 ] = astReadObject( channel, key, NULL );
+/* Read back each KeyMap describing these AstroCoords. The dump holds
+   every one of them, so stop at the first that cannot be read. The array
+   grows as they are read, so that it is never larger than the dump
+   justifies. */
+      new->ncoord = 0;
+      new->coord = NULL;
+      for( ico = 0; astOK && ico < ncoord; ico++ ) {
+         (void) sprintf( key, "coord%d", ico + 1 );
+         obj = astReadObject( channel, key, NULL );
+         if( !astCheckLoaded( obj, KeyMap, 1, name, "AstroCoords KeyMap" ) ) {
+            if( obj ) obj = astAnnul( obj );
+            break;
+         }
+         new->coord = astGrow( new->coord, ico + 1, sizeof( AstKeyMap * ) );
+         if( !astOK ) {
+            obj = astAnnul( obj );
+            break;
+         }
+         new->coord[ ico ] = (AstKeyMap *) obj;
+         new->ncoord = ico + 1;
 
 /* Ensure the Regions within the KeyMap do not have dummy FrameSets. */
-         if( new->coord[ ico - 1 ] && !astRegDummyFS( new ) ) {
+         if( !astRegDummyFS( new ) ) {
             for( ikey = 0; ikey < NREG; ikey++ ) {
-               if( astMapGet0A( new->coord[ ico - 1 ], regkey[ ikey ], &obj ) ){
-                  creg = (AstRegion *) obj;
-                  if( astRegDummyFS( creg ) ) {
-                     astSetRegFS( creg, f1 );
-                     astMapPut0A( new->coord[ ico - 1 ], regkey[ ikey ], creg,
-                                  regcom[ ikey ] );
+               if( astMapGet0A( new->coord[ ico ], regkey[ ikey ], &obj ) ){
+                  if( astCheckLoaded( obj, Region, 1, name,
+                                      "Region in an AstroCoords KeyMap" ) ) {
+                     creg = (AstRegion *) obj;
+                     if( astRegDummyFS( creg ) ) {
+                        astSetRegFS( creg, f1 );
+                        astMapPut0A( new->coord[ ico ], regkey[ ikey ], creg,
+                                     regcom[ ikey ] );
+                     }
                   }
-                  creg = astAnnul( creg );
+                  obj = astAnnul( obj );
                }
             }
          }

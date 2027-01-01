@@ -1,0 +1,8 @@
+<Frame xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Coordinate system description-->
+   <_attribute name="Title" quoted="true" value="Flux &lt; 1 &amp; &quot;Q&quot; &gt; &apos;U&apos;" desc="Title of coordinate system"/>
+   <_attribute name="Naxes" value="1" desc="Number of coordinate axes"/>
+   <Axis label="Ax1" desc="Axis number 1">
+      <!--Coordinate axis-->
+   </Axis>
+</Frame>

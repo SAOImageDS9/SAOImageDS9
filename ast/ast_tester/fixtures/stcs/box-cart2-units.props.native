@@ -1,0 +1,40 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 2 	# Total member count
+    Key1 = "SPACE_PROPS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          KyErr = 0 	# Report non-existant keys?
+          MapSz = 16 	# Size of hash table
+          MemCnt = 16 	# Total member count
+          Key1 = "BSIZE" 	# Item name
+          Typ1 = 3 	# Item data type (string)
+          Val1 = "4 6" 	# Item value
+          Key2 = "CENTRE" 	# Item name
+          Typ2 = 3 	# Item data type (string)
+          Val2 = "10 20" 	# Item value
+          Key3 = "DBSIZE" 	# Item name
+          Typ3 = 2 	# Item data type (double)
+          Nel3 = 2 	# Vector length
+          V3_1 = 4 	# Item values
+          V3_2 = 6
+          Key4 = "DCENTRE" 	# Item name
+          Typ4 = 2 	# Item data type (double)
+          Nel4 = 2 	# Vector length
+          V4_1 = 10 	# Item values
+          V4_2 = 20
+          Key5 = "FLAVOR" 	# Item name
+          Typ5 = 3 	# Item data type (string)
+          Val5 = "CART2" 	# Item value
+          Key6 = "FLAVOUR" 	# Item name
+          Typ6 = 3 	# Item data type (string)
+          Val6 = "CART2" 	# Item value
+          Key7 = "ID" 	# Item name
+          Typ7 = 3 	# Item data type (string)
+          Val7 = "Box" 	# Item value
+          Key8 = "UNIT" 	# Item name
+          Typ8 = 3 	# Item data type (string)
+          Val8 = "m km" 	# Item value
+       End KeyMap
+ End KeyMap

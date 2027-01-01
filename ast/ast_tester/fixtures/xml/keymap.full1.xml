@@ -1,0 +1,53 @@
+<KeyMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Map of key/value pairs-->
+   <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+   <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+   <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+   <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+   <_attribute name="Nobj" value="1" desc="Count of active Objects in same class" default="true"/>
+   <_isa class="Object" desc="AST Object"/>
+   <_attribute name="SzGss" value="160" desc="Guess at KeyMap size" default="true"/>
+   <_attribute name="SortBy" value="None" desc="Sorting scheme for keys" default="true"/>
+   <_attribute name="KyCas" value="1" desc="Are keys case sensitive?" default="true"/>
+   <_attribute name="KyErr" value="0" desc="Report non-existant keys?" default="true"/>
+   <_attribute name="MpLck" value="0" desc="Prevent addition of new entries?" default="true"/>
+   <_attribute name="MapSz" value="16" desc="Size of hash table"/>
+   <_attribute name="MemCnt" value="10" desc="Total member count"/>
+   <_attribute name="Key1" value="D" desc="Item name"/>
+   <_attribute name="Typ1" value="2" desc="Item data type (double)"/>
+   <_attribute name="Val1" value="1.5" desc="Item value"/>
+   <_attribute name="Key2" value="I" desc="Item name"/>
+   <_attribute name="Typ2" value="1" desc="Item data type (int)"/>
+   <_attribute name="Val2" value="3" desc="Item value"/>
+   <_attribute name="Key3" value="O" desc="Item name"/>
+   <_attribute name="Typ3" value="4" desc="Item data type (AST Object)"/>
+   <ZoomMap label="Val3" desc="Item value">
+      <!--Zoom about the origin-->
+      <_attribute name="ID" value="" desc="Object identification string" default="true"/>
+      <_attribute name="Ident" value="" desc="Permanent Object identification string" default="true"/>
+      <_attribute name="UseDfs" value="1" desc="Default attribute values can be used" default="true"/>
+      <_attribute name="RefCnt" value="1" desc="Count of active Object pointers" default="true"/>
+      <_attribute name="Nobj" value="1" desc="Count of active Objects in same class" default="true"/>
+      <_isa class="Object" desc="AST Object"/>
+      <_attribute name="Nin" value="1" desc="Number of input coordinates"/>
+      <_attribute name="Nout" value="1" desc="Number of output coordinates" default="true"/>
+      <_attribute name="IsSimp" value="0" desc="Mapping has not been simplified" default="true"/>
+      <_attribute name="ReSimp" value="0" desc="Simplify uses all Mappings" default="true"/>
+      <_attribute name="AlSimp" value="0" desc="Will not be used by restricted Simplify" default="true"/>
+      <_attribute name="Invert" value="0" desc="Mapping not inverted" default="true"/>
+      <_attribute name="Fwd" value="1" desc="Forward transformation defined" default="true"/>
+      <_attribute name="Inv" value="1" desc="Inverse transformation defined" default="true"/>
+      <_attribute name="Report" value="0" desc="Don&apos;t report coordinate transformations" default="true"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <_attribute name="Zoom" value="2" desc="Zoom factor"/>
+   </ZoomMap>
+   <_attribute name="Key4" value="S" desc="Item name"/>
+   <_attribute name="Typ4" value="3" desc="Item data type (string)"/>
+   <_attribute name="Val4" value="text" desc="Item value"/>
+   <_attribute name="Key5" value="V" desc="Item name"/>
+   <_attribute name="Typ5" value="2" desc="Item data type (double)"/>
+   <_attribute name="Nel5" value="3" desc="Vector length"/>
+   <_attribute name="V5_1" value="1" desc="Item values"/>
+   <_attribute name="V5_2" value="2"/>
+   <_attribute name="V5_3" value="3"/>
+</KeyMap>

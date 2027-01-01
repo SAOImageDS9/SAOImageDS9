@@ -176,6 +176,45 @@ f     The CmpMap class does not define any new routines beyond those
 *        resulting components so their Invert values can be set without
 *        modifying shared Mappings. Reached by any CmpMap for which
 *        astDoNotSimplify is true, such as one carrying an Ident.
+*     11-NOV-2026 (TIMJ):
+*        astLoadCmpMap now checks that both component Mappings were read
+*        from the dump and are Mappings, and that the numbers of inputs and
+*        outputs of the CmpMap are those implied by its components. The
+*        transformation passed the wrong number of coordinates to the
+*        components otherwise.
+*     13-NOV-2026 (TIMJ):
+*        MapSplit2: go straight to the one subset of the outputs of a
+*        MatrixMap or WcsMap that can give the required inputs, rather
+*        than trying every arrangement of every subset. The result is the
+*        same, but for a Mapping that couples two of nine axes the search
+*        took a million calls to find that there was no such subset, which
+*        made writing a FrameSet with that many axes to a FitsChan very
+*        slow.
+*     14-NOV-2026 (TIMJ):
+*        MapMerge, when swapping a PermMap with a following parallel
+*        CmpMap:
+*        - Do not swap them if every PermMap output is constant. The new
+*        PermMap was built from arrays that were too small, or were only
+*        partly filled, and its inverse transformation was wrong.
+*        - Do not swap them if the inverse of the PermMap copies an output
+*        to an input that the forward transformation does not use. This
+*        was reported as an internal programming error.
+*        - Do not read the permutation arrays unless the PermMap has as
+*        many outputs as the CmpMap has inputs.
+*        - Find the numbers of inputs and outputs of the components of
+*        the CmpMap with the Invert values the CmpMap uses them with,
+*        and allow for the CmpMap itself being used in its inverse
+*        direction.
+*     10-DEC-2026 (TIMJ):
+*        Remove the unused CmpMap Rate implementation; the parent class's
+*        Rate is used.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
+*     28-DEC-2026 (TIMJ):
+*        In MapMerge, annul the Mapping formed by merging two adjacent
+*        parallel CmpMaps if it is not used because it is no simpler.
 *class--
 */
 
@@ -198,6 +237,8 @@ f     The CmpMap class does not define any new routines beyond those
 #include "mapping.h"             /* Coordinate Mappings (parent class) */
 #include "channel.h"             /* I/O channels */
 #include "permmap.h"             /* Coordinate permutation Mappings */
+#include "matrixmap.h"           /* Linear transformations */
+#include "wcsmap.h"              /* FITS-WCS projections */
 #include "unitmap.h"             /* Unit transformations */
 #include "cmpmap.h"              /* Interface definition for this class */
 #include "frameset.h"            /* Interface definition for FrameSets */
@@ -235,14 +276,12 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->Simplify_Depth = 0; \
-   globals->Simplify_Stackmaps = NULL;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(CmpMap)
+astMAKE_INITGLOBALS(CmpMap) {
+   globals->Class_Init = 0;
+   globals->Simplify_Depth = 0;
+   globals->Simplify_Stackmaps = NULL;
+}
 
 #define class_init astGLOBAL(CmpMap,Class_Init)
 #define class_vtab astGLOBAL(CmpMap,Class_Vtab)
@@ -281,7 +320,6 @@ static void ExpandCmpMap( AstCmpMap *, int *, AstMapping ***, int **, int * );
 static AstMapping *RemoveRegions( AstMapping *, int * );
 static AstMapping *Simplify( AstMapping *, int * );
 static AstPointSet *Transform( AstMapping *, AstPointSet *, int, AstPointSet *, int * );
-static double Rate( AstMapping *, double *, int, int, int * );
 static int *MapSplit( AstMapping *, int, const int *, AstMapping **, int * );
 static int *MapSplit0( AstMapping *, int, const int *, AstMapping **, int, int * );
 static int *MapSplit1( AstMapping *, int, const int *, AstMapping **, int * );
@@ -1063,21 +1101,21 @@ void astInitCmpMapVtab_(  AstCmpMapVtab *vtab, const char *name, int *status ) {
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_maplist = mapping->MapList;
+   astSaveParent( parent_maplist, mapping->MapList );
    mapping->MapList = MapList;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_mapsplit = mapping->MapSplit;
+   astSaveParent( parent_mapsplit, mapping->MapSplit );
    mapping->MapSplit = MapSplit;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1089,12 +1127,8 @@ void astInitCmpMapVtab_(  AstCmpMapVtab *vtab, const char *name, int *status ) {
    mapping->RemoveRegions = RemoveRegions;
    mapping->GetIsLinear = GetIsLinear;
 
-/* For some reason the CmpMap implementation of astRate can be immensely
-   slow for complex Mapping, so it's currently disable until such time as
-   I have time to sort it out.
-
-   mapping->Rate = Rate;
-*/
+/* CmpMap does not override Rate: a CmpMap-specific implementation proved
+   immensely slow, so the parent class's numerical Rate is used. */
 
 /* Declare the copy constructor, destructor and class dump function. */
    astSetCopy( vtab, Copy );
@@ -2012,6 +2046,11 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    modified element. */
                ( *nmap )--;
                result = imap1;
+
+/* The merged Mapping is not needed if it is no simpler than the original
+   CmpMaps. */
+            } else if( new ) {
+               new = astAnnul( new );
             }
          }
       }
@@ -2060,6 +2099,21 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
          npout = astGetNout( permmap1 );
          npin = astGetNin( permmap1 );
 
+/* Temporarily set the Invert attributes of the component Mappings to the
+   values with which the CmpMap uses them. These are the values they had
+   when the CmpMap was created, or the opposite if the CmpMap is to be used
+   in its inverse direction (the inverse of two Mappings in parallel is
+   their inverses in parallel). */
+         invert2a = astGetInvert( cmpmap2->map1 );
+         invert2b = astGetInvert( cmpmap2->map2 );
+         if( ( *invert_list )[ imap2 ] ) {
+            astSetInvert( cmpmap2->map1, !cmpmap2->invert1 );
+            astSetInvert( cmpmap2->map2, !cmpmap2->invert2 );
+         } else {
+            astSetInvert( cmpmap2->map1, cmpmap2->invert1 );
+            astSetInvert( cmpmap2->map2, cmpmap2->invert2 );
+         }
+
 /* Get the number of inputs and outputs for the two components of the
    nominated parallel CmpMap. */
          nin2a = astGetNin( cmpmap2->map1 );
@@ -2082,37 +2136,46 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
    inputs or must be assigned constant values. Also, there must be a
    one-to-one correspondance between inputs and outputs in the PermMap.
    Check that the first block of nin2a PermMap outputs are copied from
-   the last block of nin2a PermMap inputs (and vica-versa) or are constant. */
-         canswap = ( npin == npout );
-         aconstants = ( outperm[ 0 ] < 0 );
+   the last block of nin2a PermMap inputs (and vica-versa) or are constant.
+   If they are constant, the PermMap inputs that would otherwise feed them
+   are not used by the forward transformation, and the inverse
+   transformation must then give each of those inputs a constant or bad
+   value, rather than copying it from a PermMap output. */
+         canswap = ( npin == npout && npout == nin2a + nin2b );
+         aconstants = canswap && ( outperm[ 0 ] < 0 );
 
-         for( i = 0, j = npin - nin2a; i < nin2a; i++, j++ ) {
+         for( i = 0, j = npin - nin2a; i < nin2a && canswap; i++, j++ ) {
             if( aconstants ) {
-               if( outperm[ i ] >= 0 ) {
+               if( outperm[ i ] >= 0 ||
+                   ( inperm[ j ] >= 0 && inperm[ j ] < npout ) ) {
                   canswap = 0;
-                  break;
                }
 
             } else if( outperm[ i ] != j || inperm[ j ] != i ) {
                canswap = 0;
-               break;
             }
          }
 
 /* Check that the first block of nin2b PermMap inputs are copied from
-   the last block of nin2b PermMap outputs, and vica-versa. */
-         bconstants = ( outperm[ nin2a ] < 0 );
-         for( i = 0, j = npout - nin2b; i < nin2b; i++, j++ ) {
+   the last block of nin2b PermMap outputs, and vica-versa, or that those
+   outputs are constant (subject to the same condition as above). */
+         bconstants = canswap && ( outperm[ nin2a ] < 0 );
+         for( i = 0, j = npout - nin2b; i < nin2b && canswap; i++, j++ ) {
             if( bconstants ) {
-               if( outperm[ j ] >= 0 ) {
+               if( outperm[ j ] >= 0 ||
+                   ( inperm[ i ] >= 0 && inperm[ i ] < npout ) ) {
                   canswap = 0;
-                  break;
                }
             } else if( inperm[ i ] != j || outperm[ j ] != i ) {
                canswap = 0;
-               break;
             }
          }
+
+/* If every PermMap output is constant, both components of the CmpMap
+   would be replaced, which the code below does not provide for (it
+   replaces at most one of them with a UnitMap). Leave such Mappings as
+   they are. */
+         if( aconstants && bconstants ) canswap = 0;
 
 /* If the Mappings can be swapped.. */
          new_pm = NULL;
@@ -2120,13 +2183,6 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
          qa = NULL;
          qb = NULL;
          if( canswap ) {
-
-/* Temporarily set the Invert attributes of the component Mappings to the
-   values they had when the CmpMap was created. */
-            invert2a = astGetInvert( cmpmap2->map1 );
-            invert2b = astGetInvert( cmpmap2->map2 );
-            astSetInvert( cmpmap2->map1, cmpmap2->invert1 );
-            astSetInvert( cmpmap2->map2, cmpmap2->invert2 );
 
 /* If any PermMap outputs are constant, we will need the results of
    transforming these constants using the CmpMap which follows. */
@@ -2279,12 +2335,11 @@ static int MapMerge( AstMapping *this, int where, int series, int *nmap,
                qa = astFree( qa );
                qb = astFree( qb );
             }
+         }
 
 /* Re-instate the original Invert attributes in the component Mappings. */
-            astSetInvert( cmpmap2->map1, invert2a );
-            astSetInvert( cmpmap2->map2, invert2b );
-
-         }
+         astSetInvert( cmpmap2->map1, invert2a );
+         astSetInvert( cmpmap2->map2, invert2b );
 
 /* Release the arrays holding the input and output permutation arrays
    and constants copied from the PermMap. */
@@ -2477,8 +2532,12 @@ static int *MapSplit2( AstMapping *this, int nin, const int *in, AstMapping **ma
    int *out;          /* Selected output indices */
    int *result;       /* Axis order to return */
    int *result2;      /* Axis order for current output subset */
+   int *sel;          /* The outputs to select from a MatrixMap */
+   int first;         /* The smallest subset size to try */
+   int fixed;         /* Is only one subset of outputs to be tried? */
    int i;             /* Loop count */
    int iscmp;         /* Is "this" a CmpMap? */
+   int last;          /* The largest subset size to try */
    int j;             /* Loop count */
    int mout;          /* Number of selected outputs */
    int nin2;          /* Number of inputs fed by current outputs */
@@ -2507,13 +2566,63 @@ static int *MapSplit2( AstMapping *this, int nin, const int *in, AstMapping **ma
 /* Allocate memory to hold the selected output indices. */
    out = astMalloc( nout*sizeof( int ) );
 
+/* Every subset of every useful size is tried, unless the Mapping is of a
+   class for which the only subset that can work is known. */
+   fixed = 0;
+   first = 1;
+   last = nout - 1;
+
+/* The search below asks astMapSplit about every arrangement of every
+   subset of the outputs in turn, which takes a time that grows faster than
+   the factorial of the number of outputs. For a MatrixMap none of that is
+   needed. The astMapSplit method of a MatrixMap returns its outputs in
+   ascending order, so the search can only succeed if the required inputs
+   are in ascending order. And astMtrSplitInputs finds the one subset of
+   the smallest size for which it returns exactly the required inputs, if
+   there is one. The search reaches the subsets of each size with the
+   first index varying fastest, so the first arrangement of that subset
+   that it reaches is the one in descending order. Trying that
+   arrangement alone therefore gives the same result as the search. */
+   if( out && astIsAMatrixMap( this2 ) ) {
+      fixed = 1;
+      first = nout;
+      ok = 1;
+      for( i = 1; i < nin; i++ ) {
+         if( in[ i ] <= in[ i - 1 ] ) ok = 0;
+      }
+      sel = ok ? astMtrSplitInputs( this2, nin, in, &mout ) : NULL;
+      if( sel && mout > 0 && mout < nout ) {
+         for( i = 0; i < mout; i++ ) out[ i ] = sel[ mout - 1 - i ];
+         first = mout;
+         last = mout;
+      }
+      sel = astFree( sel );
+
+/* Nor is the search needed for a WcsMap. The astMapSplit method of a WcsMap
+   returns the inputs that it was given, in the order given, less the
+   longitude or latitude axis if only one of the two was given. So it can
+   only return exactly the required inputs if it is given exactly those
+   inputs in that order, and no smaller subset can do so. Try that subset
+   alone, which again gives the same result as the search. */
+   } else if( out && astIsAWcsMap( this2 ) ) {
+      fixed = 1;
+      first = nout;
+      if( nin > 0 && nin < nout ) {
+         for( i = 0; i < nin; i++ ) out[ i ] = in[ i ];
+         first = nin;
+         last = nin;
+      }
+   }
+
 /* Loop round all useful subset sizes. */
    if( out ) {
-      for( mout = 1; mout < nout && !result; mout++ ) {
+      for( mout = first; mout <= last && !result; mout++ ) {
 
 /* Initialise the first subset of outputs to check at the current subset
    size. */
-         for( i = 0; i < mout; i++ ) out[ i ] = 0;
+         if( !fixed ) {
+            for( i = 0; i < mout; i++ ) out[ i ] = 0;
+         }
 
 /* Loop round all ways of picking a subset of "mout" outputs from the total
    available "nout" outputs. */
@@ -2567,6 +2676,9 @@ static int *MapSplit2( AstMapping *this, int nin, const int *in, AstMapping **ma
                   map2 = astAnnul( map2 );
                }
             }
+
+/* Only the one subset is tried if it was found above. */
+            if( fixed ) break;
 
 /* Increment the first axis index. */
             i = 0;
@@ -3195,170 +3307,6 @@ static int PatternCheck( int val, int check, int **list, int *list_len, int *sta
    if( !astOK ) result= 1;
 
 /* Return the result.*/
-   return result;
-}
-
-static double Rate( AstMapping *this, double *at, int ax1, int ax2, int *status ){
-/*
-*  Name:
-*     Rate
-
-*  Purpose:
-*     Calculate the rate of change of a Mapping output.
-
-*  Type:
-*     Private function.
-
-*  Synopsis:
-*     #include "cmpmap.h"
-*     result = Rate( AstMapping *this, double *at, int ax1, int ax2, int *status )
-
-*  Class Membership:
-*     CmpMap member function (overrides the astRate method inherited
-*     from the Mapping class ).
-
-*  Description:
-*     This function returns the rate of change of a specified output of
-*     the supplied Mapping with respect to a specified input, at a
-*     specified input position.
-
-*  Parameters:
-*     this
-*        Pointer to the Mapping to be applied.
-*     at
-*        The address of an array holding the axis values at the position
-*        at which the rate of change is to be evaluated. The number of
-*        elements in this array should equal the number of inputs to the
-*        Mapping.
-*     ax1
-*        The index of the Mapping output for which the rate of change is to
-*        be found (output numbering starts at 0 for the first output).
-*     ax2
-*        The index of the Mapping input which is to be varied in order to
-*        find the rate of change (input numbering starts at 0 for the first
-*        input).
-*     status
-*        Pointer to the inherited status variable.
-
-*  Returned Value:
-*     The rate of change of Mapping output "ax1" with respect to input
-*     "ax2", evaluated at "at", or AST__BAD if the value cannot be
-*     calculated.
-
-*/
-
-/* Local Variables: */
-   AstMapping *c1;
-   AstMapping *c2;
-   AstCmpMap *map;
-   double result;
-   int old_inv1;
-   int old_inv2;
-   int nin1;
-   int nin2;
-   double *at2;
-   double r1;
-   double r2;
-   int nout1;
-   int i;
-
-/* Check inherited status */
-   if( !astOK ) return AST__BAD;
-
-/* Get a pointer to the CmpMap structure. */
-   map = (AstCmpMap *) this;
-
-/* Note the current Invert flags of the two component Mappings. */
-   old_inv1 = astGetInvert( map->map1 );
-   old_inv2 = astGetInvert( map->map2 );
-
-/* Temporarily reset them to the values they had when the CmpMap was
-   created. */
-   astSetInvert( map->map1, map->invert1 );
-   astSetInvert( map->map2, map->invert2 );
-
-/* If the CmpMap itself has been inverted, invert the component Mappings.
-   Also note the order in which the Mappings should be applied if in series. */
-   if( !astGetInvert( this ) ) {
-      c1 = map->map1;
-      c2 = map->map2;
-   } else {
-      c1 = map->map2;
-      c2 = map->map1;
-      astInvert( c1 );
-      astInvert( c2 );
-   }
-
-/* First deal with Mappings in series. */
-   if( map->series ) {
-
-/* Get the number of inputs to the two component Mappings. */
-      nin1 = astGetNin( c1 );
-      nin2 = astGetNin( c2 );
-
-/* Allocate workspace to hold the result of transforming the supplied "at"
-   position using the first component. */
-      at2 = astMalloc( sizeof( double )*(size_t) nin2 );
-
-/* Transform the supplied "at" position using the first component. */
-      astTranN( c1, 1, nin1, 1, at, 1, nin2, 1, at2 );
-
-/* The required rate of change is the sum of the products of the rate of
-   changes of the two component mappings, summed over all the output axes
-   of the first componment. */
-      result = 0.0;
-      for( i = 0; i < nin2; i++ ) {
-
-/* Find the rate of change of output "i" of the first component with
-   respect to input "ax2" at the supplied "at" position. */
-         r1 = astRate( c1, at, i, ax2 );
-
-/* Find the rate of change of output "ax1" of the second component with
-   respect to input "i" at the transformed "at2" position. */
-         r2 = astRate( c2, at2, ax1, i );
-
-/* If both are good, increment the ryunning total by the product of the
-   two rates. Otherwise, break. */
-         if( r1 != AST__BAD && r2 != AST__BAD ) {
-            result += r1*r2;
-         } else {
-            result = AST__BAD;
-            break;
-         }
-      }
-
-/* Free the workspace. */
-      at2 = astFree( at2 );
-
-/* Now deal with Mappings in parallel. */
-   } else {
-
-/* Get the number of inputs and outputs for the lower component Mappings. */
-      nin1 = astGetNin( map->map1 );
-      nout1 = astGetNout( map->map1 );
-
-/* If both input and output relate to the lower component Mappings, use its
-   astRate method. */
-      if( ax1 < nout1 && ax2 < nin1 ) {
-         result = astRate( map->map1, at, ax1, ax2 );
-
-/* If both input and output relate to the upper component Mappings, use its
-   astRate method. */
-      } else if( ax1 >= nout1 && ax2 >= nin1 ) {
-         result = astRate( map->map2, at + nin1, ax1 - nout1, ax2 - nin1 );
-
-/* If input and output relate to different component Mappings, return
-   zero. */
-      } else {
-         result = 0.0;
-      }
-   }
-
-/* Reinstate the original Invert flags of the component Mappings .*/
-   astSetInvert( map->map1, old_inv1 );
-   astSetInvert( map->map2, old_inv2 );
-
-/* Return the result. */
    return result;
 }
 
@@ -4957,6 +4905,10 @@ AstCmpMap *astLoadCmpMap_( void *mem, size_t size,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstCmpMap *new;               /* Pointer to the new CmpMap */
+   int nin1;                     /* No. of inputs of first component */
+   int nin2;                     /* No. of inputs of second component */
+   int nout1;                    /* No. of outputs of first component */
+   int nout2;                    /* No. of outputs of second component */
 
 /* Initialise. */
    new = NULL;
@@ -5027,6 +4979,31 @@ AstCmpMap *astLoadCmpMap_( void *mem, size_t size,
 /* Second Mapping. */
 /* --------------- */
       new->map2 = astReadObject( channel, "mapb", NULL );
+
+/* The component Mappings are used without further checks, so each must
+   have been read from the dump and must be a Mapping. Get the numbers of
+   inputs and outputs that each has when inverted as required. */
+      astCheckLoadedMap( new->map1, new->invert1, name,
+                         "first component Mapping", &nin1, &nout1 );
+      astCheckLoadedMap( new->map2, new->invert2, name,
+                         "second component Mapping", &nin2, &nout2 );
+
+/* The numbers of inputs and outputs of the CmpMap must be those implied by
+   its components, as they are when a CmpMap is constructed, since the
+   transformation passes coordinates to the components on that basis. For
+   components applied in series, the outputs of the first must also match
+   the inputs of the second. */
+      if ( new->series ) {
+         if ( astOK && nout1 != nin2 ) {
+            astError( AST__LDERR, "astLoad(%s): The number of outputs (%d) "
+                      "of the first component Mapping read for a %s does "
+                      "not match the number of inputs (%d) of the second.",
+                      status, name, nout1, name, nin2 );
+         }
+         astCheckLoadedCoords( new, name, nin1, nout2 );
+      } else {
+         astCheckLoadedCoords( new, name, nin1 + nin2, nout1 + nout2 );
+      }
 
 /* If an error occurred, clean up by deleting the new CmpMap. */
       if ( !astOK ) new = astDelete( new );

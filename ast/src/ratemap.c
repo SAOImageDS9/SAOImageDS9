@@ -69,6 +69,22 @@ f     The RateMap class does not define any new routines beyond those
 *        Override astGetObjSize.
 *     10-MAY-2006 (DSB):
 *        Override astEqual.
+*     11-NOV-2026 (TIMJ):
+*        astLoadRateMap now checks that the encapsulated Mapping was read
+*        from the dump and is a Mapping, that the axis indices select one of
+*        its inputs and one of its outputs, and that the RateMap has the
+*        same number of inputs and a single output.
+*     18-NOV-2026 (TIMJ):
+*        astTransform now does nothing more if the parent method has
+*        reported an error. It used to look for the output values in a
+*        PointSet that had not been created, which happened when a
+*        SwitchMap used a RateMap as a route in the direction the RateMap
+*        does not define, and it replaced the error reported for an
+*        undefined inverse transformation with an internal error.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -123,12 +139,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(RateMap)
+astMAKE_INITGLOBALS(RateMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(RateMap,Class_Init)
@@ -413,20 +427,20 @@ void astInitRateMapVtab_(  AstRateMapVtab *vtab, const char *name, int *status )
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
    mapping->RemoveRegions = RemoveRegions;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_mapsplit = mapping->MapSplit;
+   astSaveParent( parent_mapsplit, mapping->MapSplit );
    mapping->MapSplit = MapSplit;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1157,8 +1171,13 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    direction specified and whether the Mapping has been inverted. */
    if ( astGetInvert( map ) ) forward = !forward;
 
+/* If the parent method failed there is no output PointSet to fill. This
+   happens when the RateMap is used in the direction it does not define,
+   which the parent method has already reported. */
+   if( !astOK ) {
+
 /* The RateMap class does not have an inverse transformation. */
-   if( !forward ) {
+   } else if( !forward ) {
       astError( AST__INTER, "astTransform(%s): The %s class does not have "
                 "an inverse transformation (AST internal programming error).", status,
                 astGetClass( this ), astGetClass( this ) );
@@ -1187,8 +1206,8 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 
 /* Get a pointer to the axis values in the results PointSet. */
       ptr2 = astGetPoints( result );
-      pout = ptr2[ 0 ];
       if( astOK ) {
+         pout = ptr2[ 0 ];
 
 /* Loop round each point in the supplied PointSet. */
          for( ipoint = 0; ipoint < npoint; ipoint++ ) {
@@ -1922,6 +1941,8 @@ AstRateMap *astLoadRateMap_( void *mem, size_t size,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstRateMap *new;               /* Pointer to the new RateMap */
+   int nin;                      /* No. of inputs of encapsulated Mapping */
+   int nout;                     /* No. of outputs of encapsulated Mapping */
 
 /* Initialise. */
    new = NULL;
@@ -1983,6 +2004,29 @@ AstRateMap *astLoadRateMap_( void *mem, size_t size,
 /* Mapping. */
 /* -------- */
       new->map = astReadObject( channel, "map", NULL );
+
+/* The encapsulated Mapping is used without further checks, so it must have
+   been read from the dump and must be a Mapping. Get the numbers of inputs
+   and outputs that it has when inverted as required. */
+      astCheckLoadedMap( new->map, new->invert, name, "encapsulated Mapping",
+                         &nin, &nout );
+
+/* The axis indices must select an input and an output of that Mapping, as
+   they do when a RateMap is constructed. */
+      if ( astOK && ( new->iin < 0 || new->iin >= nin ) ) {
+         astError( AST__LDERR, "astLoad(%s): The input axis (%d) read for a "
+                   "%s is out of range - it should be in the range 1 to %d.",
+                   status, name, new->iin + 1, name, nin );
+
+      } else if ( astOK && ( new->iout < 0 || new->iout >= nout ) ) {
+         astError( AST__LDERR, "astLoad(%s): The output axis (%d) read for a "
+                   "%s is out of range - it should be in the range 1 to %d.",
+                   status, name, new->iout + 1, name, nout );
+      }
+
+/* A RateMap has the inputs of the encapsulated Mapping and a single
+   output. */
+      astCheckLoadedCoords( new, name, nin, 1 );
 
 /* If an error occurred, clean up by deleting the new RateMap. */
       if ( !astOK ) new = astDelete( new );

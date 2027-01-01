@@ -1,0 +1,2 @@
+AST__BADIN
+astRead(StcsChan): Expected another 'bsize' value for a Box, but found '' in an STC-S description: 'Box ICRS 10 20 4'.

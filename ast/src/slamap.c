@@ -123,7 +123,28 @@ f     - AST_SLAADD: Add a celestial coordinate conversion to an SlaMap
 *        Transform now returns AST__BAD for every point of a conversion
 *        that has an undefined (AST__BAD) argument, instead of propagating
 *        NaN values from the underlying PAL routines.
+*     27-OCT-2026 (TIMJ):
+*        Call ERFA's eraFk45z and eraFk54z for the FK45Z and FK54Z
+*        conversions, in place of PAL's palFk45z and palFk54z.  eraFk54z
+*        applies the fictitious FK4 proper motion by stepping the unit
+*        vector, as SLALIB's sla_FK54Z did through sla_PM, where PAL
+*        stepped RA and Dec linearly; results change away from B1950 for
+*        points the motion carries close to a pole.
 
+*     11-NOV-2026 (TIMJ):
+*        astLoadSlaMap now checks that the dump describes a Mapping with
+*        two inputs and two outputs. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
+*     13-NOV-2026 (TIMJ):
+*        astLoadSlaMap now reads the conversion steps one at a time and
+*        stops at the first that is missing, growing its arrays as it goes.
+*        It sized them from the count in the dump, so a count of INT_MAX
+*        made it allocate and clear tens of gigabytes before it noticed
+*        that the first step was missing.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -183,6 +204,7 @@ f     - AST_SLAADD: Add a celestial coordinate conversion to an SlaMap
 /* Interface definitions. */
 /* ---------------------- */
 #include "pal.h"              /* SLALIB interface */
+#include "erfa.h"             /* ERFA functions */
 
 #include "globals.h"             /* Thread-safe global data access */
 #include "error.h"               /* Error reporting facilities */
@@ -221,14 +243,12 @@ static AstPointSet *(* parent_transform)( AstMapping *, AstPointSet *, int, AstP
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->Eq_Cache = AST__BAD; \
-   globals->Ep_Cache = AST__BAD; \
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(SlaMap)
+astMAKE_INITGLOBALS(SlaMap) {
+   globals->Class_Init = 0;
+   globals->Eq_Cache = AST__BAD;
+   globals->Ep_Cache = AST__BAD;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(SlaMap,Class_Init)
@@ -2509,10 +2529,10 @@ void astInitSlaMapVtab_(  AstSlaMapVtab *vtab, const char *name, int *status ) {
    replace them with pointers to the new member functions. */
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -3768,7 +3788,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Apply the conversion to each point. */
 	    case AST__SLA_FK45Z:
                if ( forward ) {
-                  TRAN_ARRAY(palFk45z( alpha[ point ], delta[ point ],
+                  TRAN_ARRAY(eraFk45z( alpha[ point ], delta[ point ],
                                        args[ 0 ],
                                        alpha + point, delta + point );)
 
@@ -3777,7 +3797,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 	       } else {
                   double dr1950;
                   double dd1950;
-                  TRAN_ARRAY(palFk54z( alpha[ point ], delta[ point ],
+                  TRAN_ARRAY(eraFk54z( alpha[ point ], delta[ point ],
                                        args[ 0 ],
                                        alpha + point, delta + point,
                                        &dr1950, &dd1950 );)
@@ -3792,12 +3812,12 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
                if ( forward ) {
                   double dr1950;
                   double dd1950;
-                  TRAN_ARRAY(palFk54z( alpha[ point ], delta[ point ],
+                  TRAN_ARRAY(eraFk54z( alpha[ point ], delta[ point ],
                                        args[ 0 ],
                                        alpha + point, delta + point,
                                        &dr1950, &dd1950 );)
 	       } else {
-                  TRAN_ARRAY(palFk45z( alpha[ point ], delta[ point ],
+                  TRAN_ARRAY(eraFk45z( alpha[ point ], delta[ point ],
                                        args[ 0 ],
                                        alpha + point, delta + point );)
                }
@@ -4892,6 +4912,7 @@ AstSlaMap *astLoadSlaMap_( void *mem, size_t size,
    const char *comment;          /* Pointer to comment string */
    int iarg;                     /* Loop counter for arguments */
    int icvt;                     /* Loop counter for conversion steps */
+   int ncvt;                     /* Number of conversion steps in the dump */
    int nargs;                    /* Number of conversion arguments */
 
 /* Get a pointer to the thread specific global data structure. */
@@ -4945,27 +4966,30 @@ AstSlaMap *astLoadSlaMap_( void *mem, size_t size,
 /* --------------------------- */
 /* Read the number of conversion steps and allocate memory to hold
    data for each step. */
-      new->ncvt = astReadInt( channel, "nsla", 0 );
-      if ( new->ncvt < 0 ) new->ncvt = 0;
-      new->cvttype = astMalloc( sizeof( int ) * (size_t) new->ncvt );
-      new->cvtargs = astMalloc( sizeof( double * ) * (size_t) new->ncvt );
-      new->cvtextra = astMalloc( sizeof( double * ) * (size_t) new->ncvt );
+      ncvt = astReadInt( channel, "nsla", 0 );
+      if ( ncvt < 0 ) ncvt = 0;
 
-/* If an error occurred, ensure that all allocated memory is freed. */
-      if ( !astOK ) {
-         new->cvttype = astFree( new->cvttype );
-         new->cvtargs = astFree( new->cvtargs );
-         new->cvtextra = astFree( new->cvtextra );
-
-/* Otherwise, initialise the argument pointer array. */
-      } else {
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+/* A dump holds every conversion step, so read each in turn and stop at
+   the first that is missing. The arrays that describe the steps grow as
+   they are read, so that they are never larger than the dump justifies,
+   and the number of steps stored in the SlaMap is always the number
+   read so far, so that it can be deleted at any time. */
+      new->ncvt = 0;
+      new->cvttype = NULL;
+      new->cvtargs = NULL;
+      new->cvtextra = NULL;
+      if ( astOK ) {
+         for ( icvt = 0; astOK && icvt < ncvt; icvt++ ) {
+            new->cvttype = astGrow( new->cvttype, icvt + 1, sizeof( int ) );
+            new->cvtargs = astGrow( new->cvtargs, icvt + 1,
+                                    sizeof( double * ) );
+            new->cvtextra = astGrow( new->cvtextra, icvt + 1,
+                                     sizeof( double * ) );
+            if ( !astOK ) break;
+            new->cvttype[ icvt ] = AST__SLA_NULL;
             new->cvtargs[ icvt ] = NULL;
             new->cvtextra[ icvt ] = NULL;
-         }
-
-/* Read in data for each conversion step... */
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+            new->ncvt = icvt + 1;
 
 /* Conversion type. */
 /* ---------------- */
@@ -5024,6 +5048,11 @@ AstSlaMap *astLoadSlaMap_( void *mem, size_t size,
             if ( !astOK ) break;
          }
       }
+
+/* An SlaMap always has two inputs and two outputs, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, 2, 2 );
 
 /* If an error occurred, clean up by deleting the new SlaMap. */
       if ( !astOK ) new = astDelete( new );

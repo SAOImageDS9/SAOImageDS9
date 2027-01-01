@@ -1,0 +1,2 @@
+AST only supports topocentric sky frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.
+An STC-S space sub-phrase contains an Error range. AST does not support error ranges so the mid value will be used as the error.

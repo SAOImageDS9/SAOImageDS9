@@ -1,0 +1,5 @@
+<ast:XmlChan xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="XmlLen" value="60"/>
+   <ast:_attribute name="XmlFmt" value="QUOTED"/>
+   <ast:_attribute name="XmlPrf" value="ast"/>
+</ast:XmlChan>

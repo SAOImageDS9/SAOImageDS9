@@ -1,0 +1,2 @@
+astRead(XmlChan): Warning whilst reading an ObsDataLocation element: contains the following which is being ignored: "<PixelSpace>            <Pixel"
+astRead(XmlChan): Warning whilst reading a SpaceFrame element: contains 3D spherical spatial coords (unsupported by AST - height information will be ignored)

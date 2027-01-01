@@ -1,0 +1,18 @@
+SIMPLE  =                    T / Default LONPOLE south of the native latitude
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                  100 / Length of axis 1
+NAXIS2  =                   80 / Length of axis 2
+CTYPE1  = 'RA---SFL'           / Axis type
+CRPIX1  =                 40.0 / Reference pixel
+CDELT1  =                 -0.2 / Pixel size
+CRVAL1  =                 10.0 / Value at the reference point
+CTYPE2  = 'DEC--SFL'           / Axis type
+CRPIX2  =                 30.0 / Reference pixel
+CDELT2  =                  0.2 / Pixel size
+CRVAL2  =                 20.0 / Value at the reference point
+RADESYS = 'ICRS    '           / Reference frame
+PV1_0   =                  1.0 / Put the fiducial point at the origin
+PV1_1   =                 20.0 / Native longitude of the fiducial point
+PV1_2   =                 35.0 / Native latitude of the fiducial point
+END

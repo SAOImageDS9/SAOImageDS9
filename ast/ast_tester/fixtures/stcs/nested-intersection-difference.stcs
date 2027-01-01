@@ -1,0 +1,7 @@
+Intersection ICRS (
+   Circle 10 20 5
+   Difference (
+      Circle 12 20 5
+      Box 12 20 2 2
+   )
+)

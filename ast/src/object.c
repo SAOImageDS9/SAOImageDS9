@@ -246,6 +246,59 @@ f     - AST_VERSION: Return the verson of the AST library being used.
 *        may be associated with any Object for storing extra internal data.
 *        The companion astHasKeyMap method tests whether an Object already has
 *        an associated KeyMap without creating one.
+*     13-NOV-2026 (TIMJ):
+*        Added the protected function astCheckLoaded, for a loader to check
+*        the class of a component Object that it has read from a dump, and
+*        used it in astLoadObject to check the associated KeyMap.
+*     16-NOV-2026 (TIMJ):
+*        astVSet: format the expanded settings string with vsnprintf, and
+*        allocate a larger buffer if it does not fit. The buffer was twice
+*        the length of the string before expansion, or 1024 characters if
+*        that is more, so a string value longer than that, as passed on by
+*        astSetC, was written beyond the end of it. Use a copy of the
+*        argument list each time it is read.
+*     16-NOV-2026 (TIMJ):
+*        EnvSet: use snprintf to format the name of the environment
+*        variable.
+*     10-DEC-2026 (TIMJ):
+*        VSet: declare it with a printf format attribute, and mark the edited
+*        format as a run-time format (-Wformat-nonliteral). Declare
+*        astExportId_ and astThreadId_ locally (-Wmissing-prototypes), remove
+*        an unused declaration of the globals pointer from astCreatedAtId_
+*        (-Wunused-variable), and hold the FromStringSource line length as an
+*        unsigned value.
+*     22-DEC-2026 (EMB):
+*        - Allow astClone to be used on an Object that is not locked by the
+*        running thread, so that a thread can obtain an identifier of its
+*        own for an Object and then wait for it using astLock.
+*        - Make astMakeId use the globals of the running thread rather than
+*        those of the Object, so that a new handle belongs to the thread
+*        that created it even when another thread has the Object locked.
+*     22-DEC-2026 (EMB):
+*        Keep a thread's global data, which holds its vtabs, until no Object
+*        uses one of those vtabs, even after the thread exits. Added
+*        astFreeObjectGlobals and astFreeObjectVtabs. Identify vtabs by
+*        class identifier rather than class name in ChangeThreadVtab, and
+*        skip the search when the Object already uses one of the calling
+*        thread's vtabs.
+*     22-DEC-2026 (EMB):
+*        - Fix potential deadlock when two or more threads are contending
+*        for the lock on an object.
+*        - Fix segfault when a thread tries to unlock an Object owned by
+*        another thread: this is a programming error on the part of the user
+*        but is better to return an error than crash.
+*     23-DEC-2026 (TIMJ):
+*        The thread that locked an Object may exit without unlocking it, so
+*        use the calling thread's global data, rather than that of the
+*        thread that locked the Object, in astUnlock and astDelete.
+*     28-DEC-2026 (TIMJ):
+*        In astManageLock, release the primary mutex if the secondary mutex
+*        cannot be locked after waiting for the primary one. The Object
+*        could never be locked again otherwise.
+*     28-DEC-2026 (TIMJ):
+*        Added astSaveParent, which a class initialiser uses to save the
+*        pointers to inherited methods in static variables shared by all
+*        threads. Do not use a static variable to hold a zeroed pointer.
 *class--
 */
 
@@ -325,9 +378,6 @@ static char amdel[ MAXLEN_TUNEC ] = "%-%^20+%s85+'%+";
 static char asdel[ MAXLEN_TUNEC ] = "%-%^20+%s85+\"%+";
 static char exdel[ MAXLEN_TUNEC ] = "10%-%^50+%s70+";
 
-/* A pointer full of zeros. */
-static AstObject *zero_ptr;
-
 /* A flag which indicates what should happen when an AST Object is
    deleted. If this flag is non-zero, the memory used by the Object is
    not freed, but a pointer to it is placed on the end of a list of free
@@ -343,20 +393,37 @@ static int object_caching = 0;
 /* Set up global data access, mutexes, etc, needed for thread safety. */
 #ifdef THREAD_SAFE
 
-/* Define the initial values for the global data for this module. */
-#define GLOBAL_inits \
-   globals->Retain_Esc = 0; \
-   globals->Context_Level = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->AstGetC_Init = 0; \
-   globals->AstGetC_Istr = 0; \
-   globals->Active_Handles = NULL; \
-   globals->Class_Init = 0; \
-   globals->Nvtab = 0; \
-   globals->Known_Vtabs = NULL;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Object)
+astMAKE_INITGLOBALS(Object) {
+   globals->Retain_Esc = 0;
+   globals->Context_Level = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->AstGetC_Init = 0;
+   globals->AstGetC_Istr = 0;
+   globals->Active_Handles = NULL;
+   globals->Class_Init = 0;
+   globals->Nvtab = 0;
+   globals->Known_Vtabs = NULL;
+}
+
+/* Create the function that frees the per-thread resources held in the
+   global data for this module when the owning thread exits: free the
+   handle context array and the strings returned by recent calls to
+   astGetC. The vtabs are left intact, since Objects created by the thread
+   may still refer to them; they are freed by astFreeObjectVtabs. */
+astMAKE_FREEGLOBALS(Object) {
+/* Local Variables: */
+   int i;
+
+   globals->Active_Handles = astFree( globals->Active_Handles );
+   globals->Context_Level = 0;
+
+   if( globals->AstGetC_Init ) {
+      for( i = 0; i < AST__ASTGETC_MAX_STRINGS; i++ ) {
+         globals->AstGetC_Strings[ i ] = astFree( globals->AstGetC_Strings[ i ] );
+      }
+   }
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define retain_esc  astGLOBAL(Object,Retain_Esc)
@@ -383,14 +450,26 @@ static pthread_mutex_t mutex2 = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_MUTEX2 pthread_mutex_lock( &mutex2 );
 #define UNLOCK_MUTEX2 pthread_mutex_unlock( &mutex2 );
 
+/* mutex3 guards the static variables in which each class saves pointers to
+   the methods that it inherits (see astSaveParent). */
+static pthread_mutex_t mutex3 = PTHREAD_MUTEX_INITIALIZER;
+
 /* Each Object contains two mutexes. The primary mutex (mutex1) is used
    to guard access to all aspects of the Object except for the "locker"
    and "ref_count" items. The secondary mutex (mutex2) is used to guard
    access to these two remaining items. We need this secondary mutex
    since the "locker" and "ref_count" items need to be accessable within
    a thread even if that thread has not locked the Object using astLock.
+
+   A thread may block on the secondary mutex while holding the primary
+   one (as ManageLock does when taking over a lock it waited for), so no
+   thread may block on the primary mutex while holding the secondary one.
+   While holding the secondary mutex, use TRYLOCK_PMUTEX instead, which
+   never blocks.
+
    Define macros for accessing these two mutexes. */
 #define LOCK_PMUTEX(this) (pthread_mutex_lock(&((this)->mutex1)))
+#define TRYLOCK_PMUTEX(this) (pthread_mutex_trylock(&((this)->mutex1)))
 #define UNLOCK_PMUTEX(this) (pthread_mutex_unlock(&((this)->mutex1)))
 #define LOCK_SMUTEX(this) (pthread_mutex_lock(&((this)->mutex2)))
 #define UNLOCK_SMUTEX(this) (pthread_mutex_unlock(&((this)->mutex2)))
@@ -442,6 +521,7 @@ static int astgetc_init = 0;
 #define LOCK_MUTEX2
 #define UNLOCK_MUTEX2
 #define LOCK_PMUTEX(this)
+#define TRYLOCK_PMUTEX(this)
 #define LOCK_SMUTEX(this)
 #define UNLOCK_PMUTEX(this)
 #define UNLOCK_SMUTEX(this)
@@ -477,7 +557,7 @@ static void SetAttrib( AstObject *, const char *, int * );
 static void SetID( AstObject *, const char *, int * );
 static void SetIdent( AstObject *, const char *, int * );
 static void Show( AstObject *, int * );
-static void VSet( AstObject *, const char *, char **, va_list, int * );
+static void VSet( AstObject *, const char *, char **, va_list, int * ) __attribute__((format(printf,2,0)));
 static void EnvSet( AstObject *, int * );
 
 static int GetUseDefs( AstObject *, int * );
@@ -795,6 +875,12 @@ static void ChangeThreadVtab( AstObject *this, int *status ){
 *     thread, this function should be called to change the vtab pointer
 *     in the Object to refer to the vtab relevant to the currently
 *     executing thread.
+*
+*     If the currently executing thread has not yet created a vtab for
+*     the Object's class, the Object keeps its existing vtab. That vtab
+*     remains valid even if the thread that created it has exited, since
+*     the Object holds a reference to the thread-specific data containing
+*     it.
 
 *  Parameters:
 *     this
@@ -806,7 +892,8 @@ static void ChangeThreadVtab( AstObject *this, int *status ){
 
 /* Local Variables: */
    astDECLARE_GLOBALS
-   const char *class;
+   AstGlobals *old_globals;
+   int *check;
    int i;
 
 /* Check the global error status. */
@@ -815,28 +902,104 @@ static void ChangeThreadVtab( AstObject *this, int *status ){
 /* Get a pointer to Thread-specific data for the currently executing thread. */
    astGET_GLOBALS(this);
 
-/* Get the class name for the supplied Object. This uses the existing
-   vtab pointer in the Object structure to locate the required GetClass
-   method and the class name. This vtab pointer may be for a vtab created
-   by a different thread to the one currently executing, but this shouldn't
-   matter since we are not modifying the vtab contents. */
-   class = astGetClass( this );
+/* If the Object already uses a vtab created by the currently executing
+   thread, there is nothing to do. */
+   if( this->vtab->globals == AST__GLOBALS ) {
+      return;
+   }
 
-/* Check a class name was obtained */
-   if( class ) {
+/* Identify the class of the supplied Object by the "check" value in the
+   identifier of its top-level class. This is the address of a static
+   variable in the class's source file, and so is the same for the vtabs
+   of that class created by every thread. */
+   check = this->vtab->top_id->check;
+
+/* A NULL value identifies no class: only the case if astInitObjectVtab did
+   not complete; unlikely but better to guard against since a null value
+   could match any arbitrary vtab that wasn't fully initialized. */
+   if( !check ) {
+      return;
+   }
 
 /* Loop round the vtab structures created by the currently executing thread. */
-      for( i = 0; i < nvtab; i++ ) {
+   for( i = 0; i < nvtab; i++ ) {
 
-/* If the current vtab is for a class that matches the class of the
-   supplied Object, then store a pointer to the vtab in the Object
-   structure, and exit. */
-         if( !strcmp( class, known_vtabs[ i ]->class ) ) {
-            this->vtab = known_vtabs[ i ];
-            break;
-         }
+/* If the current vtab is for the class of the supplied Object, then store
+   a pointer to the vtab in the Object structure, and exit. The Object
+   now keeps the thread-specific data holding the new vtab alive instead
+   of that holding the old one. */
+      if( known_vtabs[ i ]->top_id->check == check ) {
+         old_globals = this->vtab->globals;
+         this->vtab = known_vtabs[ i ];
+         astGlobalsRef_( this->vtab->globals );
+         astGlobalsUnref_( old_globals );
+         break;
       }
    }
+}
+
+void astFreeObjectVtabs_( AstObjectGlobals *globals, int *status ) {
+/*
+*+
+*  Name:
+*     astFreeObjectVtabs
+
+*  Purpose:
+*     Free the memory used by all vtabs held in a thread's global data.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "object.h"
+*     void astFreeObjectVtabs( AstObjectGlobals *globals, int *status )
+
+*  Description:
+*     This function frees the memory referred to by every vtab created by
+*     a thread, including the memory blocks cached on each vtab's free
+*     list, together with the list of known vtabs itself. It is called
+*     once the thread has exited and no Object refers to any of the vtabs,
+*     and may be called by any thread.
+
+*  Parameters:
+*     globals
+*        Pointer to the Object class's thread-specific data for the thread
+*        that created the vtabs.
+*     status
+*        Pointer to the inherited status variable.
+
+*  Notes:
+*     -  This function attempts to execute even if an error has occurred.
+*-
+*/
+
+/* Local Variables: */
+   AstObjectVtab *vtab;
+   int iblock;
+   int itab;
+
+   for( itab = 0; itab < globals->Nvtab; itab++ ) {
+      vtab = globals->Known_Vtabs[ itab ];
+
+      for( iblock = 0; iblock < vtab->nfree; iblock++ ) {
+         vtab->free_list[ iblock ] = astFree( vtab->free_list[ iblock ] );
+      }
+      vtab->free_list = astFree( vtab->free_list );
+      vtab->nfree = 0;
+
+      vtab->delete = astFree( vtab->delete );
+      vtab->copy = astFree( vtab->copy );
+      vtab->dump = astFree( vtab->dump );
+      vtab->dump_class = astFree( vtab->dump_class );
+      vtab->dump_comment = astFree( vtab->dump_comment );
+      vtab->defaults = astFree( (void *) vtab->defaults );
+      vtab->ndelete = 0;
+      vtab->ncopy = 0;
+      vtab->ndump = 0;
+   }
+
+   globals->Known_Vtabs = astFree( globals->Known_Vtabs );
+   globals->Nvtab = 0;
 }
 #endif
 
@@ -1286,6 +1449,12 @@ f     AST_CLONE = INTEGER
 *        This function applies to all Objects.
 
 *  Notes:
+c     - This function can be used with a pointer for an Object that is
+c     not currently locked by the calling thread, including one that is
+c     locked by another thread (see astLock). The returned pointer
+c     belongs to the calling thread, which can then pass it to astLock to
+c     wait until the Object is available. Cloning a pointer does not lock
+c     the Object.
 *     - A null Object pointer (AST__NULL) will be returned if this
 c     function is invoked with the AST error status set, or if it
 f     function is invoked with STATUS set to an error value, or if it
@@ -1377,6 +1546,9 @@ f     function is invoked with STATUS set to an error value, or if it
    AstObject *new;               /* Pointer to new object */
    AstObjectVtab *vtab;          /* Pointer to object vtab */
    int i;                        /* Loop counter for copy constructors */
+#if defined(THREAD_SAFE)
+   AstGlobals *new_globals;      /* Structure holding the new Object's vtab */
+#endif
 
 /* Initiallise. */
    new = NULL;
@@ -1406,6 +1578,9 @@ f     function is invoked with STATUS set to an error value, or if it
 /* Perform an initial byte-by-byte copy of the entire object
    structure. */
       (void) memcpy( (void *) new, (const void *) this, this->size );
+#if defined(THREAD_SAFE)
+      astGlobalsRef_( vtab->globals );
+#endif
 
 /* Initialise any components of the new Object structure that need to
    differ from the input. */
@@ -1459,6 +1634,13 @@ f     function is invoked with STATUS set to an error value, or if it
                (*vtab->delete[ i ])( new, status );
             }
 
+/* Note the thread-specific data structure holding the vtab the new
+   Object refers to, which may differ from "vtab" if locking the new
+   Object switched it to a vtab owned by the calling thread. */
+#if defined(THREAD_SAFE)
+            new_globals = new->vtab->globals;
+#endif
+
 /* Zero the entire new Object structure (to prevent accidental re-use
    of any of its values after deletion). */
             (void) memset( new, 0, new->size );
@@ -1466,6 +1648,12 @@ f     function is invoked with STATUS set to an error value, or if it
 /* Free the Object's memory and ensure that a NULL pointer will be
    returned. */
             new = astFree( new );
+#if defined(THREAD_SAFE)
+            /* If the new object was given a reference to thread-local
+             * globals, unref that too now that the new object was
+             * destroyed. */
+            astGlobalsUnref_( new_globals );
+#endif
 
 /* Quit trying to copy the Object. */
             break;
@@ -1544,6 +1732,7 @@ f     value
 */
 
 /* Local Variables: */
+   astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstObjectVtab *vtab;          /* Pointer to virtual function table */
    int dynamic;                  /* Was memory allocated dynamically? */
    int i;                        /* Loop counter for destructors */
@@ -1554,6 +1743,14 @@ f     value
 /* Check the pointer to ensure it identifies a valid Object (this
    generates an error if it doesn't). */
    if ( !astIsAObject( this ) ) return NULL;
+
+/* The Object may still be locked by another thread. If that thread has
+   exited, its global data has been freed, so make sure that the destructors
+   use the global data of the calling thread. */
+#if defined(THREAD_SAFE)
+   astGET_GLOBALS(NULL);
+   this->globals = AST__GLOBALS;
+#endif
 
 /* Loop through all the destructors associated with the Object by derived
    classes (working up the class hierarchy). */
@@ -1613,6 +1810,13 @@ f     value
 
 /* Decrement the count of active Objects. */
    vtab->nobject--;
+
+/* Release the Object's reference to the thread-specific data structure
+   holding its vtab. This may free the structure, and the vtab with it, if
+   the thread that created the vtab has exited, so it must come last. */
+#if defined(THREAD_SAFE)
+   astGlobalsUnref_( vtab->globals );
+#endif
 
 /* Always return NULL. */
    return NULL;
@@ -1888,7 +2092,7 @@ static void EnvSet( AstObject *this, int *status ) {
 
 /* Form the upper-case name of the environment variable. */
       if( class ) {
-         sprintf( varname, "%s_OPTIONS", class );
+         snprintf( varname, sizeof( varname ), "%s_OPTIONS", class );
          astChrCase( NULL, varname, 1, sizeof( varname ) );
 
 /* Get the value of the environment variable. */
@@ -2681,6 +2885,8 @@ c     and the string to which it points will not be over-written for a
 c     total of 50 successive invocations of this function. After this,
 c     the memory containing the string may be re-used, so a copy of
 c     the string should be made if it is needed for longer than this.
+c     The string is also freed when the thread that called this function
+c     exits.
 *--
 */
 
@@ -2992,14 +3198,15 @@ static int ManageLock( AstObject *this, int mode, int extra,
 
 *  Returned Value:
 *     A status value:
-*        0 - Success.
-*        1 - Could not lock or unlock the object because it was already
-*            locked by another thread.
-*        2 - Failed to lock a POSIX mutex
-*        3 - Failed to unlock a POSIX mutex
-*        4 - Bad "mode" value supplied.
-*        5 - Check failed - object is locked by a different thread
-*        6 - Check failed - object is unlocked
+*        AST__LOCKSTAT_OK - Success.
+*        AST__LOCKSTAT_BUSY - Could not lock or unlock the object because
+*            it was already locked by another thread.
+*        AST__LOCKSTAT_LOCKFAIL - Failed to lock a POSIX mutex
+*        AST__LOCKSTAT_UNLOCKFAIL - Failed to unlock a POSIX mutex
+*        AST__LOCKSTAT_BADMODE - Bad "mode" value supplied.
+*        AST__LOCKSTAT_OTHER - Check failed - object is locked by a
+*            different thread
+*        AST__LOCKSTAT_UNLOCKED - Check failed - object is unlocked
 *
 
 *  Notes:
@@ -3011,10 +3218,12 @@ static int ManageLock( AstObject *this, int mode, int extra,
 
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Thread-specific global data */
+   int have_smutex;              /* Is the secondary mutex held? */
+   int lock_err;                 /* Value returned by TRYLOCK_PMUTEX */
    int result;                   /* Returned value */
 
 /* Initialise */
-   result = 0;
+   result = AST__LOCKSTAT_OK;
    if( fail ) *fail = NULL;
 
 /* Check the supplied point is not NULL. */
@@ -3027,50 +3236,71 @@ static int ManageLock( AstObject *this, int mode, int extra,
    access to the "locker" (and "ref_count") component in the AstObject
    structure. All other components in the structure are guarded by the
    primary mutex (this->mutex1). */
-   if( LOCK_SMUTEX(this) ) {
-      result = 2;
+   have_smutex = 1;
+   if( LOCK_SMUTEX(this) ) { /* LCOV_EXCL_BR_LINE */
+      have_smutex = 0; /* LCOV_EXCL_LINE */
+      result = AST__LOCKSTAT_LOCKFAIL; /* LCOV_EXCL_LINE */
 
 /* If the secondary mutex was locked succesfully, first deal with cases
    where the caller wants to lock the Object for exclusive use by the
    calling thread. */
    } else if( mode == AST__LOCK ) {
 
-/* If the Object is not currently locked, lock the Object primary mutex
-   and record the identity of the calling thread in the Object. */
-      if( this->locker == -1 ) {
-         if( LOCK_PMUTEX(this) ) result = 2;
-         this->locker = AST__THREAD_ID;
-         this->globals = AST__GLOBALS;
-         ChangeThreadVtab( this, status );
+/* If the Object is already locked by the calling thread, do nothing. This
+   is checked first since the calling thread then holds the primary mutex,
+   and so would fail to lock it below. */
+      if( this->locker == AST__THREAD_ID ) {
 
-/* If the Object is already locked by the calling thread, do nothing. */
-      } else if( this->locker == AST__THREAD_ID ) {
+/* Otherwise, try to lock the primary mutex. We hold the secondary mutex,
+   so must not block on the primary mutex (see the note on the mutex
+   macros), and so use TRYLOCK_PMUTEX. This succeeds if no other thread
+   holds the primary mutex. A thread other than the one recorded in
+   "locker" may hold it, so it can be held even if "locker" is -1: a
+   thread taking over the lock after waiting for it (below) holds the
+   primary mutex before it can record itself in "locker". */
+      } else {
+         lock_err = TRYLOCK_PMUTEX(this);
 
-/* If the object is locked by a different thread, and the caller is
-   willing to wait, attempt to lock the Object primary mutex. This will
-   cause the calling thread to block until the Object is release by the
-   thread that currently has it locked. Then store the identity of the
-   calling thread (the new lock owner). We first need to release the
-   secondary mutex so that the other thread can modify the "locker"
-   component in the AstObject structure when it releases the Object
-   (using this function). We then re-lock the secondary mutex so this
-   thread can change the "locker" component safely. */
-      } else if( extra ) {
-         if( UNLOCK_SMUTEX(this) ) {
-            result = 3;
-         } else if( LOCK_PMUTEX(this) ) {
-            result = 2;
-         } else if( LOCK_SMUTEX(this) ) {
-            result = 2;
-         }
-         this->locker = AST__THREAD_ID;
-         this->globals = AST__GLOBALS;
-         ChangeThreadVtab( this, status );
+/* If another thread holds the primary mutex, and the caller is willing to
+   wait, lock the primary mutex, blocking until the other thread releases
+   the Object. We first need to release the secondary mutex so that the
+   other thread can modify the "locker" component in the AstObject
+   structure when it releases the Object (using this function). We then
+   re-lock the secondary mutex so this thread can change the "locker"
+   component safely. */
+         if( lock_err == EBUSY && extra ) {
+            have_smutex = 0;
+            if( UNLOCK_SMUTEX(this) ) { /* LCOV_EXCL_BR_LINE */
+               result = AST__LOCKSTAT_UNLOCKFAIL; /* LCOV_EXCL_LINE */
+            } else if( LOCK_PMUTEX(this) ) { /* LCOV_EXCL_BR_LINE */
+               result = AST__LOCKSTAT_LOCKFAIL; /* LCOV_EXCL_LINE */
+            } else if( LOCK_SMUTEX(this) ) { /* LCOV_EXCL_BR_LINE */
+               result = AST__LOCKSTAT_LOCKFAIL; /* LCOV_EXCL_LINE */
+
+/* This thread cannot record itself as the owner of the Object without the
+   secondary mutex, so astUnlock would never release the primary mutex.
+   Release it here so that the Object can still be locked. */
+               (void) UNLOCK_PMUTEX(this); /* LCOV_EXCL_LINE */
+            } else {
+               have_smutex = 1;
+            }
 
 /* If the caller does not want to wait until the Object is available,
-   return a status of 1. */
-      } else {
-         result = 1;
+   report that it is locked by another thread. */
+         } else if( lock_err == EBUSY ) {
+            result = AST__LOCKSTAT_BUSY;
+
+         } else if( lock_err ) { /* LCOV_EXCL_BR_LINE */
+            result = AST__LOCKSTAT_LOCKFAIL; /* LCOV_EXCL_LINE */
+         }
+
+/* If this thread now holds both mutexes, record it as the owner of the
+   Object. */
+         if( result == 0 ) {
+            this->locker = AST__THREAD_ID;
+            this->globals = AST__GLOBALS;
+            ChangeThreadVtab( this, status );
+         }
       }
 
 /* Unlock the Object for use by other threads. */
@@ -3085,31 +3315,33 @@ static int ManageLock( AstObject *this, int mode, int extra,
       } else if( this->locker == AST__THREAD_ID ) {
          this->locker = -1;
          this->globals = NULL;
-         if( UNLOCK_PMUTEX(this) ) result = 3;
+         if( UNLOCK_PMUTEX(this) ) result = AST__LOCKSTAT_UNLOCKFAIL;
 
 /* Return an error status value if the Object is locked by another
    thread. */
       } else {
-         result = 1;
+         result = AST__LOCKSTAT_BUSY;
       }
 
-/* Check the Object is locked by the calling thread. Return a status of 1 if
-   not. */
+/* Check the Object is locked by the calling thread. If not, report
+   whether it is unlocked or locked by another thread. */
    } else if( mode == AST__CHECKLOCK ) {
       if( this->locker == -1 ) {
-         result = 6;
+         result = AST__LOCKSTAT_UNLOCKED;
       } else if( this->locker != AST__THREAD_ID ) {
-         result = 5;
+         result = AST__LOCKSTAT_OTHER;
       }
 
-/* Return a status of 4 for any other modes. */
+/* Reject any other modes. */
    } else {
-      result = 4;
+      result = AST__LOCKSTAT_BADMODE;
    }
 
 /* Unlock the secondary mutex so that other threads can access the "locker"
    component in the Object to see if it is locked. */
-   if( UNLOCK_SMUTEX(this) ) result = 3;
+   if( have_smutex && UNLOCK_SMUTEX(this) ) { /* LCOV_EXCL_BR_LINE */
+      result = AST__LOCKSTAT_UNLOCKFAIL; /* LCOV_EXCL_LINE */
+   }
 
 /* If the operation failed, return a pointer to the failed object. */
    if( result && fail ) *fail = this;
@@ -3815,7 +4047,18 @@ void astSetVtab_( AstObject *this, AstObjectVtab *vtab, int *status ) {
 *        Pointer to the virtual function table to store in the Object.
 *-
 */
+#if defined(THREAD_SAFE)
+   AstGlobals *old_globals;
+
+   if( this && this->vtab != vtab ) {
+      old_globals = this->vtab->globals;
+      this->vtab = vtab;
+      astGlobalsRef_( vtab->globals );
+      astGlobalsUnref_( old_globals );
+   }
+#else
    if( this ) this->vtab = vtab;
+#endif
 }
 
 static int Same( AstObject *this, AstObject *that, int *status ) {
@@ -4711,7 +4954,7 @@ static const char *FromStringSource( void ){
    StringData *data;     /* Data passed to the sink function */
    char *nl;             /* Pointer to next newline character */
    int *status;          /* Pointer to local status value */
-   int nc;               /* Number of characters to read from serialisation */
+   size_t nc;             /* Number of characters to read from serialisation */
    int status_value;     /* Local status value */
 
 /* Set up the local status */
@@ -4729,7 +4972,7 @@ static const char *FromStringSource( void ){
    nl = strchr( data->ptr, '\n' );
 
 /* Get the number of characters to copy. */
-   nc = nl ? nl - data->ptr : strlen( data->ptr );
+   nc = nl ? (size_t)( nl - data->ptr ) : strlen( data->ptr );
 
 /* Copy them into the returned buffer, including an extra character for
    the terminating null. */
@@ -4849,6 +5092,7 @@ static void VSet( AstObject *this, const char *settings, char **text,
    int quoted;                   /* Are we in a quoted string? */
    int stat;                     /* Value of errno after an error */
    int tq;                       /* Test if the next non-space is a quote? */
+   va_list args2;                /* Copy of the variable argument list */
 
 /* Initialise */
    if( text ) *text = NULL;
@@ -4872,8 +5116,12 @@ static void VSet( AstObject *this, const char *settings, char **text,
 
 /* Expand the supplied string using a fixed-length buffer. This writes at
    most MIN_BUFF_LEN characters to "buf", but returns the number of
-   characters that would have been needed to write the whole string. */
-         len =  vsnprintf( setting_buf, sizeof(setting_buf), settings, args );
+   characters that would have been needed to write the whole string. A
+   copy of the argument list is used, since the list cannot be used again
+   once "vsnprintf" has read it. */
+         va_copy( args2, args );
+         len =  vsnprintf( setting_buf, sizeof(setting_buf), settings, args2 );
+         va_end( args2 );
 
 /* If the fixed-length buffer is too short, use a dynamically allocated
    buffer instead. */
@@ -4930,13 +5178,32 @@ static void VSet( AstObject *this, const char *settings, char **text,
          buff2 = astMalloc( (size_t) ( buff_len + 1 ) );
          if ( astOK ) {
 
-/* Use "vsprintf" to substitute values for any format specifiers in
+/* Use "vsnprintf" to substitute values for any format specifiers in
    the "settings" string, writing the resulting string into the second
-   buffer. If the "settings" string has already been expanded, then just
-   copy it. */
+   buffer. This returns the number of characters needed to hold the whole
+   string, so if the buffer is too small, allocate one of that size and
+   write the string again. A copy of the argument list is used each time,
+   since the list cannot be used again once "vsnprintf" has read it. If
+   the "settings" string has already been expanded, then just copy it. */
             errno = 0;
             if( !expanded ) {
-               nc = vsprintf( buff2, buff1, args );
+               nc = 0;
+               do {
+                  if( nc > buff_len ) {
+                     buff_len = nc;
+                     buff2 = astFree( buff2 );
+                     buff2 = astMalloc( (size_t) buff_len + 1 );
+                     if( !astOK ) break;
+                  }
+                  va_copy( args2, args );
+/* The format in "buff1" is a copy of the caller's format, edited at run
+   time, so it cannot be a string literal. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+                  nc = vsnprintf( buff2, (size_t) buff_len + 1, buff1, args2 );
+#pragma GCC diagnostic pop
+                  va_end( args2 );
+               } while( nc > buff_len );
             } else {
                strcpy( buff2, buff1 );
                nc = strlen( buff1 );
@@ -4979,23 +5246,9 @@ static void VSet( AstObject *this, const char *settings, char **text,
                             settings );
                }
 
-/* Also check that the result buffer did not overflow. If it did,
-   memory will probably have been corrupted but this cannot be
-   prevented with "vsprintf" (although we try and make the buffer
-   large enough). Report the error and abort. */
-            } else if ( nc > buff_len ) {
-               if( astOK ) {
-                  astError( AST__ATSER, "astVSet(%s): Internal buffer overflow "
-                            "while formatting an attribute setting - the result "
-                            "exceeds %d characters.", status, astGetClass( this ),
-                            buff_len );
-                  astError( AST__ATSER, "The setting string was \"%s\".", status,
-                            settings );
-               }
-
 /* If all is OK, loop to process each formatted attribute assignment
    (these are now separated by '\n' characters). */
-	    } else {
+	    } else if( astOK ) {
                assign = buff2;
                while ( assign ) {
 
@@ -5546,6 +5799,63 @@ f     - A value of .FALSE. will be returned if this function should fail
    return valid;
 }
 
+#if defined(THREAD_SAFE)
+void astLockParents_( void ) {
+/*
+*+
+*  Name:
+*     astLockParents
+
+*  Purpose:
+*     Lock the mutex that guards the saved pointers to inherited methods.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "object.h"
+*     void astLockParents_( void )
+
+*  Class Membership:
+*     Object member function.
+
+*  Description:
+*     This function locks the mutex that guards the static variables in
+*     which each class saves pointers to the methods that it inherits from
+*     its parent class. It should only be used by the astSaveParent macro.
+*-
+*/
+   pthread_mutex_lock( &mutex3 );
+}
+
+void astUnlockParents_( void ) {
+/*
+*+
+*  Name:
+*     astUnlockParents
+
+*  Purpose:
+*     Unlock the mutex that guards the saved pointers to inherited methods.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "object.h"
+*     void astUnlockParents_( void )
+
+*  Class Membership:
+*     Object member function.
+
+*  Description:
+*     This function unlocks the mutex locked by astLockParents. It should
+*     only be used by the astSaveParent macro.
+*-
+*/
+   pthread_mutex_unlock( &mutex3 );
+}
+#endif
+
 void astInitObjectVtab_(  AstObjectVtab *vtab, const char *name, int *status ) {
 /*
 *+
@@ -5595,6 +5905,12 @@ void astInitObjectVtab_(  AstObjectVtab *vtab, const char *name, int *status ) {
    vtab->id.check = NULL;
    vtab->id.parent = NULL;
 
+/* Derived classes replace this with the identifier of their own class once
+   their part of the vtab is initialised. Setting it now means that the
+   vtab has a valid top-level identifier, which matches no class, while it
+   is on the list of known vtabs but not yet fully initialised. */
+   astSetVtabClassIdentifier( vtab, &(vtab->id) );
+
 /* Store pointers to the member functions (implemented here) that provide
    virtual methods for this class. */
    vtab->Clear = Clear;
@@ -5628,6 +5944,10 @@ void astInitObjectVtab_(  AstObjectVtab *vtab, const char *name, int *status ) {
 
 #if defined(THREAD_SAFE)
    vtab->ManageLock = ManageLock;
+
+/* Record the thread-specific data structure that holds the vtab, so that
+   Objects using the vtab can keep that structure alive. */
+   vtab->globals = AST__GLOBALS;
 #endif
 
 /* Store the pointer to the class name. */
@@ -5669,10 +5989,6 @@ void astInitObjectVtab_(  AstObjectVtab *vtab, const char *name, int *status ) {
    astEndPM;
 
    if( astOK && known_vtabs ) known_vtabs[ ivtab ] = vtab;
-
-/* Fill a pointer value with zeros (not necessarily the same thing as a
-   NULL pointer) for subsequent use. */
-   (void) memset( &zero_ptr, 0, sizeof( AstObject * ) );
 
 /* If we have just initialised the vtab for the current class, indicate
    that the vtab is now initialised. */
@@ -5811,6 +6127,9 @@ AstObject *astInitObject_( void *mem, size_t size, int init,
 
 /* Associate the Object with its virtual function table. */
          new->vtab = vtab;
+#if defined(THREAD_SAFE)
+         astGlobalsRef_( vtab->globals );
+#endif
 
 /* Store the Object size and note if its memory was dynamically allocated. */
          new->size = size;
@@ -5867,6 +6186,87 @@ AstObject *astInitObject_( void *mem, size_t size, int init,
 
 /* Return a pointer to the new Object. */
    return new;
+}
+
+int astCheckLoaded_( void *obj, int isa, int needed, const char *type,
+                     const char *name, const char *item, int *status ) {
+/*
+*+
+*  Name:
+*     astCheckLoaded
+
+*  Purpose:
+*     Check the class of an Object read by a loader.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "object.h"
+*     int astCheckLoaded( void *obj, class, int needed, const char *name,
+*                         const char *item )
+
+*  Class Membership:
+*     Object member function.
+
+*  Description:
+*     astReadObject returns whatever Object a dump supplies for a named
+*     item, or NULL if the dump supplies none. A loader that stores such
+*     an Object as a component of the Object it is loading should call
+*     this function first. It reports an error if the component belongs
+*     to the wrong class, since invoking the methods of the expected class
+*     on it would use a virtual function table that does not have them.
+*     It can also report an error if the component is missing.
+
+*  Parameters:
+*     obj
+*        The pointer returned by astReadObject, which may be NULL.
+*     class
+*        The name of the class that the component must belong to, given
+*        without quotes (for instance, Frame). The interface to this
+*        class must have been included.
+*     needed
+*        If non-zero, an error is reported if "obj" is NULL.
+*     name
+*        The name of the class being loaded, for use in error messages.
+*     item
+*        A description of the component, for use in error messages.
+
+*  Returned Value:
+*     Non-zero if "obj" is an Object of the required class, and zero
+*     otherwise.
+
+*  Notes:
+*     - This is a macro. It invokes the function astCheckLoaded_, which
+*     takes the result of the class membership test in place of the
+*     class.
+*     - An error with status AST__LDERR is reported if the component
+*     belongs to the wrong class, or is missing when it is needed.
+*     - Zero is returned if an error has already occurred.
+*-
+*/
+
+/* Check the global error status. */
+   if ( !astOK ) return 0;
+
+/* A missing component is an error only if it is needed. */
+   if ( !obj ) {
+      if ( needed ) {
+         astError( AST__LDERR, "astLoad(%s): The %s is missing from the %s "
+                   "read.", status, name, item, name );
+      }
+      return 0;
+   }
+
+/* Report an error if the component belongs to the wrong class. */
+   if ( !isa ) {
+      astError( AST__LDERR, "astLoad(%s): The %s read for a %s is a %s, "
+                "which is not a %s.", status, name, item, name,
+                astGetClass( obj ), type );
+      return 0;
+   }
+
+   return 1;
 }
 
 AstObject *astLoadObject_( void *mem, size_t size,
@@ -6001,6 +6401,7 @@ AstObject *astLoadObject_( void *mem, size_t size,
 /* Read any associated KeyMap. This will be a NULL pointer if the external
    representation did not include one (the usual case). */
       new->keymap = astReadObject( channel, "keymap", NULL );
+      astCheckLoaded( new->keymap, KeyMap, 0, name, "associated KeyMap" );
 
 /* If an error occurred, clean up by deleting the new Object. */
       if ( !astOK ) new = astDelete( new );
@@ -6217,6 +6618,8 @@ void astImportId_( AstObject *, int * );
 void astSetId_( void *, const char *, ... );
 void astLockId_( AstObject *, int, int * );
 void astUnlockId_( AstObject *, int, int * );
+void astExportId_( AstObject *, int * );
+int astThreadId_( AstObject *, int, int * );
 
 
 /* External Interface Functions. */
@@ -6516,6 +6919,69 @@ MYSTATIC void AnnulHandle( int ihandle, int *status ) {
 
       }
    }
+}
+
+AstObject *astCloneId_( AstObject *this_id, int *status ) {
+/*
+*+
+*  Name:
+*     astCloneId
+
+*  Purpose:
+*     Clone an external Object identifier.
+
+*  Type:
+*     Protected function.
+
+*  Synopsis:
+*     #include "object.h"
+*     AstObject *astCloneId( AstObject *this )
+
+*  Class Membership:
+*     Object member function.
+
+*  Description:
+*     This function implements the external (public) interface to the
+*     astClone method. It returns a new identifier for the Object
+*     supplied, incrementing the Object's reference count.
+
+*  Parameters:
+*     this
+*        The Object identifier to be cloned.
+
+*  Returned Value:
+*     A new identifier for the same Object.
+
+*  Notes:
+*     - The Object need not be locked by the running thread. This is how a
+*     thread obtains an identifier of its own for an Object locked by
+*     another thread, which it needs in order to wait for the Object using
+*     astLock. Cloning only increments the Object's reference count, which
+*     does not require the Object lock, just as astAnnulId only decrements
+*     it.
+*     - A NULL pointer is returned if this function is invoked with the AST
+*     error status set, or if it should fail for any reason.
+*-
+*/
+
+/* Local Variables: */
+   AstObject *this;              /* Pointer to the Object */
+
+/* Check the global error status. */
+   if ( !astOK ) return NULL;
+
+/* Obtain the Object pointer from the ID supplied and validate the
+   pointer to ensure it identifies a valid Object (this generates an
+   error if it doesn't). Note, we use "astMakePointer_NoLockCheck",
+   rather than the usual "astMakePointer", for the reason given above. */
+   if ( !astIsAObject( this = astMakePointer_NoLockCheck( this_id ) ) ) {
+      return NULL;
+   }
+
+/* Increment the Object's reference count and return the pointer. The
+   astINVOKE(O,...) macro used by the astClone macro converts this into a
+   new identifier belonging to the running thread. */
+   return astClone_( this, status );
 }
 
 AstObject *astAnnulId_( AstObject *this_id, int *status ) {
@@ -6989,7 +7455,6 @@ c--
 */
 
 /* Local Variables: */
-   astDECLARE_GLOBALS            /* Thread-specific global data */
    int ihandle;                  /* Result to return */
 
 /* Initialise */
@@ -7607,9 +8072,14 @@ c++
 *        This function applies to all Objects.
 
 *  Notes:
-*     - The astAnnul function is exceptional in that it can be used on
-*     pointers for Objects that are not currently locked by the calling
-*     thread. All other AST functions will report an error.
+*     - The astAnnul and astClone functions are exceptional in that they
+*     can be used on pointers for Objects that are not currently locked by
+*     the calling thread. All other AST functions will report an error.
+*     - An Object pointer belongs to the thread that obtained it, and no
+*     other thread can use it, even with this function, until that thread
+*     passes it to astUnlock. To wait for an Object that is locked by
+*     another thread, first use astClone to obtain a pointer of your own,
+*     and then pass that pointer to this function.
 *     - The Locked object will belong to the current AST context.
 *     - This function returns without action if the Object is already
 *     locked by the calling thread.
@@ -7670,7 +8140,7 @@ c--
    astLock and astUnlock. */
       lstat = astManageLock( this, AST__LOCK, wait, &fail );
       if( astOK ) {
-         if( lstat == 1 ) {
+         if( lstat == AST__LOCKSTAT_BUSY ) {
             if( fail == this ) {
                astError( AST__LCKERR, "astLock(%s): Failed to lock the %s because"
                          " it is already locked by another thread (programming "
@@ -7685,7 +8155,7 @@ c--
                          astGetClass( fail ) );
             }
 
-         } else if( lstat == 2 ) {
+         } else if( lstat == AST__LOCKSTAT_LOCKFAIL ) {
             astError( AST__LCKERR, "astLock(%s): Failed to lock a POSIX mutex.", status,
                       astGetClass( this ) );
 
@@ -7790,8 +8260,10 @@ c--
    an error if the Object is not currently locked by the calling thread. */
    if ( !astIsAObject( this = astMakePointer_NoLockCheck( this_id ) ) ) return;
 
-/* Ensure the global data for this class is accessable. */
-   astGET_GLOBALS(this);
+/* Ensure the global data for this class is accessable. Do not use the
+   globals pointer stored in "*this" because "*this" may be locked by
+   another thread and so we would pick up the wrong globals. */
+   astGET_GLOBALS(NULL);
 
 /* Start a new error reporting context. This saves any existing error status
    and then clear the status value. It also defer further error reporting. */
@@ -7837,7 +8309,7 @@ c--
    astLock and astUnlock. */
       lstat = astManageLock( this, AST__UNLOCK, 0, &fail );
       if( astOK ) {
-         if( lstat == 1 ) {
+         if( lstat == AST__LOCKSTAT_BUSY ) {
             if( report ) {
                if( fail == this ) {
                   astError( AST__LCKERR, "astUnlock(%s): Failed to unlock the %s "
@@ -7854,7 +8326,7 @@ c--
                }
             }
 
-         } else if( lstat == 3 ) {
+         } else if( lstat == AST__LOCKSTAT_UNLOCKFAIL ) {
             astError( AST__LCKERR, "astUnlock(%s): Failed to unlock a POSIX mutex.", status,
                       astGetClass( this ) );
 
@@ -7922,9 +8394,10 @@ AstObject *astI2P_( int integer, int *status ) {
 /* Local Variables: */
    IdUnion temp;                 /* Overlapping int and pointer */
 
-/* Clear the pointer value in the "temp" IdUnion and then set the
-   integer part of it to the value to be stored. */
-   temp.pointer = zero_ptr;
+/* Fill the "temp" IdUnion with zeros (not necessarily the same thing as a
+   NULL pointer) and then set the integer part of it to the value to be
+   stored. */
+   (void) memset( &temp, 0, sizeof( temp ) );
    temp.integer = integer;
 
 /* Return the resulting pointer value. */
@@ -8133,8 +8606,12 @@ AstObject *astMakeId_( AstObject *this, int *status ) {
 /* Check the global error status. */
    if ( astOK ) {
 
-/* Get a pointer to Thread-specific global data. */
-      astGET_GLOBALS(this);
+/* Get a pointer to Thread-specific global data. Use the globals of the
+   running thread rather than those stored in "*this": the new handle
+   belongs to the thread creating it, which is not necessarily the thread
+   that currently has the Object locked (astClone may be used on an Object
+   locked by another thread). */
+      astGET_GLOBALS(NULL);
 
 /* Gain exclusive access to the handles array. */
       LOCK_MUTEX2;
@@ -8757,9 +9234,9 @@ c--
    appropriate return value. */
       check = astManageLock( this, AST__CHECKLOCK, 0, NULL );
 
-      if( check == 5 ) {
+      if( check == AST__LOCKSTAT_OTHER ) {
          result = AST__OTHER;
-      } else if( check == 6 ) {
+      } else if( check == AST__LOCKSTAT_UNLOCKED ) {
          result = AST__UNLOCKED;
       }
    }

@@ -1,0 +1,5 @@
+astRead(XmlChan): Warning whilst reading a Position2D element: contains more than one <Size> element. AST can only use the first
+astRead(XmlChan): Warning whilst reading a Time element: contains more than one <Resolution> element. AST can only use the first
+astRead(XmlChan): Warning whilst reading a Time element: contains more than one <Size> element. AST can only use the first
+astRead(XmlChan): Warning whilst reading a Spectral element: contains more than one <Resolution> element. AST can only use the first
+astRead(XmlChan): Warning whilst reading a Spectral element: contains more than one <Size> element. AST can only use the first

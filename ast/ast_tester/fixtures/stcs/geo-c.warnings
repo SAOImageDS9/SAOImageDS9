@@ -1,0 +1,2 @@
+'UNKNOWNFrame' being used in place of unsupported frame 'GEO_C' in an STC-S description.
+AST only supports topocentric sky frames, so 'TOPOCENTER' will be used in place of 'UNKNOWNRefPos'.

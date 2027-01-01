@@ -1,0 +1,17 @@
+<STCResourceProfile xmlns="http://www.ivoa.net/xml/STC/stc-v1.20.xsd">
+<AstroCoordSystem ID="SYS">
+<TimeFrame><Name>Time</Name><TimeScale>TAI</TimeScale><TOPOCENTER/></TimeFrame>
+<SpaceFrame><Name>Space</Name><ICRS/><TOPOCENTER/><SPHERICAL coord_naxes="2"/></SpaceFrame>
+<SpectralFrame><Name>Energy</Name><TOPOCENTER/></SpectralFrame>
+</AstroCoordSystem>
+<AstroCoords coord_system_id="SYS">
+<Time unit="s"><Name>Time</Name><Error>0.0001</Error></Time>
+<Position2D unit="arcsec"><Name>Position</Name><Error2>1.0 1.0</Error2></Position2D>
+<Spectral unit="keV"><Name>Energy</Name><Error>0.1</Error></Spectral>
+</AstroCoords>
+<AstroCoordArea ID="AREA" coord_system_id="SYS">
+<TimeInterval><StartTime><ISOTime>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</ISOTime></StartTime></TimeInterval>
+<AllSky/>
+<SpectralInterval unit="keV"><LoLimit>0.12</LoLimit><HiLimit>10.0</HiLimit></SpectralInterval>
+</AstroCoordArea>
+</STCResourceProfile>

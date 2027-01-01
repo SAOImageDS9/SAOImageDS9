@@ -1,0 +1,14 @@
+<ast:SkyFrame xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Naxes" value="2"/>
+   <ast:_attribute name="Epoch" value="1985.5"/>
+   <ast:_attribute name="System" value="FK4"/>
+   <ast:SkyAxis label="Ax1">
+      <ast:_attribute name="Format" value="dms.2"/>
+   </ast:SkyAxis>
+   <ast:SkyAxis label="Ax2">
+      <ast:_attribute name="Label" value="Dec"/>
+      <ast:_isa class="Axis"/>
+   </ast:SkyAxis>
+   <ast:_isa class="Frame"/>
+   <ast:_attribute name="Eqnox" value="1950"/>
+</ast:SkyFrame>

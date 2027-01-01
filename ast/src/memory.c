@@ -177,6 +177,17 @@
 *        astAppendStringf.
 *     22-APR-2026 (EMB):
 *        Fix undefined behavior with pointer arithmetic in astChrSplit.
+*     11-NOV-2026 (TIMJ):
+*        astMalloc, astCalloc, astRealloc and astGrow now report an error
+*        if the total size requested, including the memory header, cannot
+*        be represented by a size_t. Previously the size wrapped round, so
+*        that a block far smaller than requested was returned.
+*     10-DEC-2026 (TIMJ):
+*        astBeginPM, astEndPM: track the nesting depth of permanent-memory
+*        blocks only in thread-safe builds, where it controls the mutex.
+*        astSscanf_: tell the compiler that the caller's format is not a
+*        string literal (-Wformat-nonliteral). astChrMatchN: count the
+*        compared characters as an unsigned value.
 */
 
 /* Configuration results. */
@@ -508,15 +519,13 @@ static pthread_mutex_t mutex3 = PTHREAD_MUTEX_INITIALIZER;
 #define use_cache astGLOBAL(Memory,Use_Cache)
 #define pm_depth astGLOBAL(Memory,PM_Depth)
 
-/* Define the initial values for the global data for this module. */
-#define GLOBAL_inits \
-   globals->Sizeof_Memory = 0; \
-   globals->Cache_Init = 0; \
-   globals->Use_Cache = 0; \
-   globals->PM_Depth = 0; \
-
 /* Create the global initialisation function. */
-astMAKE_INITGLOBALS(Memory)
+astMAKE_INITGLOBALS(Memory) {
+   globals->Sizeof_Memory = 0;
+   globals->Cache_Init = 0;
+   globals->Use_Cache = 0;
+   globals->PM_Depth = 0;
+}
 
 /* If thread safety is not needed, declare globals at static variables. */
 /* -------------------------------------------------------------------- */
@@ -544,9 +553,6 @@ static int cache_init = 0;
 
 /* Should the cache be used? */
 static int use_cache = 0;
-
-/* Depth of nesting of astBeginPM/astEndPM blocks */
-static int pm_depth = 0;
 
 #endif
 
@@ -1080,14 +1086,23 @@ void *astCalloc_( size_t nmemb, size_t size, int *status ) {
 /* Check the global error status. */
    if ( !astOK ) return result;
 
-/* Attempt to allocate and initialise the required amount of memory. */
-   result = astMallocInit( nmemb*size );
+/* Report an error if the total size is too large to be represented. */
+   if( size != 0 && nmemb > ( (size_t) -1 )/size ) {
+      astError( AST__NOMEM, "Failed to allocate memory for %lu elements, "
+                "each of %lu bytes: the total size is too large.", status,
+                (unsigned long) nmemb, (unsigned long) size );
+
+/* Otherwise, attempt to allocate and initialise the required amount of
+   memory. */
+   } else {
+      result = astMallocInit( nmemb*size );
 
 /* If the above call failed due to failure of the system malloc function,
    issue an extra error giving the number of elements and element size. */
-   if( astStatus == AST__NOMEM ) {
-      astError( AST__NOMEM, "(%lu elements, each of %lu bytes).", status,
-                (unsigned long) nmemb, (unsigned long) size );
+      if( astStatus == AST__NOMEM ) {
+         astError( AST__NOMEM, "(%lu elements, each of %lu bytes).", status,
+                   (unsigned long) nmemb, (unsigned long) size );
+      }
    }
 
 /* Return the result. */
@@ -1653,7 +1668,7 @@ int astChrMatchN_( const char *str1, const char *str2, size_t n, int *status ) {
 
 /* Local Variables: */
    int match;                    /* Strings match? */
-   int nc;                       /* Number of characters compared so far */
+   size_t nc;                    /* Number of characters compared so far */
 
 /* Check the global error status. */
    if ( !astOK ) return 0;
@@ -2762,6 +2777,15 @@ void *astGrow_( void *ptr, size_t n, size_t size, int *status ) {
 /* Initialise. */
    new = ptr;
 
+/* Report an error if the total size of memory needed is too large to be
+   represented. */
+   if( n != 0 && size > ( (size_t) -1 )/n ) {
+      astError( AST__NOMEM, "Failed to allocate memory for %lu elements, "
+                "each of %lu bytes: the total size is too large.", status,
+                (unsigned long) n, (unsigned long) size );
+      return ptr;
+   }
+
 /* Calculate the total size of memory needed. */
    size *= n;
 
@@ -2941,9 +2965,14 @@ void *astMalloc_( size_t size, int init, int *status ) {
 /* Initialise the memory (but not the header) if required. */
          if( init ) (void) memset( (char *) mem + SIZEOF_MEMORY, 0, size );
 
-/* Otherwise, allocate a new memory block using "malloc" or "calloc". */
+/* Otherwise, allocate a new memory block using "malloc" or "calloc". A
+   size so large that it cannot be represented once the header has been
+   added can never be allocated, so treat it as a failed allocation. */
       } else {
-         if( init ) {
+         if( size > ( (size_t) -1 ) - SIZEOF_MEMORY ) {
+            mem = NULL;
+            errno = ENOMEM;
+         } else if( init ) {
             mem = CALLOC( 1, SIZEOF_MEMORY + size );
          } else {
             mem = MALLOC( SIZEOF_MEMORY + size );
@@ -3763,7 +3792,14 @@ void *astRealloc_( void *ptr, size_t size, int *status ) {
                DeIssue( mem, status );
 #endif
 
-               mem = REALLOC( mem, SIZEOF_MEMORY + size );
+/* A size so large that it cannot be represented once the header has been
+   added can never be allocated, so treat it as a failed reallocation. */
+               if( size > ( (size_t) -1 ) - SIZEOF_MEMORY ) {
+                  mem = NULL;
+                  errno = ENOMEM;
+               } else {
+                  mem = REALLOC( mem, SIZEOF_MEMORY + size );
+               }
 
 /* If this failed, report an error and return the original pointer
    value. */
@@ -4640,10 +4676,15 @@ int astSscanf_( const char *str, const char *fmt, ...) {
 /* Use the native sscanf with the modified format string. Note, we cannot
    use vsscanf because it is not ANSI C. Instead, we list the pointers
    explicitly. */
+/* The format is newfor, a modified copy of the caller's format, so it
+   cannot be a string literal. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
             ret = sscanf( str, newfor, ptr[0], ptr[1], ptr[2], ptr[3],
                           ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9],
                           ptr[10], ptr[11], ptr[12], ptr[13], ptr[14],
                           ptr[15], ptr[16], ptr[17], ptr[18], ptr[19] );
+#pragma GCC diagnostic pop
 
 /* Now look through the original format string for conversions specifiers.
    If any %n conversions are found which are preceded by a space, then
@@ -4718,10 +4759,14 @@ int astSscanf_( const char *str, const char *fmt, ...) {
 /* If the format string should not trigger any known problems, use sscanf
    directly. */
       } else if( astOK ) {
+/* The format is supplied by the caller, so it cannot be a string literal. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
          ret = sscanf( str, fmt, ptr[0], ptr[1], ptr[2], ptr[3],
                        ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9],
                        ptr[10], ptr[11], ptr[12], ptr[13], ptr[14],
                        ptr[15], ptr[16], ptr[17], ptr[18], ptr[19] );
+#pragma GCC diagnostic pop
       }
    }
 
@@ -5340,10 +5385,12 @@ void astBeginPM_( int *status ) {
    can proceed safe in the knowledge that the top-level entry in this thread
    has locked the mute, ensuring that no other threads can enter an
    astBeginPM/astEndPM block. The mutex is unlocked by astEndPM. */
+#if defined( THREAD_SAFE )
    if( pm_depth == 0 ) LOCK_PM_MUTEX;
 
 /* Increment the depth of astBeginPM/astEndPM block nesting. */
    pm_depth++;
+#endif
 
 /* The global Perm_Mem flag indicates whether or not subsequent memory
    management functions in this module should store pointers to allocated
@@ -5403,11 +5450,13 @@ void astEndPM_( int *status ) {
    }
 
 /* Decrement the level of nesting of astBeginPM/astEndPM blocks. */
+#if defined( THREAD_SAFE )
    pm_depth--;
 
 /* If this thread has now ended the top level block, unlock the PM
    mutex so that other threads can start an astBeginPM/astEndPM block */
    if( pm_depth == 0 ) UNLOCK_PM_MUTEX;
+#endif
 }
 
 void astFlushMemory_( int leak, int *status ) {

@@ -1,0 +1,93 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "AREA" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin Ellipse 	# Elliptical region
+#         Title = "2-d coordinate system" 	# Title of coordinate system
+#         Naxes = 2 	# Number of coordinate axes
+#         Domain = "UNKNOWNFRAME" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Axis 1" 	# Label for axis 1
+#         Lbl2 = "Axis 2" 	# Label for axis 2
+#         System = "Cartesian" 	# Coordinate system type
+#         Uni1 = "m" 	# Units for axis 1 (metre)
+#         Uni2 = "m" 	# Units for axis 2 (metre)
+          ActUnt = 1 	# Unit strings affects alignment
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin Frame 	# Coordinate system description
+#               Title = "2-d coordinate system" 	# Title of coordinate system
+                Naxes = 2 	# Number of coordinate axes
+                Domain = "UNKNOWNFRAME" 	# Coordinate system domain
+#               Lbl1 = "Axis 1" 	# Label for axis 1
+#               Lbl2 = "Axis 2" 	# Label for axis 2
+#               Uni1 = "m" 	# Units for axis 1 (metre)
+#               Uni2 = "m" 	# Units for axis 2 (metre)
+                ActUnt = 1 	# Unit strings affects alignment
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                      Unit = "m" 	# Axis units (metre)
+                   End Axis
+                Ax2 = 	# Axis number 2
+                   Begin Axis 	# Coordinate axis
+                      Unit = "m" 	# Axis units (metre)
+                   End Axis
+             End Frame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 3 	# Number of points
+                Ncoord = 2 	# Number of coordinates per point
+                X1 = 10 	# Coordinate values...
+                X2 = 20
+                X3 = 12.999999999999982
+                X4 = 14.803847577293354
+                X5 = 6.5358983848622447
+                X6 = 18.000000000000018
+             End PointSet
+       IsA Region 	# An area within a coordinate system
+       End Ellipse
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "SPACE_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                KyErr = 0 	# Report non-existant keys?
+                MapSz = 16 	# Size of hash table
+                MemCnt = 16 	# Total member count
+                Key1 = "CENTRE" 	# Item name
+                Typ1 = 3 	# Item data type (string)
+                Val1 = "10 20" 	# Item value
+                Key2 = "DCENTRE" 	# Item name
+                Typ2 = 2 	# Item data type (double)
+                Nel2 = 2 	# Vector length
+                V2_1 = 10 	# Item values
+                V2_2 = 20
+                Key3 = "FLAVOR" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "CART2" 	# Item value
+                Key4 = "FLAVOUR" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "CART2" 	# Item value
+                Key5 = "ID" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "Ellipse" 	# Item value
+                Key6 = "POSANGLE" 	# Item name
+                Typ6 = 3 	# Item data type (string)
+                Val6 = "30" 	# Item value
+                Key7 = "RADIUS1" 	# Item name
+                Typ7 = 3 	# Item data type (string)
+                Val7 = "4" 	# Item value
+                Key8 = "RADIUS2" 	# Item name
+                Typ8 = 3 	# Item data type (string)
+                Val8 = "6" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

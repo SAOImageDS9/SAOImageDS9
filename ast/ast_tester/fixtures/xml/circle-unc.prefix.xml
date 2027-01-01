@@ -1,0 +1,30 @@
+<ast:Circle xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Adapt" value="1"/>
+   <ast:SkyFrame label="Frm">
+      <ast:_attribute name="Naxes" value="2"/>
+      <ast:SkyAxis label="Ax1"/>
+      <ast:SkyAxis label="Ax2"/>
+      <ast:_isa class="Frame"/>
+   </ast:SkyFrame>
+   <ast:PointSet label="Points">
+      <ast:_attribute name="Npoint" value="2"/>
+      <ast:_attribute name="Ncoord" value="2"/>
+      <ast:_attribute name="X1" value="1"/>
+      <ast:_attribute name="X2" value="0.5"/>
+      <ast:_attribute name="X3" value="1.1139525142004254"/>
+      <ast:_attribute name="X4" value="0.49966523541129981"/>
+   </ast:PointSet>
+   <ast:Circle label="Unc">
+      <ast:_attribute name="Adapt" value="1"/>
+      <ast:PointSet label="Points">
+         <ast:_attribute name="Npoint" value="2"/>
+         <ast:_attribute name="Ncoord" value="2"/>
+         <ast:_attribute name="X1" value="1"/>
+         <ast:_attribute name="X2" value="0.5"/>
+         <ast:_attribute name="X3" value="1.0001139493927356"/>
+         <ast:_attribute name="X4" value="0.49999999966561526"/>
+      </ast:PointSet>
+      <ast:_isa class="Region"/>
+   </ast:Circle>
+   <ast:_isa class="Region"/>
+</ast:Circle>

@@ -1,0 +1,5 @@
+<StcsChan xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--STC-S I/O Channel-->
+   <_attribute name="StcsArea" value="0" desc="Do not read the STC CoordinatesArea component"/>
+   <_attribute name="StcsLen" value="40" desc="STC-S buffer length"/>
+</StcsChan>

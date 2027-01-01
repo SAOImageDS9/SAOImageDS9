@@ -1,0 +1,12 @@
+SIMPLE  =                    T / VOPT in km/s, linear in frequency
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    1 / Number of axes
+NAXIS1  =                 1024 / Length of axis
+CTYPE1  = 'VOPT-F2W'           / Axis type
+CRVAL1  =               1500.0 / Value at the reference point
+CRPIX1  =                512.5 / Reference pixel
+CDELT1  =                  5.0 / Rate of change at the reference point
+CUNIT1  = 'km/s    '           / Axis units
+RESTFRQ =         1420405752.0 / [Hz] Rest frequency
+SPECSYS = 'BARYCENT'           / Standard of rest
+END

@@ -1,0 +1,93 @@
+ Begin KeyMap 	# Map of key/value pairs
+    MapSz = 16 	# Size of hash table
+    MemCnt = 4 	# Total member count
+    Key1 = "COORDS" 	# Item name
+    Typ1 = 4 	# Item data type (AST Object)
+    Val1 = 	# Item value
+       Begin PointList 	# Collection of points
+#         Title = "Wavelength" 	# Title of coordinate system
+#         Naxes = 1 	# Number of coordinate axes
+#         Domain = "SPECTRUM" 	# Coordinate system domain
+#         Epoch = 2000 	# Julian epoch of observation
+#         Lbl1 = "Wavelength" 	# Label for axis 1
+#         System = "WAVE" 	# Coordinate system type
+#         Uni1 = "nm" 	# Units for axis 1
+       IsA Frame 	# Coordinate system description
+          Adapt = 1 	# Region adapts to coord sys changes
+          Frm = 	# Coordinate system
+             Begin SpecFrame 	# Description of spectral coordinate system
+#               Title = "Wavelength" 	# Title of coordinate system
+                Naxes = 1 	# Number of coordinate axes
+#               Domain = "SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2000 	# Julian epoch of observation
+#               Lbl1 = "Wavelength" 	# Label for axis 1
+                System = "WAVE" 	# Coordinate system type
+#               Uni1 = "nm" 	# Units for axis 1
+                Ax1 = 	# Axis number 1
+                   Begin Axis 	# Coordinate axis
+                      Unit = "nm" 	# Axis units
+                   End Axis
+             IsA Frame 	# Coordinate system description
+#               SoR = "Heliocentric" 	# Standard of rest
+                UWave = "nm" 	# Preferred units for wavelength
+             End SpecFrame
+          Points = 	# Points defining the shape
+             Begin PointSet 	# Container for a set of points
+                Npoint = 1 	# Number of points
+                Ncoord = 1 	# Number of coordinates per point
+                X1 = 4 	# Coordinate values...
+             End PointSet
+          Unc = 	# Region defining positional uncertainties.
+             Begin Box 	# Axis intervals
+#               Title = "Wavelength" 	# Title of coordinate system
+#               Naxes = 1 	# Number of coordinate axes
+#               Domain = "SPECTRUM" 	# Coordinate system domain
+#               Epoch = 2000 	# Julian epoch of observation
+#               Lbl1 = "Wavelength" 	# Label for axis 1
+#               System = "WAVE" 	# Coordinate system type
+#               Uni1 = "nm" 	# Units for axis 1
+             IsA Frame 	# Coordinate system description
+                Adapt = 1 	# Region adapts to coord sys changes
+                Points = 	# Points defining the shape
+                   Begin PointSet 	# Container for a set of points
+                      Npoint = 2 	# Number of points
+                      Ncoord = 1 	# Number of coordinates per point
+                      X1 = 4 	# Coordinate values...
+                      X2 = 5.5
+                   End PointSet
+             IsA Region 	# An area within a coordinate system
+             End Box
+       IsA Region 	# An area within a coordinate system
+       End PointList
+    Key2 = "PROPS" 	# Item name
+    Typ2 = 4 	# Item data type (AST Object)
+    Val2 = 	# Item value
+       Begin KeyMap 	# Map of key/value pairs
+          MapSz = 16 	# Size of hash table
+          MemCnt = 2 	# Total member count
+          Key1 = "SPECTRAL_PROPS" 	# Item name
+          Typ1 = 4 	# Item data type (AST Object)
+          Val1 = 	# Item value
+             Begin KeyMap 	# Map of key/value pairs
+                MapSz = 16 	# Size of hash table
+                MemCnt = 10 	# Total member count
+                Key1 = "DERROR" 	# Item name
+                Typ1 = 2 	# Item data type (double)
+                Nel1 = 2 	# Vector length
+                V1_1 = 1 	# Item values
+                V1_2 = 2
+                Key2 = "ERROR" 	# Item name
+                Typ2 = 3 	# Item data type (string)
+                Val2 = "1 2" 	# Item value
+                Key3 = "ID" 	# Item name
+                Typ3 = 3 	# Item data type (string)
+                Val3 = "Spectral" 	# Item value
+                Key4 = "SPECTRAL" 	# Item name
+                Typ4 = 3 	# Item data type (string)
+                Val4 = "4" 	# Item value
+                Key5 = "UNIT" 	# Item name
+                Typ5 = 3 	# Item data type (string)
+                Val5 = "nm" 	# Item value
+             End KeyMap
+       End KeyMap
+ End KeyMap

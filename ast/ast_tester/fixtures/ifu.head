@@ -1,0 +1,26 @@
+NAXIS   =                    2 / Two pixel axes
+NAXIS1  =                   40 / Length of data axis 1
+NAXIS2  =                   20 / Length of data axis 2
+WCSAXES =                    3 / Three world axes
+CTYPE1  = 'RA---TAN'           / Right ascension, gnomonic projection
+CTYPE2  = 'DEC--TAN'           / Declination, gnomonic projection
+CTYPE3  = 'WAVE    '           / Vacuum wavelength
+CUNIT1  = 'deg     '           / Degrees
+CUNIT2  = 'deg     '           / Degrees
+CUNIT3  = 'm       '           / Metres
+CRPIX1  =                 20.5 / Reference pixel on axis 1
+CRPIX2  =                 10.5 / Reference pixel on axis 2
+CRVAL1  =              150.125 / Reference right ascension
+CRVAL2  =                  2.2 / Reference declination
+CRVAL3  =            6.563E-07 / Reference wavelength
+CDELT1  =           -5.556E-05 / Degrees per pixel
+CDELT2  =            5.556E-05 / Degrees per pixel
+CDELT3  =              2.5E-10 / Metres per pixel
+PC1_1   =                  1.0 / Linear transformation matrix
+PC2_2   =                  1.0 / Linear transformation matrix
+PC3_1   =                  1.0 / Wavelength varies along both pixel axes
+PC3_2   =                  0.2 / Wavelength varies along both pixel axes
+RADESYS = 'ICRS    '           / Celestial reference frame
+SPECSYS = 'BARYCENT'           / Spectral standard of rest
+DATE-OBS= '2026-01-15T03:00:00' / Date of observation
+END

@@ -1,0 +1,31 @@
+SIMPLE  =                    T / TNX, for a chip far from CRPIX
+BITPIX  =                   16 / Bits per pixel
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                 2048 / Length of axis 1
+NAXIS2  =                 4096 / Length of axis 2
+CTYPE1  = 'RA---TNX'           / Axis type
+CTYPE2  = 'DEC--TNX'           / Axis type
+CRVAL1  =      110.52095558563 / [deg] Value at the reference point
+CRVAL2  =      55.842849490386 / [deg] Value at the reference point
+CRPIX1  =     4189.77390083542 / Reference pixel
+CRPIX2  =    -30.0894072403876 / Reference pixel
+CD1_1   =  -7.5733524638274E-7 / Transformation matrix
+CD1_2   =  1.17677003379415E-4 / Transformation matrix
+CD2_1   =  -1.1748235187739E-4 / Transformation matrix
+CD2_2   =  -1.2623022560872E-6 / Transformation matrix
+RADESYS = 'FK5     '           / Reference frame
+EQUINOX =               2000.0 / [yr] Equinox
+WAT0_001= 'system=image'       / Coordinate system
+WAT1_001= 'wtype=tnx axtype=ra lngcor = "1.0 4.0 4.0 2.0 0.005280549145776419 0'
+WAT1_002= '.4887181432338267 0.2464122630921897 0.4920677651238937 -0.023529018'
+WAT1_003= '8380298 0.00047201348285701015 -0.0001121960789613695 -0.00141495828'
+WAT1_004= '0730338 0.001246754057675834 1.048124909467771e-05 0.000716857556847'
+WAT1_005= '5282 -0.002778217836490202 -0.0016756688307076391 0.0025006485965429'
+WAT1_006= '572 "'
+WAT2_001= 'wtype=tnx axtype=dec latcor = "1.0 4.0 4.0 2.0 0.005280549145776419 '
+WAT2_002= '0.4887181432338267 0.2464122630921897 0.4920677651238937 0.015319268'
+WAT2_003= '20595278 -0.0002539369349529043 6.454692689700324e-05 4.863689582871'
+WAT2_004= '599e-05 0.0003549715563706861 -0.0002061136945766966 -0.001644646641'
+WAT2_005= '2993511 0.0009061645978984397 0.0005570842598401512 -0.0022403957217'
+WAT2_006= '751523 "'
+END

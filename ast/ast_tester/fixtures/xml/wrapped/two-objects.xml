@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!--Two Objects at the top level, read in turn.-->
+
+<ZoomMap xmlns="http://www.starlink.ac.uk/ast/xml/"><_attribute name="Nin" value="2"/><_isa class="Mapping"/><_attribute name="Zoom" value="1.5"/>
+</ZoomMap><!--The second Object starts on this line.--><UnitMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+<_attribute name="Nin" value="2"/>
+
+<_isa class="Mapping"/></UnitMap>
+

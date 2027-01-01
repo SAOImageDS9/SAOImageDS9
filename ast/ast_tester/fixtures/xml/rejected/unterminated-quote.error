@@ -1,0 +1,2 @@
+AST__XMLWF
+astRead(XmlChan): Illegal XML tag  "<_attribute name="Naxes value="1"/>..." encountered within element <Frame xmlns="http://www.starlink.ac.uk/ast/xml/">.

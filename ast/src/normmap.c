@@ -75,6 +75,15 @@ f     The NormMap class does not define any new routines beyond those
 *        a single NormMap.
 *        - Allow a NormMap that contains a basic Frame to be simplified
 *        to a UnitMap.
+*     11-NOV-2026 (TIMJ):
+*        astLoadNormMap now checks that the Frame was read from the dump
+*        and is a Frame, and that the NormMap has one input and one output
+*        for each of its axes. The transformation read or wrote beyond the
+*        coordinate arrays otherwise.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -130,12 +139,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(NormMap)
+astMAKE_INITGLOBALS(NormMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(NormMap,Class_Init)
@@ -329,14 +336,14 @@ void astInitNormMapVtab_(  AstNormMapVtab *vtab, const char *name, int *status )
    mapping->RemoveRegions = RemoveRegions;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_mapsplit = mapping->MapSplit;
+   astSaveParent( parent_mapsplit, mapping->MapSplit );
    mapping->MapSplit = MapSplit;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -1643,6 +1650,7 @@ AstNormMap *astLoadNormMap_( void *mem, size_t size,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstNormMap *new;              /* Pointer to the new NormMap */
+   int naxes;                    /* Number of axes in the Frame */
 
 /* Initialise. */
    new = NULL;
@@ -1694,6 +1702,17 @@ AstNormMap *astLoadNormMap_( void *mem, size_t size,
 /* Frame. */
 /* ------ */
       new->frame = astReadObject( channel, "frame", NULL );
+
+/* The Frame is used without further checks, so it must have been read from
+   the dump and must be a Frame. A NormMap has one input and one output for
+   each axis of the Frame, and the transformation relies on this, so check
+   the numbers read from the dump by the parent Mapping loader. */
+      if ( astOK && ( !new->frame || !astIsAFrame( new->frame ) ) ) {
+         astError( AST__LDERR, "astLoad(%s): The Frame is missing from the "
+                   "%s read, or is not a Frame.", status, name, name );
+      }
+      naxes = astOK ? astGetNaxes( new->frame ) : 0;
+      astCheckLoadedCoords( new, name, naxes, naxes );
 
 /* If an error occurred, clean up by deleting the new NormMap. */
       if ( !astOK ) new = astDelete( new );

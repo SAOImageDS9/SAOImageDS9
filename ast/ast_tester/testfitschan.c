@@ -43,7 +43,6 @@
 
 #include "ast.h"
 #include "ast_err.h"
-#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -77,16 +76,8 @@ static const char *g_source_cards[] = {
 
 static const char *test_source( void ) {
    const char *card = g_source_cards[ g_source_index ];
-   if( card ) {
-      char *result = astMalloc( 81 );
-      if( result ) {
-         strncpy( result, card, 80 );
-         result[80] = '\0';
-      }
-      g_source_index++;
-      return result;
-   }
-   return NULL;
+   if( card ) g_source_index++;
+   return card;
 }
 
 /* -----------------------------------------------------------------------
@@ -124,10 +115,10 @@ static int roundtrip( AstFrameSet *fs, const char *encoding,
       int found = 0;
 
       if( !strcmp( expect_key, "CTYPE" ) ) {
-         char trykey[9];
+         char trykey[32];
          int iax;
          for( iax = 1; iax <= 9 && !found; iax++ ) {
-            sprintf( trykey, "CTYPE%d", iax );
+            snprintf( trykey, sizeof trykey, "CTYPE%d", iax );
             astClear( fc, "Card" );
             if( astGetFitsS( fc, trykey, &got_val ) &&
                 !strcmp( got_val, expect_val ) ) found = 1;
@@ -227,17 +218,157 @@ done:
    return ok;
 }
 
+/* The number of checks that have failed. AST watches the status that stopit
+   sets, and it is cleared after each error that a test expects, so it does not
+   always show that an earlier check failed. */
+static int nfail = 0;
+
 /* -----------------------------------------------------------------------
  * stopit: record first error
  * -----------------------------------------------------------------------*/
 static void stopit( int errnum, const char *text, int *status ) {
+   nfail++;
    if( *status != 0 ) return;
    *status = 1;
    if( text && text[0] && text[0] != ' ' )
       printf( "Error %d: %s\n", errnum, text );
    else
       printf( "Error %d\n", errnum );
+
+/* The status reported here is the one AST is watching, so every later AST
+   call in this program is a no-op that returns nothing. Flush now, while
+   the reason for the failure is still known. */
+   fflush( stdout );
 }
+
+/* -----------------------------------------------------------------------
+ * testtabspectrum: write a non-linear spectral axis as -TAB
+ *
+ * A LutMap from pixel index to wavelength cannot be described by any of
+ * the linear or analytic FITS-WCS algorithms, so with TabOK set the axis
+ * must come out as a -TAB axis with an accompanying table. This exercises
+ * the path from IsMapLinear rejecting the Mapping through to the table
+ * FitsChan, which is where a WCS this shape is normally lost.
+ * -----------------------------------------------------------------------*/
+static void testtabspectrum( int errnum, int *status ) {
+   const double lut[ 5 ] = { 0.0, 0.5, 1.5, 3.0, 5.0 };
+   AstFitsChan *fc;
+   AstFitsChan *header;
+   AstFitsTable *table;
+   AstFrame *pixfrm;
+   AstFrameSet *fs;
+   AstKeyMap *tables;
+   AstLutMap *lutmap;
+   AstSpecFrame *wavefrm;
+   char *cval;
+   char cellkey[ 80 ];
+   const char *colnam;
+   double coldata[ 5 ];
+   int i;
+   int nel;
+   int shape[ 2 ];
+
+   if( *status != 0 ) return;
+
+   astBegin;
+
+   pixfrm = astFrame( 1, "Domain=PIXELS" );
+   wavefrm = astSpecFrame( "System=wave,Unit=nm" );
+   lutmap = astLutMap( 5, lut, 1.0, 1.0, " " );
+   fs = astFrameSet( pixfrm, " " );
+   astAddFrame( fs, AST__BASE, lutmap, wavefrm );
+
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS,CDMatrix=1,TabOK=1" );
+
+   if( astWrite( fc, fs ) != 1 ) {
+      stopit( errnum, "-TAB: astWrite did not write the FrameSet", status );
+      astEnd;
+      return;
+   }
+
+   astClear( fc, "Card" );
+   if( !astGetFitsS( fc, "CTYPE1", &cval ) || strcmp( cval, "WAVE-TAB" ) ) {
+      stopit( errnum + 1, "-TAB: CTYPE1 is not WAVE-TAB", status );
+   }
+
+/* PS1_0 names the binary table extension, PS1_1 the column within it
+   holding the coordinate array. */
+   astClear( fc, "Card" );
+   if( !astGetFitsS( fc, "PS1_0", &cval ) || strcmp( cval, AST_TABEXTNAME ) ) {
+      stopit( errnum + 2, "-TAB: PS1_0 is not the table extension name",
+              status );
+      astEnd;
+      return;
+   }
+
+   astClear( fc, "Card" );
+   if( !astGetFitsS( fc, "PS1_1", &cval ) || strcmp( cval, "COORDS1" ) ) {
+      stopit( errnum + 3, "-TAB: PS1_1 is not COORDS1", status );
+      astEnd;
+      return;
+   }
+
+/* The table itself travels alongside the header rather than in it. */
+   tables = astGetTables( fc );
+   if( !astMapGet0A( tables, AST_TABEXTNAME, &table ) ) {
+      stopit( errnum + 4, "-TAB: no table for the extension name", status );
+      astEnd;
+      return;
+   }
+
+   header = astGetTableHeader( table );
+   if( !astGetFitsS( header, "TDIM1", &cval ) || strcmp( cval, "(1,5)" ) ) {
+      stopit( errnum + 5, "-TAB: TDIM1 is not (1,5)", status );
+   }
+
+   if( astGetI( table, "NRow" ) != 1 || astGetI( table, "NColumn" ) != 1 ) {
+      stopit( errnum + 6, "-TAB: table is not a single 1-row column",
+              status );
+      astEnd;
+      return;
+   }
+
+   colnam = astColumnName( table, 1 );
+   if( !colnam || strcmp( colnam, "COORDS1" ) ) {
+      stopit( errnum + 7, "-TAB: column 1 is not named COORDS1", status );
+      astEnd;
+      return;
+   }
+
+   astColumnShape( table, colnam, 2, &nel, shape );
+   if( nel != 2 || shape[ 0 ] != 1 || shape[ 1 ] != 5 ) {
+      stopit( errnum + 8, "-TAB: column shape is not (1,5)", status );
+   }
+
+/* Five doubles. */
+   if( astColumnSize( table, colnam ) != 5 * sizeof( double ) ) {
+      stopit( errnum + 9, "-TAB: column does not hold 5 doubles", status );
+   }
+
+/* The column carries the units of the SpecFrame the axis came from. */
+   if( !astGetFitsS( header, "TUNIT1", &cval ) || strcmp( cval, "nm" ) ) {
+      stopit( errnum + 10, "-TAB: TUNIT1 is not nm", status );
+   }
+
+/* The stored coordinates are the look-up table values, unchanged. Table
+   cells are addressed as "column(row)". */
+   snprintf( cellkey, sizeof( cellkey ), "%s(1)", colnam );
+   astMapGet1D( table, cellkey, 5, &nel, coldata );
+   if( nel != 5 ) {
+      stopit( errnum + 11, "-TAB: column does not hold 5 values", status );
+   } else {
+      for( i = 0; i < 5; i++ ) {
+         if( coldata[ i ] != lut[ i ] ) {
+            stopit( errnum + 12, "-TAB: column data differs from the LutMap",
+                    status );
+            break;
+         }
+      }
+   }
+
+   astEnd;
+}
+
 
 /* -----------------------------------------------------------------------
  * tabsource callback: called by FitsChan when it needs a FITS extension
@@ -283,16 +414,10 @@ static void tabsource( AstFitsChan *fc, const char *extnam, int extver,
 static AstObject *readobj( const char *file, int *status ) {
    AstChannel *ch;
    AstObject *obj;
-   char opts[PATH_MAX];
    if( *status != 0 ) return NULL;
 
    const char *srcdir = getenv("srcdir") ? getenv("srcdir") : ".";
-   if ( snprintf(opts, sizeof(opts), "SourceFile=%s/%s", srcdir, file) < 0 ) {
-      *status = 1;
-      return NULL;
-   }
-
-   ch = astChannel( NULL, NULL, "%s", opts );
+   ch = astChannel( NULL, NULL, "SourceFile=%s/%s", srcdir, file );
    obj = astRead( ch );
    astAnnul( ch );
    if( !obj ) *status = 1;
@@ -1232,7 +1357,7 @@ static void testgrismorder( int errbase, double morder, int *status ) {
 
    if( !astOK ) return;
 
-   fc = astFitsChan( NULL, NULL, "" );
+   fc = astFitsChan( NULL, NULL, " " );
    astPutFits( fc, "CTYPE1  = 'WAVE-GRI'", 0 );
    astPutFits( fc, "CRVAL1  =            5.0E-7", 0 );
    astPutFits( fc, "CRPIX1  =                1.0", 0 );
@@ -1271,9 +1396,2308 @@ static void testgrismorder( int errbase, double morder, int *status ) {
 }
 
 
+/* A ChebyMap holds Chebyshev coefficients, which SIP cannot represent.
+   FitsChan must decline to write a FITS-WCS header for a FrameSet whose
+   pixel-to-projection Mapping contains one, even though the ChebyMap
+   reports an (iterative) inverse. */
+static void testsipcheby( int errbase, int *status ) {
+   double coeffs[] = { 1, 1, 1, 0,  .1, 1, 3, 0,  1, 2, 0, 1,  .1, 2, 0, 3 };
+   double lbnd[] = { -100, -100 }, ubnd[] = { 100, 100 };
+   double shift[] = { -100, -100 };
+   double matrix[] = { 1e-4, 0, 0, 1e-4 };
+   AstFrame *grid = astFrame( 2, "Domain=GRID" );
+   AstSkyFrame *sky = astSkyFrame( " " );
+   AstChebyMap *cm = astChebyMap( 2, 2, 2, coeffs, 0, NULL, lbnd, ubnd,
+                                  NULL, NULL, " " );
+   AstShiftMap *sm = astShiftMap( 2, shift, " " );
+   AstMatrixMap *mm = astMatrixMap( 2, 2, 0, matrix, " " );
+   AstWcsMap *wm = astWcsMap( 2, AST__TAN, 1, 2, " " );
+   AstCmpMap *c1, *c2, *c3;
+   AstFrameSet *fs;
+   AstFitsChan *fc;
+   int nwrite;
+
+   if( !astGetI( cm, "TranInverse" ) ) stopit( errbase, "ChebyMap has no inverse", status );
+   astInvert( wm );
+   c1 = astCmpMap( sm, cm, 1, " " );
+   c2 = astCmpMap( c1, mm, 1, " " );
+   c3 = astCmpMap( c2, wm, 1, " " );
+   fs = astFrameSet( grid, " " );
+   astAddFrame( fs, AST__BASE, c3, sky );
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+/* Match the pixel grid to the ChebyMap's forward box so the composite
+   Mapping is well behaved over the sampled region used by the SIP
+   analysis. */
+   astPutFits( fc, "NAXIS1  =                  200", 0 );
+   astPutFits( fc, "NAXIS2  =                  200", 0 );
+   astClear( fc, "Card" );
+   nwrite = astWrite( fc, fs );
+   if( nwrite != 0 ) stopit( errbase + 1, "FITS-WCS written for a ChebyMap", status );
+   fc = astAnnul( fc );
+   fs = astAnnul( fs );
+   c3 = astAnnul( c3 );
+   c2 = astAnnul( c2 );
+   c1 = astAnnul( c1 );
+   wm = astAnnul( wm );
+   mm = astAnnul( mm );
+   sm = astAnnul( sm );
+   cm = astAnnul( cm );
+   sky = astAnnul( sky );
+   grid = astAnnul( grid );
+}
+
+
 /* -----------------------------------------------------------------------
  * main
  * -----------------------------------------------------------------------*/
+/* astGetFits<X> converts between the stored and requested types: a
+   CONTINUE card read as a string, a number read as a CONTINUE string, and
+   a string holding both parts of a complex value. */
+static void testcnvtype( int *status ) {
+   AstFitsChan *fc;
+   char *sval;
+   double cf[ 2 ];
+   int ci[ 2 ];
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, " " );
+   astPutFits( fc, "CONTINUE  'more'", 0 );
+   astSetFitsI( fc, "IVAL", 5, NULL, 0 );
+   astSetFitsS( fc, "CSTR", "1.5 2.5", NULL, 0 );
+   astSetFitsS( fc, "ISTR", "3 4", NULL, 0 );
+
+   astClear( fc, "Card" );
+   if( !astGetFitsS( fc, "CONTINUE", &sval ) || strcmp( sval, "more" ) ) {
+      stopit( 1001, "astGetFitsS should read a CONTINUE card", status );
+   }
+   if( astOK && ( !astGetFitsCN( fc, "IVAL", &sval ) || strcmp( sval, "5" ) ) ) {
+      stopit( 1002, "astGetFitsCN of an integer should give its digits", status );
+   }
+   if( astOK && ( !astGetFitsCF( fc, "CSTR", cf ) || cf[ 0 ] != 1.5 ||
+                  cf[ 1 ] != 2.5 ) ) {
+      stopit( 1003, "astGetFitsCF should read both parts of '1.5 2.5'", status );
+   }
+   if( astOK && ( !astGetFitsCI( fc, "ISTR", ci ) || ci[ 0 ] != 3 ||
+                  ci[ 1 ] != 4 ) ) {
+      stopit( 1004, "astGetFitsCI should read both parts of '3 4'", status );
+   }
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1001, "astGetFits<X> conversion raised an error", status );
+   }
+   fc = astAnnul( fc );
+}
+
+/* Deleting one of two cards with the same keyword leaves the keyword in
+   the FitsChan, so a NATIVE write must not reuse it for a new card. */
+static void testdupdelete( int *status ) {
+   AstFitsChan *fc;
+   AstZoomMap *zm;
+   char card[ 81 ];
+   int nzoom;
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, "Encoding=NATIVE" );
+   astPutFits( fc, "ZOOM_A  = 1", 0 );
+   astPutFits( fc, "ZOOM_A  = 2", 0 );
+   astClear( fc, "Card" );
+   astDelFits( fc );
+   zm = astZoomMap( 2, 2.0, " " );
+   astWrite( fc, zm );
+
+   nzoom = 0;
+   astClear( fc, "Card" );
+   while( astFindFits( fc, "ZOOM_A", card, 1 ) ) nzoom++;
+   if( astOK && nzoom != 1 ) {
+      stopit( 1005, "a NATIVE write reused the keyword of a remaining card",
+              status );
+   }
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1005, "deleting a duplicate keyword raised an error", status );
+   }
+   zm = astAnnul( zm );
+   fc = astAnnul( fc );
+}
+
+/* Only FITS-WCS writes SIP coefficients, so a FrameSet read from a SIP
+   header and written with another encoding must not be given "-SIP"
+   CTYPE values. */
+static void testsipencoding( int *status ) {
+   AstFitsChan *in, *out;
+   AstObject *obj;
+   char *ctype;
+   const char *cards[] = {
+      "NAXIS   = 2", "NAXIS1  = 256", "NAXIS2  = 256",
+      "CTYPE1  = 'RA---TAN-SIP'", "CTYPE2  = 'DEC--TAN-SIP'",
+      "CRVAL1  = 202.48", "CRVAL2  = 47.17", "CRPIX1  = 128.0",
+      "CRPIX2  = 128.0", "CD1_1   = 0.00025", "CD1_2   = 0.00023",
+      "CD2_1   = 0.00023", "CD2_2   = -0.00025", "A_ORDER = 2",
+      "A_0_2   = 2.0E-5", "A_1_1   = -1.5E-5", "A_2_0   = 1.0E-5",
+      "B_ORDER = 2", "B_0_2   = -1.0E-5", "B_1_1   = 2.0E-5",
+      "B_2_0   = 1.5E-5", NULL };
+   int i;
+
+   if( *status != 0 ) return;
+   in = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+   for( i = 0; cards[ i ]; i++ ) astPutFits( in, cards[ i ], 0 );
+   astClear( in, "Card" );
+   obj = astRead( in );
+
+   out = astFitsChan( NULL, NULL, "Encoding=FITS-PC" );
+   if( obj && astWrite( out, obj ) ) {
+      astClear( out, "Card" );
+      if( astGetFitsS( out, "CTYPE1", &ctype ) && strstr( ctype, "-SIP" ) ) {
+         stopit( 1006, "a FITS-PC header was given a -SIP CTYPE", status );
+      }
+   }
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1006, "writing a SIP FrameSet as FITS-PC raised an error",
+              status );
+   }
+   if( obj ) obj = astAnnul( obj );
+   out = astAnnul( out );
+   in = astAnnul( in );
+}
+
+/* A value formatted with one leading space and no decimal point is given
+   one; a negative value must keep its sign when that is done. */
+static void testfloatsign( int *status ) {
+   AstFitsChan *fc;
+   char card[ 81 ];
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, "FitsDigits=18" );
+   astSetFitsF( fc, "NEG", -123456789012345678.0, NULL, 0 );
+   astClear( fc, "Card" );
+   if( astFindFits( fc, "NEG", card, 0 ) &&
+       !strstr( card, "-123456789012345680." ) ) {
+      stopit( 1007, "a negative value lost its sign", status );
+   }
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1007, "formatting a negative value raised an error", status );
+   }
+   fc = astAnnul( fc );
+}
+
+static void testeclipticequinox( int *status ) {
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   const char *cards[] = { "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100",
+                           "CRPIX1  = 50", "CRPIX2  = 50", "CRVAL1  = 10",
+                           "CRVAL2  = 20", "CDELT1  = -0.001",
+                           "CDELT2  = 0.001", "CTYPE1  = 'ELON-TAN'",
+                           "CTYPE2  = 'ELAT-TAN'", "EQUINOX = 1950.0", NULL };
+   int i;
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+   for( i = 0; cards[ i ]; i++ ) astPutFits( fc, cards[ i ], 0 );
+   astClear( fc, "Card" );
+   fs = astRead( fc );
+   if( !fs ) {
+      stopit( 1008, "an ecliptic header could not be read", status );
+   } else if( !astTest( fs, "Equinox" ) ||
+              fabs( astGetD( fs, "Equinox" ) - 1950.0 ) > 1.0E-6 ) {
+      stopit( 1008, "the EQUINOX of an ecliptic header was ignored", status );
+   }
+   if( fs ) {
+      fc = astAnnul( fc );
+      fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+      if( astWrite( fc, fs ) != 1 ) {
+         stopit( 1009, "an ecliptic FrameSet could not be written", status );
+      } else {
+         double eq = 0.0;
+         astClear( fc, "Card" );
+         if( !astGetFitsF( fc, "EQUINOX", &eq ) ||
+             fabs( eq - 1950.0 ) > 1.0E-6 ) {
+            stopit( 1009, "the EQUINOX of an ecliptic SkyFrame was not "
+                    "written as an epoch", status );
+         }
+      }
+      fs = astAnnul( fs );
+   }
+   fc = astAnnul( fc );
+}
+
+static void testpaddedtimesys( int *status ) {
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   const char *cards[] = { "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100",
+                           "CRPIX1  = 50", "CRPIX2  = 50", "CRVAL1  = 10",
+                           "CRVAL2  = 20", "CDELT1  = -0.001",
+                           "CDELT2  = 0.001", "CTYPE1  = 'RA---TAN'",
+                           "CTYPE2  = 'DEC--TAN'", "RADESYS = 'ICRS'",
+                           "MJD-OBS = 55000.0", "TIMESYS = 'TAI     '", NULL };
+   double mjd = 0.0;
+   int i;
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+   for( i = 0; cards[ i ]; i++ ) astPutFits( fc, cards[ i ], 0 );
+   astClear( fc, "Card" );
+   fs = astRead( fc );
+   if( !fs ) {
+      stopit( 1010, "a header with a padded TIMESYS could not be read", status );
+   } else {
+      if( astWrite( fc, fs ) != 1 ) {
+         stopit( 1010, "a FrameSet could not be written back", status );
+      } else {
+         astClear( fc, "Card" );
+         if( !astGetFitsF( fc, "MJD-OBS", &mjd ) ||
+             fabs( mjd - 55000.0 ) > 1.0E-9 ) {
+            stopit( 1010, "MJD-OBS was not written in the timescale a padded "
+                    "TIMESYS names", status );
+         }
+      }
+      fs = astAnnul( fs );
+   }
+   fc = astAnnul( fc );
+}
+
+static void testemptykeepsattributes( int *status ) {
+   AstFitsChan *fc;
+   const char *what[] = { "astEmptyFits", "astPutCards", "astWriteFits" };
+   char msg[ 100 ];
+   int i;
+
+   if( *status != 0 ) return;
+   for( i = 0; i < 3 && *status == 0; i++ ) {
+      fc = astFitsChan( NULL, NULL, "Warnings=BadKeyName,FitsAxisOrder=<copy>" );
+      astPutFits( fc, "A       = 1", 0 );
+      if( i == 0 ) {
+         astEmptyFits( fc );
+      } else if( i == 1 ) {
+         astPutCards( fc, "B       = 2" );
+      } else {
+         astWriteFits( fc );
+      }
+      if( !astTest( fc, "Warnings" ) ||
+          strcmp( astGetC( fc, "Warnings" ), "BadKeyName" ) ) {
+         snprintf( msg, sizeof msg, "%s cleared the Warnings attribute", what[ i ] );
+         stopit( 1070, msg, status );
+      } else if( !astTest( fc, "FitsAxisOrder" ) ||
+                 strcmp( astGetC( fc, "FitsAxisOrder" ), "<copy>" ) ) {
+         snprintf( msg, sizeof msg, "%s cleared the FitsAxisOrder attribute", what[ i ] );
+         stopit( 1070, msg, status );
+      }
+      fc = astAnnul( fc );
+   }
+}
+
+/* Check that astRemoveTables with a blank key removes every table. */
+static void testremovealltables( int *status ) {
+   AstFitsChan *fc;
+   AstFitsTable *ft;
+   AstKeyMap *tables;
+   const char *names[] = { "A", "B", "C", "D", "E" };
+   int i;
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, " " );
+   ft = astFitsTable( NULL, " " );
+   for( i = 0; i < 5; i++ ) astPutTable( fc, ft, names[ i ] );
+   ft = astAnnul( ft );
+   astRemoveTables( fc, " " );
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1080, "astRemoveTables reported an error removing every table",
+              status );
+   } else {
+      tables = astGetTables( fc );
+      if( tables ) {
+         stopit( 1081, "astRemoveTables left tables in the FitsChan", status );
+         tables = astAnnul( tables );
+      }
+   }
+   fc = astAnnul( fc );
+}
+
+/* Check that a FrameSet whose celestial longitude, but not latitude, can be
+   described by a look-up table is not written as -TAB, without error. */
+static void testtabonecelestial( int *status ) {
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   AstFrame *wcs;
+   AstMapping *map;
+   double lut[ 5 ] = { 0.1, 0.11, 0.13, 0.16, 0.2 };
+   double mat[ 4 ] = { 0.001, 0.0001, 0.0, 1.0e6 };
+   double shift[ 2 ] = { -0.5, 1.0e9 };
+   int nobj;
+
+   if( *status != 0 ) return;
+   wcs = (AstFrame *) astCmpFrame( astSkyFrame( " " ),
+                                   astSpecFrame( "System=FREQ,Unit=Hz" ), " " );
+   map = (AstMapping *) astCmpMap( astLutMap( 5, lut, 1.0, 1.0, " " ),
+                                   astCmpMap( astMatrixMap( 2, 2, 0, mat, " " ),
+                                              astShiftMap( 2, shift, " " ),
+                                              1, " " ), 0, " " );
+   fs = astFrameSet( astFrame( 3, "Domain=GRID" ), " " );
+   astAddFrame( fs, AST__BASE, map, wcs );
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS,TabOK=1" );
+   astPutFits( fc, "NAXIS1  = 5", 0 );
+   astPutFits( fc, "NAXIS2  = 5", 0 );
+   astPutFits( fc, "NAXIS3  = 5", 0 );
+   nobj = astWrite( fc, fs );
+   if( !astOK ) {
+      astClearStatus;
+      stopit( 1082, "astWrite reported an error for a celestial axis pair "
+              "of which only one is tabular", status );
+   } else if( nobj != 0 ) {
+      stopit( 1083, "astWrite wrote a celestial axis pair of which only one "
+              "is tabular", status );
+   }
+   fc = astAnnul( fc );
+   fs = astAnnul( fs );
+}
+
+/* Check that a non-spectral axis written as -TAB reads back to the same
+   coordinates: the first and last pixels, which are entries in the look-up
+   table, taken to voltage by the original FrameSet come back to the same
+   pixels through the one read. */
+static void testtabotheraxis( int *status ) {
+   AstFitsChan *fc;
+   AstFrameSet *fs, *fs2;
+   const char *fwd[] = { "y=1/(x*x)" }, *inv[] = { "x=1/sqrt(y)" };
+   double x[ 2 ] = { 1.0, 100.0 }, y[ 2 ], y2[ 2 ];
+   int i;
+
+   if( *status != 0 ) return;
+   fs = astFrameSet( astFrame( 1, "Domain=GRID" ), " " );
+   astAddFrame( fs, AST__BASE, astMathMap( 1, 1, 1, fwd, 1, inv, " " ),
+                astFrame( 1, "domain=voltage,unit=V" ) );
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS,TabOK=1" );
+   astPutFits( fc, "NAXIS   = 1", 0 );
+   astPutFits( fc, "NAXIS1  = 100", 0 );
+   if( astWrite( fc, fs ) != 1 ) {
+      stopit( 1084, "astWrite did not write a -TAB voltage axis", status );
+   } else {
+      astClear( fc, "Card" );
+      fs2 = astRead( fc );
+      if( !fs2 ) {
+         stopit( 1085, "astRead did not read a -TAB voltage axis", status );
+      } else {
+         astTran1( fs, 2, x, 1, y );
+         astTran1( fs2, 2, y, 0, y2 );
+         for( i = 0; i < 2; i++ ) {
+            if( fabs( y2[ i ] - x[ i ] ) > 1.0e-6 ) {
+               stopit( 1086, "a -TAB voltage axis read back to other values",
+                       status );
+               break;
+            }
+         }
+         fs2 = astAnnul( fs2 );
+      }
+   }
+   fc = astAnnul( fc );
+   fs = astAnnul( fs );
+}
+
+/* Check that a header with a non-spectral "-LOG" axis reads, both with a
+   non-zero CRVAL, which gives a logarithmic axis, and with a zero CRVAL,
+   which has no logarithmic form and so gives a linear one. */
+static void testotherlogaxis( int *status ) {
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   double x = 3.0, y;
+   int i;
+   const char *crval[] = { "CRVAL1  = 10", "CRVAL1  = 0" };
+   const double want[] = { 10.0*exp( 4.0/10.0 ), 4.0 };
+
+   if( *status != 0 ) return;
+   for( i = 0; i < 2; i++ ) {
+      fc = astFitsChan( NULL, NULL, " " );
+      astPutFits( fc, "NAXIS   = 1", 0 );
+      astPutFits( fc, "CRPIX1  = 1", 0 );
+      astPutFits( fc, crval[ i ], 0 );
+      astPutFits( fc, "CDELT1  = 2", 0 );
+      astPutFits( fc, "CTYPE1  = 'XXXX-LOG'", 0 );
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+      if( !fs ) {
+         stopit( 1087, "astRead did not read a non-spectral -LOG axis",
+                 status );
+      } else {
+         astTran1( fs, 1, &x, 1, &y );
+         if( fabs( y - want[ i ] ) > 1.0e-10 ) {
+            stopit( 1088, "a non-spectral -LOG axis read to other values",
+                    status );
+         }
+         fs = astAnnul( fs );
+      }
+      fc = astAnnul( fc );
+   }
+}
+
+/* Read a header given as a NULL terminated list of cards, returning the
+   FrameSet and, in "fc", the FitsChan it was read from. */
+static AstFrameSet *readcards( const char *const *cards, AstFitsChan **fc ) {
+   int i;
+
+   *fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS,Warnings=BadUnit" );
+   for( i = 0; cards[ i ]; i++ ) astPutFits( *fc, cards[ i ], 0 );
+   astClear( *fc, "Card" );
+   return astRead( *fc );
+}
+
+/* Check that two FrameSets put three pixels at the same sky positions.
+   The last three arguments give the number of axes and the zero-based
+   indices of the longitude and latitude axes. */
+static void samesky( AstFrameSet *fs, AstFrameSet *ref, const char *what,
+                     int naxis, int ilon, int ilat, int *status ) {
+   const double pix[ 3 ][ 2 ] = { { 1, 1 }, { 50, 50 }, { 100, 20 } };
+   char msg[ 160 ];
+   double in[ 3 ];
+   double out[ 3 ];
+   double want[ 3 ];
+   int i;
+
+   for( i = 0; i < 3 && *status == 0; i++ ) {
+      in[ 0 ] = in[ 1 ] = in[ 2 ] = 1.0;
+      in[ ilon ] = pix[ i ][ 0 ];
+      in[ ilat ] = pix[ i ][ 1 ];
+      astTranN( fs, 1, naxis, 1, in, 1, naxis, 1, out );
+      astTranN( ref, 1, naxis, 1, in, 1, naxis, 1, want );
+      if( !astOK || !( fabs( out[ ilon ] - want[ ilon ] ) <= 1.0E-13 ) ||
+          !( fabs( out[ ilat ] - want[ ilat ] ) <= 1.0E-13 ) ) {
+         snprintf( msg, sizeof msg,
+                   "%s: pixel %d is at (%.15g,%.15g), not (%.15g,%.15g)",
+                   what, i, out[ ilon ], out[ ilat ], want[ ilon ],
+                   want[ ilat ] );
+         stopit( 1111, msg, status );
+      }
+   }
+}
+
+/* Make the alternate description "A" the current Frame, returning zero if
+   there is none. */
+static int selectalternate( AstFrameSet *fs, int *status ) {
+   int i;
+
+   for( i = astGetI( fs, "Nframe" ); i > 1; i-- ) {
+      if( !strcmp( astGetC( astGetFrame( fs, i ), "Ident" ), "A" ) ) {
+         astSetI( fs, "Current", i );
+         return 1;
+      }
+   }
+   stopit( 1113, "the alternate description was not read", status );
+   return 0;
+}
+
+/* Check that the CUNIT keywords of celestial axes are honoured. */
+static void testcelestialunits( int *status ) {
+#define SIZE "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100", \
+             "CRPIX1  = 50", "CRPIX2  = 50", "RADESYS = 'ICRS'"
+#define TAN "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'"
+#define DEG "CRVAL1  = 10", "CRVAL2  = 20", "CDELT1  = -0.001", \
+            "CDELT2  = 0.001"
+#define ARCSEC "CRVAL1  = 36000", "CRVAL2  = 72000", "CDELT1  = -3.6", \
+               "CDELT2  = 3.6", "CUNIT1  = 'arcsec'", "CUNIT2  = 'arcsec'"
+   static const char *degrees[] = { SIZE, TAN, DEG, NULL };
+   static const char *arcsec[] = { SIZE, TAN, ARCSEC, NULL };
+   static const char *arcmin[] = { SIZE, TAN, "CRVAL1  = 600",
+      "CRVAL2  = 1200", "CD1_1   = -0.06", "CD2_2   = 0.06",
+      "CUNIT1  = 'arcmin'", "CUNIT2  = 'arcmin'", NULL };
+   static const char *mixed[] = { SIZE, TAN, "CRVAL1  = 10",
+      "CRVAL2  = 72000", "CDELT1  = -0.001", "CDELT2  = 3.6",
+      "CUNIT2  = 'arcsec'", NULL };
+   static const char *spelt[] = { SIZE, TAN, DEG, "CUNIT1  = 'DEGREES'",
+      "CUNIT2  = 'DEGREES'", NULL };
+   static const char *unknown[] = { SIZE, TAN, DEG, "CUNIT1  = 'furlong'",
+                                    NULL };
+   static const char *nonlinear[] = { SIZE, TAN, DEG, "CUNIT2  = 'log(deg)'",
+                                      NULL };
+   static const char *empty[] = { SIZE, TAN, DEG, "CUNIT1  = ''", NULL };
+   static const char *novalue[] = { SIZE, TAN, DEG, "CUNIT1  =", NULL };
+/* Projections whose translation on reading uses CRVAL or CDELT. The CAR
+   reference pixel is far enough outside the image for a CDELT taken to be
+   in degrees to move it by a whole turn. */
+   static const char *ncp[] = { SIZE, "CTYPE1  = 'RA---NCP'",
+      "CTYPE2  = 'DEC--NCP'", DEG, NULL };
+   static const char *ncpsec[] = { SIZE, "CTYPE1  = 'RA---NCP'",
+      "CTYPE2  = 'DEC--NCP'", ARCSEC, NULL };
+   static const char *ncpempty[] = { SIZE, "CTYPE1  = 'RA---NCP'",
+      "CTYPE2  = 'DEC--NCP'", DEG, "CUNIT1  = ''", "CUNIT2  = ''", NULL };
+   static const char *gls[] = { SIZE, "CTYPE1  = 'RA---GLS'",
+      "CTYPE2  = 'DEC--GLS'", DEG, NULL };
+   static const char *glssec[] = { SIZE, "CTYPE1  = 'RA---GLS'",
+      "CTYPE2  = 'DEC--GLS'", ARCSEC, NULL };
+   static const char *car[] = { "NAXIS   = 2", "NAXIS1  = 100",
+      "NAXIS2  = 100", "CRPIX1  = -1000", "CRPIX2  = 50",
+      "CTYPE1  = 'GLON-CAR'", "CTYPE2  = 'GLAT-CAR'", DEG, NULL };
+   static const char *carsec[] = { "NAXIS   = 2", "NAXIS1  = 100",
+      "NAXIS2  = 100", "CRPIX1  = -1000", "CRPIX2  = 50",
+      "CTYPE1  = 'GLON-CAR'", "CTYPE2  = 'GLAT-CAR'", ARCSEC, NULL };
+   static const char *crota[] = { SIZE, TAN, DEG, "CROTA2  = 30", NULL };
+   static const char *crotamixed[] = { SIZE, TAN, "CRVAL1  = 10",
+      "CRVAL2  = 72000", "CDELT1  = -0.001", "CDELT2  = 3.6",
+      "CUNIT2  = 'arcsec'", "CROTA2  = 30", NULL };
+   static const struct { const char *what; const char **cards;
+                         const char **ref; int nwarn; } rows[] = {
+      { "arcsec", arcsec, degrees, 0 },
+      { "arcmin CD matrix", arcmin, degrees, 0 },
+      { "arcsec latitude", mixed, degrees, 0 },
+      { "DEGREES", spelt, degrees, 0 },
+      { "furlong", unknown, degrees, 1 },
+      { "log(deg)", nonlinear, degrees, 1 },
+      { "empty CUNIT", empty, degrees, 0 },
+      { "empty CUNIT with NCP", ncpempty, ncp, 0 },
+      { "NCP in arcsec", ncpsec, ncp, 0 },
+      { "GLS in arcsec", glssec, gls, 0 },
+      { "CAR in arcsec", carsec, car, 0 },
+      { "CROTA with mixed units", crotamixed, crota, 0 } };
+   static const char *alternate[] = { SIZE, TAN, DEG,
+      "CRPIX1A = 50", "CRPIX2A = 50", "CTYPE1A = 'RA---TAN'",
+      "CTYPE2A = 'DEC--TAN'", "CRVAL1A = 36000", "CRVAL2A = 72000",
+      "CDELT1A = -3.6", "CDELT2A = 3.6", "CUNIT1A = 'arcsec'",
+      "CUNIT2A = 'arcsec'", NULL };
+#define CUBE "NAXIS   = 3", "NAXIS1  = 100", "NAXIS2  = 10", \
+             "NAXIS3  = 100", "CRPIX1  = 50", "CRPIX2  = 1", \
+             "CRPIX3  = 50", "CTYPE1  = 'DEC--TAN'", "CTYPE2  = 'WAVE'", \
+             "CTYPE3  = 'RA---TAN'", "CRVAL2  = 5.0E-7", \
+             "CDELT2  = 1.0E-9", "CUNIT2  = 'm'", "RADESYS = 'ICRS'"
+   static const char *cube[] = { CUBE, "CRVAL1  = 20", "CDELT1  = 0.001",
+      "CRVAL3  = 10", "CDELT3  = -0.001", NULL };
+   static const char *cubesec[] = { CUBE, "CRVAL1  = 72000",
+      "CDELT1  = 3.6", "CRVAL3  = 36000", "CDELT3  = -3.6",
+      "CUNIT1  = 'arcsec'", "CUNIT3  = 'arcsec'", NULL };
+#undef SIZE
+#undef TAN
+#undef DEG
+#undef ARCSEC
+#undef CUBE
+   AstFitsChan *fc;
+   AstFitsChan *fcref;
+   AstFrameSet *fs;
+   AstFrameSet *ref;
+   AstKeyMap *warnings;
+   char card[ 81 ];
+   char msg[ 160 ];
+   int i;
+   int nwarn;
+
+   if( *status != 0 ) return;
+   astBegin;
+
+   for( i = 0; i < (int)( sizeof rows / sizeof rows[ 0 ] ) &&
+               *status == 0; i++ ) {
+      fs = readcards( rows[ i ].cards, &fc );
+      ref = readcards( rows[ i ].ref, &fcref );
+      if( !fs || !ref ) {
+         snprintf( msg, sizeof msg, "%s: header could not be read",
+                   rows[ i ].what );
+         stopit( 1110, msg, status );
+      } else {
+         warnings = astWarnings( fc );
+         nwarn = warnings ? astMapSize( warnings ) : 0;
+         if( nwarn != rows[ i ].nwarn ) {
+            snprintf( msg, sizeof msg, "%s: %d warnings, not %d",
+                      rows[ i ].what, nwarn, rows[ i ].nwarn );
+            stopit( 1112, msg, status );
+         }
+         samesky( fs, ref, rows[ i ].what, 2, 0, 1, status );
+      }
+   }
+
+/* A CUNIT card with no value is an error. */
+   if( *status == 0 ) {
+      fs = readcards( novalue, &fc );
+      if( fs || astStatus != AST__FUNDEF ) {
+         astClearStatus;
+         stopit( 1119, "a CUNIT card with no value was not reported as "
+                 "undefined", status );
+      } else {
+         astClearStatus;
+      }
+   }
+
+/* The warning is given by a FitsChan whose Warnings attribute is unset. */
+   if( *status == 0 ) {
+      fc = astFitsChan( NULL, NULL, " " );
+      for( i = 0; unknown[ i ]; i++ ) astPutFits( fc, unknown[ i ], 0 );
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+      astClear( fc, "Card" );
+/* Blank ASTWARN cards surround the text of each warning. */
+      nwarn = 0;
+      while( astFindFits( fc, "ASTWARN", card, 1 ) ) {
+         if( strstr( card, "furlong" ) ) nwarn++;
+      }
+      if( !fs || nwarn != 1 ) {
+         stopit( 1120, "CUNIT='furlong' did not give one ASTWARN card of text",
+                 status );
+      }
+   }
+
+/* Both the primary and an alternate description. */
+   fs = readcards( alternate, &fc );
+   ref = readcards( degrees, &fcref );
+   if( *status == 0 ) {
+      if( !fs || !ref ) {
+         stopit( 1110, "the alternate header could not be read", status );
+      } else {
+         samesky( fs, ref, "primary beside alternate", 2, 0, 1, status );
+         if( selectalternate( fs, status ) ) {
+            samesky( fs, ref, "alternate", 2, 0, 1, status );
+         }
+      }
+   }
+
+/* Celestial axes which are not adjacent, nor in the usual order. */
+   fs = readcards( cubesec, &fc );
+   ref = readcards( cube, &fcref );
+   if( *status == 0 ) {
+      if( !fs || !ref ) {
+         stopit( 1110, "the cube header could not be read", status );
+      } else {
+         samesky( fs, ref, "latitude, wavelength, longitude", 3, 2, 0, status );
+      }
+   }
+
+/* A header written back must not mix the new values, in degrees, with the
+   old units. */
+   fs = readcards( arcsec, &fc );
+   ref = readcards( degrees, &fcref );
+   if( *status == 0 ) {
+      astClear( fc, "Card" );
+      if( astWrite( fc, fs ) != 1 ) {
+         stopit( 1114, "the arcsec FrameSet could not be written", status );
+      } else {
+         astClear( fc, "Card" );
+         while( astFindFits( fc, "%f", card, 1 ) ) {
+            if( !strncmp( card, "CUNIT", 5 ) && strstr( card, "arcsec" ) ) {
+               stopit( 1115, "an arcsec CUNIT card was left in the header",
+                       status );
+            }
+         }
+         astClear( fc, "Card" );
+         fs = astRead( fc );
+         if( !fs ) {
+            stopit( 1116, "the written header could not be read", status );
+         } else {
+            samesky( fs, ref, "written back", 2, 0, 1, status );
+         }
+      }
+   }
+
+/* The same for a header with an alternate description. */
+   fs = readcards( alternate, &fc );
+   if( *status == 0 && fs ) {
+      astClear( fc, "Card" );
+      if( astWrite( fc, fs ) != 1 ) {
+         stopit( 1121, "the alternate FrameSet could not be written", status );
+      } else {
+         astClear( fc, "Card" );
+         while( astFindFits( fc, "%f", card, 1 ) ) {
+            if( !strncmp( card, "CUNIT", 5 ) && strstr( card, "arcsec" ) ) {
+               stopit( 1122, "an arcsec CUNIT card was left beside an "
+                       "alternate", status );
+            }
+         }
+         astClear( fc, "Card" );
+         fs = astRead( fc );
+         if( !fs ) {
+            stopit( 1123, "the written alternate could not be read", status );
+         } else {
+            samesky( fs, ref, "alternate written back, primary", 2, 0, 1,
+                     status );
+            if( selectalternate( fs, status ) ) {
+               samesky( fs, ref, "alternate written back", 2, 0, 1, status );
+            }
+         }
+      }
+   }
+
+   astEnd;
+}
+
+/* Check that CUNIT, which describes the look-up table of a -TAB axis, does
+   not rescale the values that index the table. */
+static void testtabunits( int *status ) {
+   const double lon[] = { 0.10, 0.11, 0.13, 0.16, 0.20 };
+   const double lat[] = { 0.30, 0.31, 0.33, 0.36, 0.40 };
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   AstFrameSet *fs1;
+   AstFrameSet *fs2;
+   AstMapping *map;
+   char card[ 81 ];
+
+   if( *status != 0 ) return;
+   astBegin;
+   map = (AstMapping *) astCmpMap( astLutMap( 5, lon, 1.0, 1.0, " " ),
+                                   astLutMap( 5, lat, 1.0, 1.0, " " ), 0, " " );
+   fs = astFrameSet( astFrame( 2, "Domain=GRID" ), " " );
+   astAddFrame( fs, AST__BASE, map, astSkyFrame( " " ) );
+   fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS,TabOK=1" );
+   astPutFits( fc, "NAXIS1  = 5", 0 );
+   astPutFits( fc, "NAXIS2  = 5", 0 );
+   if( astWrite( fc, fs ) != 1 ) {
+      stopit( 1117, "a -TAB celestial axis pair was not written", status );
+   } else {
+      astClear( fc, "Card" );
+      fs1 = astRead( fc );
+      astClear( fc, "Card" );
+      astWrite( fc, fs );
+      astSetFitsS( fc, "CUNIT1", "arcsec", NULL, 1 );
+      astSetFitsS( fc, "CUNIT2", "arcsec", NULL, 1 );
+      astClear( fc, "Card" );
+      fs2 = astRead( fc );
+      if( !fs1 || !fs2 ) {
+         stopit( 1118, "a -TAB celestial header could not be read", status );
+      } else {
+         samesky( fs2, fs1, "-TAB with CUNIT", 2, 0, 1, status );
+      }
+
+/* A CROTA rotation, which is read only in the absence of a PC or CD
+   matrix, uses the ratio of the CDELT values. */
+      astClear( fc, "Card" );
+      astWrite( fc, fs );
+      astClear( fc, "Card" );
+      while( astFindFits( fc, "PC%1d_%1d", card, 0 ) ) astDelFits( fc );
+      astSetFitsF( fc, "CROTA2", 30.0, NULL, 1 );
+      astClear( fc, "Card" );
+      fs1 = astRead( fc );
+      astClear( fc, "Card" );
+      astWrite( fc, fs );
+      astClear( fc, "Card" );
+      while( astFindFits( fc, "PC%1d_%1d", card, 0 ) ) astDelFits( fc );
+      astSetFitsF( fc, "CROTA2", 30.0, NULL, 1 );
+      astSetFitsS( fc, "CUNIT2", "arcsec", NULL, 1 );
+      astClear( fc, "Card" );
+      fs2 = astRead( fc );
+      if( !fs1 || !fs2 ) {
+         stopit( 1124, "a -TAB header with CROTA could not be read", status );
+      } else {
+         samesky( fs2, fs1, "-TAB with CROTA", 2, 0, 1, status );
+      }
+   }
+   astEnd;
+}
+
+/* Put the cards of a NULL terminated list into a FitsChan and rewind it. */
+static void putcards( AstFitsChan *fc, const char *const *cards ) {
+   int i;
+
+   for( i = 0; cards[ i ]; i++ ) astPutFits( fc, cards[ i ], 0 );
+   astClear( fc, "Card" );
+}
+
+/* Write "fs" into "fc", and check that the header written reads back to the
+   same sky positions, for the primary description and, if "alt" is set,
+   for the alternate. */
+static void writeover( AstFitsChan *fc, AstFrameSet *fs, const char *what,
+                       int alt, int naxis, int ilon, int ilat, int *status ) {
+   AstFrameSet *back;
+   char msg[ 160 ];
+
+   astClear( fc, "Card" );
+   if( astWrite( fc, fs ) != 1 ) {
+      snprintf( msg, sizeof msg, "%s: could not be written", what );
+      stopit( 1125, msg, status );
+      return;
+   }
+   astClear( fc, "Card" );
+   back = astRead( fc );
+   if( !back ) {
+      snprintf( msg, sizeof msg, "%s: could not be read back", what );
+      stopit( 1126, msg, status );
+      return;
+   }
+   samesky( back, fs, what, naxis, ilon, ilat, status );
+   if( alt && selectalternate( back, status ) ) {
+      samesky( back, fs, what, naxis, ilon, ilat, status );
+   }
+}
+
+/* Check that a header written over one which has not been read does not
+   leave the units of the old header beside values in degrees. */
+static void testunitsoverwritten( int *status ) {
+   static const char *encodings[] = { "FITS-WCS", "FITS-PC", "FITS-IRAF",
+                                      "FITS-AIPS", "FITS-AIPS++" };
+#define IMAGE "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100", \
+              "CRPIX1  = 50", "CRPIX2  = 50", "CTYPE1  = 'RA---TAN'", \
+              "CTYPE2  = 'DEC--TAN'", "EQUINOX = 2000.0"
+   static const char *degrees[] = { IMAGE, "CRVAL1  = 10", "CRVAL2  = 20",
+      "CDELT1  = -0.001", "CDELT2  = 0.001", NULL };
+   static const char *arcsec[] = { IMAGE, "CRVAL1  = 36000",
+      "CRVAL2  = 72000", "CDELT1  = -3.6", "CDELT2  = 3.6",
+      "CUNIT1  = 'arcsec'", "CUNIT2  = 'arcsec'", NULL };
+   static const char *novalue[] = { IMAGE, "CRVAL1  = 36000",
+      "CRVAL2  = 72000", "CDELT1  = -3.6", "CDELT2  = 3.6",
+      "CUNIT1  =", "CUNIT2  =", NULL };
+/* FITS-PC writes an alternate only if it shares the primary equinox, so
+   the headers with alternates use ICRS, which has none. */
+#define ICRS "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100", \
+             "CRPIX1  = 50", "CRPIX2  = 50", "CTYPE1  = 'RA---TAN'", \
+             "CTYPE2  = 'DEC--TAN'", "RADESYS = 'ICRS'", "RADESYSA= 'ICRS'"
+   static const char *alternate[] = { ICRS, "CRVAL1  = 10", "CRVAL2  = 20",
+      "CDELT1  = -0.001", "CDELT2  = 0.001", "CRPIX1A = 50",
+      "CRPIX2A = 50", "CTYPE1A = 'RA---TAN'", "CTYPE2A = 'DEC--TAN'",
+      "CRVAL1A = 10", "CRVAL2A = 20", "CDELT1A = -0.001",
+      "CDELT2A = 0.001", NULL };
+   static const char *oldalternate[] = { ICRS, "CRPIX1A = 50",
+      "CRPIX2A = 50", "CTYPE1A = 'RA---TAN'", "CTYPE2A = 'DEC--TAN'",
+      "CRVAL1A = 36000", "CRVAL2A = 72000", "CDELT1A = -3.6",
+      "CDELT2A = 3.6", "CUNIT1A = 'arcsec'", "CUNIT2A = 'arcsec'", NULL };
+/* The names which FITS-PC gives to the units of an alternate. */
+   static const char *oldpcalternate[] = { ICRS, "C1NIT1  = 'arcsec'",
+      "C1NIT2  = 'arcsec'", NULL };
+#undef IMAGE
+#undef ICRS
+#define CLASSAXES "NAXIS1  = 1024", "NAXIS2  = 100", "NAXIS3  = 100", \
+      "CTYPE1  = 'FREQ'", "CTYPE2  = 'RA---TAN'", "CTYPE3  = 'DEC--TAN'", \
+      "CRVAL1  = 1.420405752E9", "CRPIX1  = 513.0", "CRPIX2  = 50.0", \
+      "CRPIX3  = 50.0", "CDELT1  = 1.0E6", "CUNIT1  = 'Hz'", \
+      "RESTFRQ = 1.420405752E9", "SPECSYS = 'BARYCENT'", \
+      "RADESYS = 'FK5'", "EQUINOX = 2000.0"
+   static const char *cube[] = { CLASSAXES, "CRVAL2  = 100.0",
+      "CRVAL3  = 45.0", "CDELT2  = -0.01", "CDELT3  = 0.01", NULL };
+   static const char *cubesec[] = { CLASSAXES, "CRVAL2  = 360000",
+      "CRVAL3  = 162000", "CDELT2  = -36", "CDELT3  = 36",
+      "CUNIT2  = 'arcsec'", "CUNIT3  = 'arcsec'", NULL };
+#undef CLASSAXES
+   static const struct { const char *what; const char **from;
+                         const char **over; int alt; } alts[] = {
+      { "FITS-WCS", alternate, oldalternate, 1 },
+      { "FITS-PC", alternate, oldalternate, 1 },
+      { "FITS-PC", alternate, oldpcalternate, 1 } };
+   AstFitsChan *fc;
+   AstFitsChan *fcfrom;
+   AstFrameSet *back;
+   AstFrameSet *fs;
+   char card[ 81 ];
+   char msg[ 160 ];
+   int i;
+
+   if( *status != 0 ) return;
+   astBegin;
+
+   fs = readcards( degrees, &fcfrom );
+   for( i = 0; i < 5 && *status == 0; i++ ) {
+      fc = astFitsChan( NULL, NULL, " " );
+      astSetC( fc, "Encoding", encodings[ i ] );
+      putcards( fc, arcsec );
+      snprintf( msg, sizeof msg, "%s over arcsec", encodings[ i ] );
+      writeover( fc, fs, msg, 0, 2, 0, 1, status );
+
+      fc = astFitsChan( NULL, NULL, " " );
+      astSetC( fc, "Encoding", encodings[ i ] );
+      putcards( fc, novalue );
+      snprintf( msg, sizeof msg, "%s over blank units", encodings[ i ] );
+      writeover( fc, fs, msg, 0, 2, 0, 1, status );
+
+/* Writing back to the FitsChan a header was read from does not bring back
+   the cards which were read. */
+      fc = astFitsChan( NULL, NULL, " " );
+      astSetC( fc, "Encoding", encodings[ i ] );
+      putcards( fc, arcsec );
+      back = astRead( fc );
+      astClear( fc, "Card" );
+      if( !back || astWrite( fc, back ) != 1 ) {
+         snprintf( msg, sizeof msg, "%s: could not be written back",
+                   encodings[ i ] );
+         stopit( 1128, msg, status );
+      }
+      astClear( fc, "Card" );
+      if( astFindFits( fc, "CUNIT%d", card, 0 ) ) {
+         snprintf( msg, sizeof msg, "%s brought back a CUNIT card",
+                   encodings[ i ] );
+         stopit( 1129, msg, status );
+      }
+
+/* No card is added to a header which had none. */
+      fc = astFitsChan( NULL, NULL, " " );
+      astSetC( fc, "Encoding", encodings[ i ] );
+      astWrite( fc, fs );
+      astClear( fc, "Card" );
+      if( astFindFits( fc, "CUNIT%d", card, 0 ) ) {
+         snprintf( msg, sizeof msg, "%s added a CUNIT card", encodings[ i ] );
+         stopit( 1127, msg, status );
+      }
+   }
+
+   for( i = 0; i < 3 && *status == 0; i++ ) {
+      fs = readcards( alts[ i ].from, &fcfrom );
+      fc = astFitsChan( NULL, NULL, " " );
+      astSetC( fc, "Encoding", alts[ i ].what );
+      putcards( fc, alts[ i ].over );
+      snprintf( msg, sizeof msg, "%s over an arcsec alternate (%d)",
+                alts[ i ].what, i );
+      writeover( fc, fs, msg, alts[ i ].alt, 2, 0, 1, status );
+   }
+
+   if( *status == 0 ) {
+      fs = readcards( cube, &fcfrom );
+      fc = astFitsChan( NULL, NULL, "Encoding=FITS-CLASS" );
+      putcards( fc, cubesec );
+      writeover( fc, fs, "FITS-CLASS over arcsec", 0, 3, 1, 2, status );
+   }
+
+   astEnd;
+}
+
+/* A Channel that writes to and reads from this list of lines. */
+static char dump_lines[ 100 ][ 200 ];
+static int dump_nline, dump_iline;
+
+static void dump_sink( const char *line ) {
+   if( dump_nline < 100 ) {
+      strncpy( dump_lines[ dump_nline ], line, 199 );
+      dump_lines[ dump_nline++ ][ 199 ] = 0;
+   }
+}
+
+static const char *dump_source( void ) {
+   return dump_iline < dump_nline ? dump_lines[ dump_iline++ ] : NULL;
+}
+
+/* Check that a FitsChan dumped to a Channel reads back with the given SipReplace
+   value, its 64 bit integer card values, and PolyTan and SipOK unset. */
+static void testdumpload( int sipreplace, int *status ) {
+   AstChannel *ch;
+   AstFitsChan *fc, *back;
+   int64_t kval;
+
+   if( *status != 0 ) return;
+   fc = astFitsChan( NULL, NULL, "SipReplace=%d", sipreplace );
+   astSetFitsK( fc, "BIGINT", 123456789012, NULL, 0 );
+   ch = astChannel( dump_source, dump_sink, " " );
+   dump_nline = dump_iline = 0;
+   astWrite( ch, fc );
+   back = astRead( ch );
+   if( !astOK ) astClearStatus;
+   if( !back ) {
+      stopit( 1071, "a FitsChan dump with SipReplace set was not read back", status );
+   } else if( !astTest( back, "SipReplace" ) ||
+              astGetI( back, "SipReplace" ) != sipreplace ) {
+      stopit( 1071, "SipReplace was not read back", status );
+   } else if( astTest( back, "PolyTan" ) ) {
+      stopit( 1071, "an unset PolyTan was read back set", status );
+   } else if( astTest( back, "SipOK" ) ) {
+      stopit( 1071, "an unset SipOK was read back set", status );
+   } else {
+      astClear( back, "Card" );
+      if( !astGetFitsK( back, "BIGINT", &kval ) || kval != 123456789012 ) {
+         stopit( 1071, "a 64 bit integer card value was not read back", status );
+      }
+   }
+   if( back ) back = astAnnul( back );
+   ch = astAnnul( ch );
+   fc = astAnnul( fc );
+}
+
+/* Put the cards of a 2-D header with the given projection and reference
+   position into a new FitsChan. "alt" is the version of that description. If
+   it is not a space, the primary description is a TAN projection with a
+   reference latitude of 20 degrees. */
+static AstFitsChan *glsheader( const char *prj, double crval1, double crval2,
+                               char alt, int *status ) {
+   static const char *const names[] = { "CRPIX1", "CRPIX2", "CDELT1", "CDELT2",
+                                        "CRVAL1", "CRVAL2" };
+   double vals[] = { 50.0, 40.0, -0.25, 0.25, crval1, 20.0 };
+   AstFitsChan *fc = astFitsChan( NULL, NULL, " " );
+   const char *code;
+   char buf[ 81 ];
+   char key[ 10 ];
+   int i, pass, npass;
+
+   astPutFits( fc, "NAXIS   = 2", 0 );
+   astPutFits( fc, "NAXIS1  = 100", 0 );
+   astPutFits( fc, "NAXIS2  = 80", 0 );
+   npass = ( alt == ' ' ) ? 1 : 2;
+   for( pass = 1; pass <= npass; pass++ ) {
+      code = ( pass == npass ) ? prj : "TAN";
+      if( pass == npass ) vals[ 5 ] = crval2;
+      for( i = 0; i < 2; i++ ) {
+         snprintf( key, sizeof( key ), "CTYPE%d%c", i + 1,
+                   ( pass == 1 ) ? ' ' : alt );
+         snprintf( buf, sizeof( buf ), "%-8s= '%s%s'", key,
+                   i ? "DEC--" : "RA---", code );
+         astPutFits( fc, buf, 0 );
+      }
+      for( i = 0; i < 6; i++ ) {
+         snprintf( key, sizeof( key ), "%s%c", names[ i ],
+                   ( pass == 1 ) ? ' ' : alt );
+         snprintf( buf, sizeof( buf ), "%-8s= %.17g", key, vals[ i ] );
+         astPutFits( fc, buf, 0 );
+      }
+   }
+   astPutFits( fc, "EQUINOX = 2000.0", 0 );
+   astClear( fc, "Card" );
+   return fc;
+}
+
+/* Report an error unless a FrameSet maps pixels to the sky as AIPS defines
+   the GLS projection: the declination is offset from the reference value by
+   "y", and the right ascension by "x/cos( dec )". */
+static void checkgls( int errnum, const char *text, AstFrameSet *fs,
+                      double crval1, double crval2, int *status ) {
+   const double dtor = 0.017453292519943295769;
+   double x, y, a, b, dec, ra, dra;
+
+   if( !astOK ) return;
+   if( !fs ) {
+      printf( "%s\n", text );
+      stopit( errnum, "GLS header could not be read", status );
+      return;
+   }
+   for( x = 1.0; x < 101.0; x += 33.0 ) {
+      for( y = 1.0; y < 81.0; y += 26.0 ) {
+         dec = crval2 + 0.25*( y - 40.0 );
+         ra = crval1 - 0.25*( x - 50.0 )/cos( dec*dtor );
+
+/* Skip pixels that are beyond a pole, or beyond the edge of the projection. */
+         if( fabs( dec ) > 90.0 || fabs( ra - crval1 ) > 180.0 ) continue;
+         astTran2( fs, 1, &x, &y, 1, &a, &b );
+         dra = ( a == AST__BAD ) ? 1.0 : remainder( a/dtor - ra, 360.0 );
+         if( b == AST__BAD || fabs( dra )*cos( dec*dtor ) > 1.0E-9 ||
+             fabs( b/dtor - dec ) > 1.0E-9 ) {
+            printf( "%s: CRVAL=(%g,%g) pixel (%g,%g) is at (%.10g,%.10g), not "
+                    "(%.10g,%.10g)\n", text, crval1, crval2, x, y, a/dtor, b/dtor, ra,
+                    dec );
+            stopit( errnum, "wrong GLS position", status );
+            return;
+         }
+      }
+   }
+}
+
+/* Encodings that can describe the SFL projection, of which AIPS GLS is a special
+   case. The first two call it SFL, and use GLS only for the AIPS projection.
+   The next two call it GLS. The last has only the AIPS projection. */
+static const char *const glsencs[] = { "FITS-WCS", "FITS-AIPS++", "FITS-PC",
+                                       "FITS-IRAF", "FITS-AIPS" };
+
+/* Check that a header with the AIPS GLS projection is read correctly, and that
+   the same positions are read back from each header that is written for it.
+   FITS-PC and FITS-IRAF can only describe it if the reference latitude is zero,
+   so nothing must be written otherwise. The encoding of each header is found
+   from its contents when it is read. */
+static void checkglsencs( int errbase, AstFitsChan *fc, double lon, double lat,
+                          int *status ) {
+   AstFitsChan *out;
+   AstFrameSet *fs;
+   int j, written;
+
+   fs = astRead( fc );
+   checkgls( errbase, "GLS", fs, lon, lat, status );
+   for( j = 0; fs && j < 5; j++ ) {
+      out = astFitsChan( NULL, NULL, "Encoding=%s", glsencs[ j ] );
+      astPutFits( out, "NAXIS   = 2", 0 );
+      astPutFits( out, "NAXIS1  = 100", 0 );
+      astPutFits( out, "NAXIS2  = 80", 0 );
+      written = astWrite( out, fs );
+      if( written != ( j < 2 || j == 4 || lat == 0.0 ) ) {
+         printf( "%s CRVAL=(%g,%g)\n", glsencs[ j ], lon, lat );
+         stopit( errbase + 1, written ? "GLS written for a different projection"
+                                      : "GLS FrameSet not written", status );
+      } else if( written ) {
+         astClear( out, "Card" );
+         astClear( out, "Encoding" );
+         checkgls( errbase + 2, glsencs[ j ], astRead( out ), lon, lat,
+                   status );
+      }
+   }
+}
+
+/* Report an error unless two FrameSets give the same positions for the pixels of
+   an image with the given dimensions. */
+static void checksame( int errnum, const char *text, AstFrameSet *fs1,
+                       AstFrameSet *fs2, int nx, int ny, int *status ) {
+   double a1, a2, b1, b2, x, y;
+
+   if( !astOK ) return;
+   for( x = 1.0; x <= nx; x += 33.0 ) {
+      for( y = 1.0; y <= ny; y += 26.0 ) {
+         a1 = b1 = a2 = b2 = AST__BAD;
+         if( fs1 ) astTran2( fs1, 1, &x, &y, 1, &a1, &b1 );
+         if( fs2 ) astTran2( fs2, 1, &x, &y, 1, &a2, &b2 );
+         if( a1 == AST__BAD || a2 == AST__BAD ||
+             fabs( sin( 0.5*( a2 - a1 ) )*cos( b1 ) ) > 1.0E-11 ||
+             fabs( b2 - b1 ) > 1.0E-11 ) {
+            printf( "%s: pixel (%g,%g) is at (%.10g,%.10g), not (%.10g,%.10g)\n",
+                    text, x, y, a2, b2, a1, b1 );
+            stopit( errnum, "wrong position", status );
+            return;
+         }
+      }
+   }
+}
+
+/* Software that describes the rotation of an image with CDi_j or PCiiijjj
+   keywords uses GLS as another name for the SFL projection, in which the
+   graticule is rotated unless the reference latitude is zero. IRAF defines it
+   so (in the file wfgls.x), as did the draft of FITS-WCS paper II which the
+   FITS-PC encoding follows. The AIPS convention has no such keywords. Check
+   that these headers are read as SFL, and that an SFL projection is written
+   with the code which each encoding uses, or is not written if FITS-AIPS cannot
+   describe it. A WcsMap can also have the type AST__GLS, which is another name
+   for AST__SFL. */
+static void testglssfl( int errbase, int *status ) {
+   static const double lats[] = { 0.0, 45.0, -33.7 };
+   static const char *const cards[][ 2 ] = {
+      { "CD1_1   = -0.25", "CD2_2   = 0.25" },
+      { "CD001001= -0.25", "CD002002= 0.25" },
+      { "PC001001= 1.0", "PC002002= 1.0" },
+      { "C1VAL1  = 10.0", "C1VAL2  = 20.0" }
+   };
+   AstFitsChan *fc, *out;
+   AstFrameSet *fs, *fs2, *fss[ 2 ];
+   char *cval, *dump, *type;
+   char text[ 80 ];
+   int gal, i, j, k, written;
+
+   for( i = 0; astOK && i < 6; i++ ) {
+      astBegin;
+
+/* Galactic coordinates need no keyword to say which equinox is used, and there
+   is then less in a header to show which encoding it has. */
+      gal = i % 2;
+      fc = glsheader( "SFL", 80.0, lats[ i/2 ], ' ', status );
+      if( gal ) {
+         astSetFitsS( fc, "CTYPE1", "GLON-SFL", " ", 1 );
+         astSetFitsS( fc, "CTYPE2", "GLAT-SFL", " ", 1 );
+         astClear( fc, "Card" );
+      }
+      fs = astRead( fc );
+
+/* Read the equivalent GLS headers. The last has the start of a secondary axis
+   description, as in the FITS-PC encoding. */
+      for( j = 0; j < 4; j++ ) {
+         fc = glsheader( "GLS", 80.0, lats[ i/2 ], ' ', status );
+         if( gal ) {
+            astSetFitsS( fc, "CTYPE1", "GLON-GLS", " ", 1 );
+            astSetFitsS( fc, "CTYPE2", "GLAT-GLS", " ", 1 );
+         }
+         astSetI( fc, "Card", astGetI( fc, "NCard" ) + 1 );
+         astPutFits( fc, cards[ j ][ 0 ], 0 );
+         astPutFits( fc, cards[ j ][ 1 ], 0 );
+         astClear( fc, "Card" );
+         snprintf( text, sizeof( text ), "GLS with %.8s, latitude %g%s",
+                   cards[ j ][ 0 ], lats[ i/2 ], gal ? ", Galactic" : "" );
+         checksame( errbase, text, fs, astRead( fc ), 100, 80, status );
+      }
+
+/* Make a copy in which the WcsMap has the type AST__GLS. */
+      fss[ 0 ] = fs;
+      fss[ 1 ] = NULL;
+      dump = fs ? astToString( fs ) : NULL;
+      type = dump ? strstr( dump, "Type = \"SFL\"" ) : NULL;
+      if( type ) {
+         memcpy( type + 8, "GLS", 3 );
+         fss[ 1 ] = astFromString( dump );
+      }
+      dump = astFree( dump );
+      if( !fss[ 1 ] ) {
+         stopit( errbase + 4, "no FrameSet with a GLS WcsMap", status );
+      }
+
+/* Write the SFL projection in each encoding, and read it back. */
+      for( k = 0; astOK && k < 10; k++ ) {
+         j = k % 5;
+         fs = fss[ k/5 ];
+         snprintf( text, sizeof( text ), "%s in %s, latitude %g%s",
+                   ( k < 5 ) ? "SFL" : "AST__GLS", glsencs[ j ],
+                   lats[ i/2 ], gal ? ", Galactic" : "" );
+         out = astFitsChan( NULL, NULL, "Encoding=%s", glsencs[ j ] );
+         astPutFits( out, "NAXIS   = 2", 0 );
+         astPutFits( out, "NAXIS1  = 100", 0 );
+         astPutFits( out, "NAXIS2  = 80", 0 );
+         written = astWrite( out, fs );
+         if( written != ( j < 4 || lats[ i/2 ] == 0.0 ) ) {
+            printf( "%s\n", text );
+            stopit( errbase + 1, written ? "SFL written for a different projection"
+                                         : "SFL FrameSet not written", status );
+         } else if( written ) {
+            astClear( out, "Card" );
+            if( !astGetFitsS( out, "CTYPE1", &cval ) || strlen( cval ) < 8 ||
+                strncmp( cval + 5, ( j < 2 ) ? "SFL" : "GLS", 3 ) ) {
+               printf( "%s\n", text );
+               stopit( errbase + 2, "wrong projection code", status );
+            }
+            astClear( out, "Card" );
+            astClear( out, "Encoding" );
+            fs2 = astRead( out );
+            checksame( errbase + 3, text, fs, fs2, 100, 80, status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* A header with the AIPS GLS projection has a graticule that is not rotated,
+   whatever its reference latitude (FITS-WCS paper II section 6.1.4). Check
+   that it is read so, and that the headers written for it describe it. */
+static void testgls( int errbase, int *status ) {
+   static const double lats[] = { 0.0, 5.0, 45.0, -33.7, 62.93279, -71.123456789 };
+   static const double lons[] = { 80.0, 180.0 };
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   AstFrame *frm;
+   double lat, lon;
+   int i, n;
+
+   if( !astOK ) return;
+   astBegin;
+
+   for( i = 0; i < 2*(int) ( sizeof( lats )/sizeof( lats[ 0 ] ) ); i++ ) {
+      lon = lons[ i % 2 ];
+      lat = lats[ i/2 ];
+      checkglsencs( errbase, glsheader( "GLS", lon, lat, ' ', status ), lon,
+                    lat, status );
+
+/* CLASS uses the same projection if its header does not name one, for either
+   or both of the axes. */
+      fc = glsheader( "GLS", lon, lat, ' ', status );
+      if( i % 2 ) astSetFitsS( fc, "CTYPE1", "RA--    ", " ", 1 );
+      astSetFitsS( fc, "CTYPE2", "DEC-    ", " ", 1 );
+      astSetFitsF( fc, "RESTFREQ", 1.1E11, " ", 0 );
+      astSet( fc, "Encoding=FITS-CLASS" );
+      astClear( fc, "Card" );
+      checkglsencs( errbase + 5, fc, lon, lat, status );
+   }
+
+/* It must not do so if the header names another projection for one axis. */
+   fc = glsheader( "TAN", 80.0, 45.0, ' ', status );
+   astSetFitsS( fc, "CTYPE2", "DEC-    ", " ", 1 );
+   astSetFitsF( fc, "RESTFREQ", 1.1E11, " ", 0 );
+   astSet( fc, "Encoding=FITS-CLASS" );
+   astClear( fc, "Card" );
+   if( astOK ) {
+      fs = astRead( fc );
+      if( astStatus == AST__BDFTS ) {
+         astClearStatus;
+      } else {
+         stopit( errbase + 8, "different projections on two axes not refused",
+                 status );
+      }
+   }
+
+/* The reference point can be at a pole. */
+   for( i = 0; i < 2; i++ ) {
+      lon = lons[ i ];
+      checkglsencs( errbase, glsheader( "GLS", lon, 90.0, ' ', status ), lon,
+                    90.0, status );
+      checkglsencs( errbase, glsheader( "GLS", lon, -90.0, ' ', status ), lon,
+                    -90.0, status );
+   }
+
+/* The reference latitude is that of the description that has the GLS
+   projection. */
+   fc = glsheader( "GLS", 80.0, 45.0, 'A', status );
+   astSet( fc, "Encoding=FITS-WCS" );
+   fs = astRead( fc );
+   n = fs ? astGetI( fs, "Nframe" ) : 0;
+   for( i = 1; i <= n; i++ ) {
+      astSetI( fs, "Current", i );
+      frm = astGetFrame( fs, AST__CURRENT );
+      if( frm && !strcmp( astGetC( frm, "Ident" ), "A" ) ) break;
+   }
+   if( i > n ) {
+      stopit( errbase + 3, "no alternate GLS description", status );
+   } else {
+      checkgls( errbase + 4, "alternate", fs, 80.0, 45.0, status );
+   }
+   astEnd;
+}
+
+/* Check the headers written for an image in which the fiducial point, which has
+   the celestial coordinates given by CRVAL, is at the native coordinates given
+   by projection parameters PV1_1 and PV1_2, instead of at the usual position
+   for the projection. Only FITS-WCS can describe this, except that FITS-AIPS and
+   FITS-AIPS++ have a code for the AIPS GLS projection. The other encodings must
+   not write a header that describes a different image. */
+static void testshifted( int errbase, int *status ) {
+   enum { PC = 1, AIPSPP = 2, IRAF = 4, AIPS = 8, DSS = 16 };
+   static const struct {
+      const char *prj;            /* Projection code */
+      const char *param;          /* Any other parameter that is needed */
+      double crval2;              /* Celestial latitude of fiducial point */
+      double phi0, theta0;        /* Its native coordinates */
+      const char *card;           /* Any other card */
+      int written;                /* Encodings that must describe it, as well as
+                                     FITS-WCS. */
+   } cases[] = {
+
+/* These are the usual positions, so the parameters have no effect. */
+      { "CAR", NULL, 35.0, 0.0, 0.0, NULL, PC | AIPSPP },
+      { "TAN", NULL, 35.0, 0.0, 90.0, NULL, PC | AIPSPP | DSS },
+      { "SIN", NULL, 35.0, 0.0, 90.0, NULL, PC | AIPSPP | IRAF | AIPS },
+      { "COE", "PV2_1   = 40.0", 35.0, 0.0, 40.0, NULL, PC | AIPSPP },
+
+/* So are these, since a native pole has no definite longitude. But PV1_1 is
+   included in the default value of LONPOLE, so the image is rotated by 10
+   degrees if LONPOLE is not given. A DSS header cannot describe that. */
+      { "TAN", NULL, 35.0, 10.0, 90.0, "LONPOLE = 180.0", PC | AIPSPP | DSS },
+      { "TAN", NULL, 35.0, 10.0, 90.0, NULL, PC | AIPSPP },
+      { "SIN", NULL, 35.0, 10.0, 90.0, "LONPOLE = 180.0", PC | AIPSPP },
+      { "SIN", NULL, 35.0, 10.0, 90.0, NULL, PC | AIPSPP | IRAF | AIPS },
+
+/* Shifted fiducial points. */
+      { "CAR", NULL, 35.0, 0.0, 20.0, NULL, 0 },
+      { "CAR", NULL, 35.0, 10.0, 0.0, NULL, 0 },
+      { "TAN", NULL, 35.0, 0.0, 70.0, NULL, 0 },
+      { "TAN", NULL, 35.0, 10.0, 70.0, NULL, 0 },
+      { "SIN", NULL, 35.0, 0.0, 70.0, NULL, 0 },
+      { "SIN", NULL, 35.0, 10.0, 70.0, NULL, 0 },
+      { "COE", "PV2_1   = 40.0", 35.0, 0.0, 30.0, NULL, 0 },
+      { "SFL", NULL, 35.0, 0.0, 20.0, NULL, 0 },
+      { "SFL", NULL, 35.0, 10.0, 35.0, NULL, 0 },
+
+/* The fiducial point is at a celestial pole, and so close to a native pole that
+   the two are taken to be the same. */
+      { "CAR", NULL, 90.0, 0.0, 89.9999999, NULL, 0 },
+      { "CAR", NULL, 90.0, 0.0, 89.9999999, "LONPOLE = 50.0", 0 },
+
+/* An SFL projection that is the same as AIPS GLS. LONPOLE has no effect on it
+   unless the fiducial point is at a pole. */
+      { "SFL", NULL, 35.0, 0.0, 35.0, NULL, AIPSPP | AIPS },
+      { "SFL", NULL, 35.0, 0.0, 35.0, "LONPOLE = 180.0", AIPSPP | AIPS },
+      { "SFL", NULL, 35.0, 0.0, 35.0, "LONPOLE = 30.0", AIPSPP | AIPS },
+      { "SFL", NULL, 90.0, 0.0, 90.0, "LONPOLE = 180.0", AIPSPP | AIPS },
+      { "SFL", NULL, -90.0, 0.0, -90.0, "LONPOLE = 180.0", AIPSPP | AIPS },
+
+/* SFL projections that have the fiducial point of an AIPS GLS projection, but a
+   graticule that is rotated by LONPOLE or LATPOLE. */
+      { "SFL", NULL, 35.0, 0.0, 35.0, "LATPOLE = -20.0", 0 },
+      { "SFL", NULL, 90.0, 0.0, 90.0, NULL, 0 },
+      { "SFL", NULL, -90.0, 0.0, -90.0, NULL, 0 },
+
+/* AIPS GLS, but in an image with shear. FITS-AIPS++ needs CDi_j keywords for
+   this, and GLS does not mean the AIPS projection in a header that has them. */
+      { "SFL", NULL, 35.0, 0.0, 35.0, "PC1_2   = 0.1", 0 },
+
+/* If the usual position is at the celestial north pole, the default LONPOLE is
+   zero. The formulae for a DSS image are those for a value of 180 degrees. */
+      { "TAN", NULL, 90.0, 0.0, 90.0, NULL, PC | AIPSPP },
+      { "TAN", NULL, 90.0, 0.0, 90.0, "LONPOLE = 180.0", PC | AIPSPP | DSS }
+   };
+   static const struct {
+      const char *name;           /* Encoding */
+      int flag;                   /* The value that represents it above */
+   } encs[] = { { "FITS-WCS", 0 }, { "FITS-PC", PC }, { "FITS-AIPS++", AIPSPP },
+                { "FITS-IRAF", IRAF }, { "FITS-AIPS", AIPS }, { "DSS", DSS } };
+   AstFitsChan *fc, *out;
+   AstFrameSet *fs, *fs2;
+   char buf[ 81 ];
+   double a, b, a2, b2, x, y;
+   int i, j;
+
+   for( i = 0; astOK && i < (int) ( sizeof( cases )/sizeof( cases[ 0 ] ) ); i++ ) {
+      astBegin;
+      fc = glsheader( cases[ i ].prj, 80.0, cases[ i ].crval2, ' ', status );
+      astSetI( fc, "Card", astGetI( fc, "NCard" ) + 1 );
+      if( cases[ i ].param ) astPutFits( fc, cases[ i ].param, 0 );
+      if( cases[ i ].card ) astPutFits( fc, cases[ i ].card, 0 );
+      astPutFits( fc, "PV1_0   = 1.0", 0 );
+      snprintf( buf, sizeof( buf ), "PV1_1   = %.17g", cases[ i ].phi0 );
+      astPutFits( fc, buf, 0 );
+      snprintf( buf, sizeof( buf ), "PV1_2   = %.17g", cases[ i ].theta0 );
+      astPutFits( fc, buf, 0 );
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+      snprintf( buf, sizeof( buf ), "%s CRVAL2=%g PV1_1=%g PV1_2=%g %s",
+                cases[ i ].prj, cases[ i ].crval2, cases[ i ].phi0,
+                cases[ i ].theta0, cases[ i ].card ? cases[ i ].card : "" );
+      if( !fs ) {
+         printf( "%s\n", buf );
+         stopit( errbase, "header not read", status );
+      }
+
+      for( j = 0; fs && j < 6; j++ ) {
+
+/* FITS-AIPS++ headers are read without their projection parameters. */
+         if( cases[ i ].param && encs[ j ].flag == AIPSPP ) continue;
+         out = astFitsChan( NULL, NULL, "Encoding=%s", encs[ j ].name );
+         astPutFits( out, "NAXIS   = 2", 0 );
+         astPutFits( out, "NAXIS1  = 100", 0 );
+         astPutFits( out, "NAXIS2  = 80", 0 );
+         if( astWrite( out, fs ) ) {
+            astClear( out, "Card" );
+            fs2 = astRead( out );
+            for( x = 20.0; x < 81.0; x += 30.0 ) {
+               for( y = 10.0; y < 71.0; y += 15.0 ) {
+                  a2 = b2 = AST__BAD;
+                  astTran2( fs, 1, &x, &y, 1, &a, &b );
+                  if( fs2 ) astTran2( fs2, 1, &x, &y, 1, &a2, &b2 );
+                  if( ( a == AST__BAD ) != ( a2 == AST__BAD ) ||
+                      ( a != AST__BAD &&
+                        ( fabs( sin( 0.5*( a2 - a ) )*cos( b ) ) > 1.0E-10 ||
+                          fabs( b2 - b ) > 1.0E-10 ) ) ) {
+                     printf( "%s in %s, pixel (%g,%g)\n", buf, encs[ j ].name,
+                             x, y );
+                     stopit( errbase + 1, "wrong position", status );
+                     x = y = 1.0E3;
+                  }
+               }
+            }
+         } else if( j == 0 || ( cases[ i ].written & encs[ j ].flag ) ) {
+            printf( "%s in %s\n", buf, encs[ j ].name );
+            stopit( errbase + 2, "header not written", status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* Add a projection parameter to the longitude axis of a header made by
+   glsheader, unless the value is AST__BAD. */
+static void putpv( AstFitsChan *fc, int m, double value, char alt ) {
+   char buf[ 81 ];
+   if( value != AST__BAD ) {
+      snprintf( buf, sizeof( buf ), "PV1_%d%c  = %.17g", m, alt, value );
+      astPutFits( fc, buf, 0 );
+   }
+}
+
+/* The number of ASTWARN cards in a FitsChan that mention projection parameter
+   PV1_1 of the given axis description. */
+static int pvwarnings( AstFitsChan *fc, char alt ) {
+   char card[ 81 ], key[ 8 ];
+   int n = 0;
+   snprintf( key, sizeof( key ), "PV1_1%c", alt );
+   if( alt == ' ' ) key[ 5 ] = 0;
+   astClear( fc, "Card" );
+   while( astFindFits( fc, "ASTWARN", card, 1 ) ) {
+      if( strstr( card, key ) ) n++;
+   }
+   return n;
+}
+
+/* Check the position of pixel (17,61) in images whose fiducial point is moved
+   by projection parameters of the longitude axis, and in the header that
+   astWrite makes from each. PV1_1 and PV1_2 give the native coordinates of the
+   point that has the CRVAL coordinates. That point is at CRPIX only if PV1_0
+   is not zero. The positions are those of WCSLIB 8.10. */
+static void testfiducialpoint( int errbase, int *status ) {
+   static const struct {
+      const char *prj;            /* Projection code */
+      double crval2;              /* Celestial latitude of fiducial point */
+      double pv[ 3 ];             /* PV1_0, PV1_1 and PV1_2 */
+      double lonpole;             /* LONPOLE */
+      double lon, lat;            /* Position in degrees */
+   } cases[] = {
+/* The default LONPOLE is PV1_1. */
+      { "SFL", 50.0, { 1.0, 20.0, 35.0 }, AST__BAD,
+        96.348738725995, 54.798634508919 },
+
+/* The default LONPOLE is PV1_1 + 180. */
+      { "SFL", 20.0, { 1.0, 20.0, 35.0 }, AST__BAD,
+        90.359776048258, 25.536406049679 },
+      { "CAR", -10.0, { 1.0, -30.0, 20.0 }, AST__BAD,
+        87.480026386975, -4.480987251662 },
+      { "ARC", 20.0, { 1.0, 20.0, 35.0 }, AST__BAD,
+        88.854976582527, 21.461018979403 },
+
+/* PV1_1 and PV1_2 are used without PV1_0. */
+      { "SFL", 50.0, { AST__BAD, 20.0, 35.0 }, AST__BAD,
+        67.580554310569, 19.922463094004 },
+      { "SFL", 20.0, { AST__BAD, 20.0, 35.0 }, AST__BAD,
+        68.172221732880, -9.438021474197 },
+      { "TAN", 45.0, { AST__BAD, 0.0, 60.0 }, AST__BAD,
+        120.212816073974, 77.300156949126 },
+      { "TAN", 45.0, { 0.0, AST__BAD, 60.0 }, AST__BAD,
+        120.212816073974, 77.300156949126 },
+      { "SIN", 45.0, { AST__BAD, 20.0, 60.0 }, AST__BAD,
+        117.215843976690, 74.006459973584 },
+      { "ARC", 20.0, { AST__BAD, 20.0, 35.0 }, AST__BAD,
+        117.055514433508, 74.025569313846 },
+      { "CAR", 35.0, { AST__BAD, 0.0, 20.0 }, AST__BAD,
+        88.751283022061, 20.087199067345 },
+      { "CAR", 35.0, { AST__BAD, 10.0, AST__BAD }, AST__BAD,
+        77.717164580690, 40.230004406451 },
+      { "SFL", 35.0, { AST__BAD, 0.0, 0.0 }, AST__BAD,
+        90.764683649520, 39.804000450865 },
+
+/* PV1_1 on its own rotates a zenithal projection. */
+      { "TAN", 45.0, { AST__BAD, 20.0, AST__BAD }, AST__BAD,
+        93.749565517564, 46.279321931204 },
+      { "TAN", 45.0, { 1.0, 20.0, 90.0 }, AST__BAD,
+        93.749565517564, 46.279321931204 },
+
+/* A latitude of zero is used if PV1_0 is set. */
+      { "ARC", 20.0, { 1.0, 0.0, 0.0 }, AST__BAD,
+        86.102281105523, 24.748203225936 },
+
+/* LONPOLE is given. */
+      { "SFL", 20.0, { 1.0, 20.0, 35.0 }, 100.0,
+        75.790313948796, 30.359048640748 },
+
+/* Fiducial point at the native south pole. */
+      { "SFL", -90.0, { 1.0, 0.0, -90.0 }, AST__BAD,
+        350.162339426458, -84.750000000000 },
+      { "SFL", 90.0, { 1.0, 0.0, -90.0 }, AST__BAD,
+        349.837660573542, 84.750000000000 },
+      { "SFL", -90.0, { 1.0, 30.0, -90.0 }, AST__BAD,
+        320.162339426458, -84.750000000000 },
+      { "SFL", -89.99, { 1.0, 0.0, -90.0 }, AST__BAD,
+        170.053510192157, -84.750018836430 },
+      { "SFL", 35.0, { 1.0, 0.0, -90.0 }, AST__BAD,
+        86.399126288125, 34.817048069156 },
+      { "CAR", -90.0, { AST__BAD, 0.0, -90.0 }, AST__BAD,
+        268.250000000000, 5.250000000000 },
+      { "SFL", -90.0, { 1.0, 0.0, -90.0 }, 180.0,
+        170.162339426458, -84.750000000000 },
+
+/* Fiducial point close to a native pole. These values were calculated from the
+   equations in FITS-WCS paper II with 60 digits. */
+      { "SFL", 45.0, { 1.0, 20.0, -89.9998 }, AST__BAD,
+        87.19122785534443, 46.56029061307436 },
+      { "SFL", -89.9999, { 1.0, 0.0, -89.9998 }, AST__BAD,
+        170.1600026656826, -84.74979972169270 },
+      { "SFL", -90.0, { 1.0, 0.0, -89.9998 }, AST__BAD,
+        170.1610909117770, -84.74979944148606 },
+      { "SFL", 45.0, { 1.0, 20.0, -89.99999999 }, AST__BAD,
+        87.19106271494053, 46.56020272046301 },
+      { "ARC", 45.0, { 1.0, 0.0, 89.9998 }, AST__BAD,
+        92.76760693556320, 49.57991066335691 },
+      { "ARC", 45.0, { 1.0, 0.0, 89.9998 }, 60,
+        66.78362002869363, 48.79368445067003 },
+      { "ARC", 45.0, { 1.0, 20.0, 89.99999999 }, 60,
+        66.78360557783701, 48.79365489568052 },
+      { "TAN", 45.0, { 1.0, 20.0, 89.9998 }, AST__BAD,
+        93.74956728439283, 46.27932198700906 },
+      { "TAN", 45.0, { 1.0, 0.0, 89.9998 }, 100,
+        73.74939639966068, 53.79983768251360 },
+      { "TAN", 89.9999, { 1.0, 0.0, 89.9998 }, AST__BAD,
+        202.4706979715659, 80.31457039513452 },
+      { "TAN", 89.99999, { 1.0, 0.0, 89.9999 }, AST__BAD,
+        202.4711428591364, 80.31452359624755 },
+      { "CAR", 10.0, { 1.0, 0.0, -89.9997 }, AST__BAD,
+        80.77960267818430, 15.19462401877117 }
+   };
+   const double dtor = 0.017453292519943295;
+   AstFitsChan *fc, *out;
+   AstFrameSet *fs;
+   char buf[ 81 ];
+   double lat, lon, x = 17.0, y = 61.0;
+   int i, m, pass;
+
+   for( i = 0; astOK && i < (int) ( sizeof( cases )/sizeof( cases[ 0 ] ) ); i++ ) {
+      astBegin;
+      fc = glsheader( cases[ i ].prj, 80.0, cases[ i ].crval2, ' ', status );
+      astSetI( fc, "Card", astGetI( fc, "NCard" ) + 1 );
+      for( m = 0; m < 3; m++ ) putpv( fc, m, cases[ i ].pv[ m ], ' ' );
+      if( cases[ i ].lonpole != AST__BAD ) {
+         snprintf( buf, sizeof( buf ), "LONPOLE = %.17g", cases[ i ].lonpole );
+         astPutFits( fc, buf, 0 );
+      }
+
+/* Read the original header, and then the header written from it. */
+      for( pass = 0; pass < 2; pass++ ) {
+         astClear( fc, "Card" );
+         fs = astRead( fc );
+         lon = lat = AST__BAD;
+         if( fs ) astTran2( fs, 1, &x, &y, 1, &lon, &lat );
+         if( !astOK || lon == AST__BAD ||
+             !( fabs( sin( 0.5*( lon - cases[ i ].lon*dtor ) )*
+                      cos( cases[ i ].lat*dtor ) ) < 1.0E-12 ) ||
+             !( fabs( lat - cases[ i ].lat*dtor ) < 1.0E-12 ) ) {
+            printf( "Case %d: %s CRVAL2=%g%s: (%.12g,%.12g), expected "
+                    "(%.12g,%.12g)\n", i, cases[ i ].prj, cases[ i ].crval2,
+                    pass ? " written by AST" : "", lon/dtor, lat/dtor,
+                    cases[ i ].lon, cases[ i ].lat );
+            stopit( errbase, "wrong position", status );
+         }
+         if( !pass && pvwarnings( fc, ' ' ) ) {
+            stopit( errbase + 1, "unexpected warning", status );
+         }
+         if( !fs || pass ) break;
+
+         out = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         astPutFits( out, "NAXIS   = 2", 0 );
+         astPutFits( out, "NAXIS1  = 100", 0 );
+         astPutFits( out, "NAXIS2  = 80", 0 );
+         if( !astWrite( out, fs ) ) {
+            printf( "Case %d: %s CRVAL2=%g\n", i, cases[ i ].prj,
+                    cases[ i ].crval2 );
+            stopit( errbase + 2, "header not written", status );
+            break;
+         }
+
+/* Software may take the default LONPOLE to be 0 or 180 degrees, as FITS-WCS
+   paper II does, without adding PV1_1 as the FITS Standard does. So there must
+   be a value if they differ. */
+         if( astGetFitsF( out, "PV1_1", &lon ) && lon != 0.0 &&
+             !astTestFits( out, "LONPOLE", NULL ) ) {
+            printf( "Case %d: %s CRVAL2=%g\n", i, cases[ i ].prj,
+                    cases[ i ].crval2 );
+            stopit( errbase + 3, "no LONPOLE in the header written", status );
+         }
+         fc = out;
+      }
+      astEnd;
+   }
+}
+
+/* A value of zero for PV1_2 without PV1_0 puts the fiducial point of a
+   zenithal projection 90 degrees from the image. It is found in headers in
+   which the parameters have no meaning, or hold the coefficients of a
+   polynomial, so it is ignored, with a warning. */
+static void testzerofiducial( int errbase, int *status ) {
+   static const char *const prj[] = { "TAN", "SIN", "ARC", "STG", "ZEA", "ZPN" };
+   static const struct { double pv[ 3 ]; } zero[] = {
+      { { AST__BAD, 0.0, 0.0 } }, { { 0.0, 0.0, 0.0 } },
+      { { AST__BAD, 1.0, 0.0 } }, { { AST__BAD, AST__BAD, 0.0 } } };
+   AstFitsChan *fc[ 2 ], *out;
+   AstFrameSet *fs[ 2 ];
+   char alt;
+   double a[ 2 ], b[ 2 ], val, x = 17.0, y = 61.0;
+   int i, j, k, m;
+
+   for( i = 0; astOK && i < 6*4*2; i++ ) {
+      astBegin;
+      alt = ( i % 2 ) ? 'B' : ' ';
+      j = ( i/2 ) % 4;
+
+/* Read a header without the parameters, and then one with them. */
+      for( k = 0; k < 2; k++ ) {
+         fc[ k ] = glsheader( prj[ i/8 ], 80.0, 45.0, alt, status );
+         astSetI( fc[ k ], "Card", astGetI( fc[ k ], "NCard" ) + 1 );
+         if( !strcmp( prj[ i/8 ], "ZPN" ) ) {
+            astPutFits( fc[ k ], ( i % 2 ) ? "PV2_1B  = 1.0" : "PV2_1   = 1.0", 0 );
+         }
+         for( m = 0; k && m < 3; m++ ) putpv( fc[ k ], m, zero[ j ].pv[ m ], alt );
+         astClear( fc[ k ], "Card" );
+         fs[ k ] = astRead( fc[ k ] );
+         a[ k ] = b[ k ] = AST__BAD;
+         if( fs[ k ] ) {
+            for( m = astGetI( fs[ k ], "NFrame" ); ( i % 2 ) && m > 0; m-- ) {
+               if( !strcmp( astGetC( astGetFrame( fs[ k ], m ), "Ident" ),
+                            "B" ) ) {
+                  astSetI( fs[ k ], "Current", m );
+                  break;
+               }
+            }
+            astTran2( fs[ k ], 1, &x, &y, 1, a + k, b + k );
+         }
+      }
+      if( !astOK || a[ 0 ] == AST__BAD || !( fabs( a[ 1 ] - a[ 0 ] ) < 1.0E-12 )
+          || !( fabs( b[ 1 ] - b[ 0 ] ) < 1.0E-12 ) ) {
+         printf( "%s%c case %d: (%.12g,%.12g), expected (%.12g,%.12g)\n",
+                 prj[ i/8 ], alt, j, a[ 1 ], b[ 1 ], a[ 0 ], b[ 0 ] );
+         stopit( errbase, "zero native latitude not ignored", status );
+      } else if( pvwarnings( fc[ 1 ], alt ) != 1 || pvwarnings( fc[ 0 ], alt ) ) {
+         printf( "%s%c case %d: %d warnings\n", prj[ i/8 ], alt, j,
+                 pvwarnings( fc[ 1 ], alt ) );
+         stopit( errbase + 1, "wrong number of warnings", status );
+
+/* Other software does not ignore them, so they must not be written. */
+      } else {
+         out = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         if( !astWrite( out, fs[ 1 ] ) ||
+             astGetFitsF( out, ( i % 2 ) ? "PV1_1B" : "PV1_1", &val ) ||
+             astGetFitsF( out, ( i % 2 ) ? "PV1_2B" : "PV1_2", &val ) ) {
+            printf( "%s%c case %d\n", prj[ i/8 ], alt, j );
+            stopit( errbase + 2, "PV1_1 or PV1_2 written, or no header", status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* Return a FrameSet that maps the spatial pixel axes of a cube, which are the
+   second and third, to celestial longitude and latitude. */
+static AstFrameSet *skyplane( AstFrameSet *fs, int *status ) {
+   static const int allspec[] = { -1, 1, 2 };
+   static const int spatial[] = { 2, 3 };
+   const double specpix = 512.0;
+   AstFrameSet *result;
+   AstMapping *map;
+   char attr[ 20 ];
+   int i, inperm[ 3 ], outperm[ 2 ];
+
+   if( !astOK || !fs ) return NULL;
+
+/* Find the celestial axes. */
+   outperm[ 0 ] = outperm[ 1 ] = 0;
+   for( i = 0; i < 3; i++ ) {
+      inperm[ i ] = 0;
+      snprintf( attr, sizeof( attr ), "IsLonAxis(%d)", i + 1 );
+      if( astHasAttribute( fs, attr ) ) {
+         inperm[ i ] = astGetI( fs, attr ) ? 1 : 2;
+         outperm[ inperm[ i ] - 1 ] = i + 1;
+      }
+   }
+   if( !outperm[ 0 ] || !outperm[ 1 ] ) return NULL;
+
+/* Select these axes, and one plane of the cube. */
+   map = (AstMapping *) astCmpMap( astPermMap( 2, spatial, 3, allspec, &specpix,
+                                               " " ),
+                                   astGetMapping( fs, AST__BASE, AST__CURRENT ),
+                                   1, " " );
+   map = (AstMapping *) astCmpMap( map, astPermMap( 3, inperm, 2, outperm, NULL,
+                                                    " " ), 1, " " );
+   result = astFrameSet( astFrame( 2, " " ), " " );
+   astAddFrame( result, AST__BASE, map, astSkyFrame( " " ) );
+   return result;
+}
+
+/* Check the projections that are used in FITS-CLASS headers. CLASS has no
+   projection parameters or LONPOLE, its GLS code is the AIPS GLS projection, and
+   its AIT projection can only have its reference point at the origin. An image
+   that it cannot describe must not be written, unless there is a single spatial
+   pixel. That pixel is then the reference pixel, so only an AIT projection
+   cannot be used. */
+static void testclass( int errbase, int *status ) {
+   enum { CUBE = 1, SINGLE = 2 };
+   static const struct {
+      const char *prj;            /* Projection code */
+      double crval1, crval2;      /* Celestial coordinates of fiducial point */
+      double theta0;              /* Its native latitude, if not the usual one */
+      const char *card;           /* Any other card */
+      int written;                /* What must be written? */
+   } cases[] = {
+      { "TAN", 80.0, 35.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "SIN", 80.0, 35.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "ARC", 80.0, 35.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "STG", 80.0, 35.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "AIT", 0.0, 0.0, AST__BAD, NULL, CUBE },
+      { "AIT", 80.0, 35.0, AST__BAD, NULL, 0 },
+
+/* The AIPS projection, at any reference point. */
+      { "GLS", 0.0, 0.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "GLS", 80.0, 0.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "GLS", 80.0, 45.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "GLS", 180.0, -33.7, AST__BAD, NULL, CUBE | SINGLE },
+      { "GLS", 80.0, 90.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "GLS", 80.0, -90.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "SFL", 80.0, 0.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "SFL", 80.0, 35.0, 35.0, NULL, CUBE | SINGLE },
+
+/* An SFL projection with a graticule that is rotated. */
+      { "SFL", 80.0, 35.0, AST__BAD, NULL, SINGLE },
+      { "SFL", 80.0, 35.0, 35.0, "LATPOLE = -20.0", SINGLE },
+
+/* Shifted fiducial points. */
+      { "TAN", 80.0, 35.0, 70.0, NULL, SINGLE },
+      { "SIN", 80.0, 35.0, 70.0, NULL, SINGLE },
+      { "ARC", 80.0, 35.0, 70.0, NULL, SINGLE },
+      { "STG", 80.0, 35.0, 70.0, NULL, SINGLE },
+      { "AIT", 0.0, 0.0, 20.0, NULL, 0 },
+      { "SFL", 0.0, 0.0, 20.0, NULL, SINGLE },
+
+/* The default LONPOLE is 180 degrees, except at the celestial north pole. */
+      { "TAN", 80.0, 35.0, AST__BAD, "LONPOLE = 180.0", CUBE | SINGLE },
+      { "TAN", 80.0, 35.0, AST__BAD, "LONPOLE = -180.0", CUBE | SINGLE },
+      { "TAN", 80.0, 35.0, AST__BAD, "LONPOLE = 90.0", SINGLE },
+      { "TAN", 80.0, 90.0, AST__BAD, NULL, CUBE | SINGLE },
+      { "TAN", 80.0, 90.0, AST__BAD, "LONPOLE = 180.0", SINGLE }
+   };
+   static const char *const cards[] = { "NAXIS   = 3", "NAXIS1  = 1024",
+      "CTYPE1  = 'FREQ'", "CRPIX1  = 512.0", "CRVAL1  = 1.102E11",
+      "CDELT1  = 39062.5", "CUNIT1  = 'Hz'", "SPECSYS = 'SOURCE'",
+      "RESTFRQ = 1.10201354E11", "CRPIX2  = 50.0", "CDELT2  = -0.25",
+      "CDELT3  = 0.25", "EQUINOX = 2000.0", NULL };
+   AstFitsChan *fc, *out;
+   AstFrameSet *fs, *sky, *sky2;
+   char text[ 81 ];
+   int i, j, nx, ny, single, south, written;
+
+   for( i = 0; astOK && i < 2*(int) ( sizeof( cases )/sizeof( cases[ 0 ] ) ); i++ ) {
+      single = i % 2;
+      j = i/2;
+      nx = single ? 1 : 100;
+      ny = single ? 1 : 80;
+      astBegin;
+      fc = astFitsChan( NULL, NULL, " " );
+      for( written = 0; cards[ written ]; written++ ) {
+         astPutFits( fc, cards[ written ], 0 );
+      }
+      astSetFitsI( fc, "NAXIS2", nx, " ", 0 );
+      astSetFitsI( fc, "NAXIS3", ny, " ", 0 );
+      snprintf( text, sizeof( text ), "RA---%s", cases[ j ].prj );
+      astSetFitsS( fc, "CTYPE2", text, " ", 0 );
+      snprintf( text, sizeof( text ), "DEC--%s", cases[ j ].prj );
+      astSetFitsS( fc, "CTYPE3", text, " ", 0 );
+      astSetFitsF( fc, "CRVAL2", cases[ j ].crval1, " ", 0 );
+      astSetFitsF( fc, "CRVAL3", cases[ j ].crval2, " ", 0 );
+
+/* A single pixel must not be beyond the pole. */
+      south = ( cases[ j ].crval2 < 0.0 );
+      astSetFitsF( fc, "CRPIX3", ( single && south ) ? -40.0 : 40.0, " ", 0 );
+      if( cases[ j ].theta0 != AST__BAD ) {
+         astSetFitsF( fc, "PV2_0", 1.0, " ", 0 );
+         astSetFitsF( fc, "PV2_1", 0.0, " ", 0 );
+         astSetFitsF( fc, "PV2_2", cases[ j ].theta0, " ", 0 );
+      }
+      if( cases[ j ].card ) astPutFits( fc, cases[ j ].card, 0 );
+      astClear( fc, "Card" );
+      snprintf( text, sizeof( text ), "%s %s (%g,%g) theta0 %g %s",
+                single ? "single" : "cube", cases[ j ].prj, cases[ j ].crval1,
+                cases[ j ].crval2,
+                ( cases[ j ].theta0 == AST__BAD ) ? 0.0 : cases[ j ].theta0,
+                cases[ j ].card ? cases[ j ].card : "" );
+      fs = astRead( fc );
+      sky = skyplane( fs, status );
+      if( !sky ) {
+         printf( "%s\n", text );
+         stopit( errbase, "cube header not read", status );
+         break;
+      }
+
+/* See if it is written as FITS-CLASS. */
+      out = astFitsChan( NULL, NULL, "Encoding=FITS-CLASS" );
+      astPutFits( out, "NAXIS   = 3", 0 );
+      astPutFits( out, "NAXIS1  = 1024", 0 );
+      astSetFitsI( out, "NAXIS2", nx, " ", 0 );
+      astSetFitsI( out, "NAXIS3", ny, " ", 0 );
+      written = astWrite( out, fs );
+      if( written != !!( cases[ j ].written & ( single ? SINGLE : CUBE ) ) ) {
+         printf( "%s\n", text );
+         stopit( errbase + 1, written ? "written as a different projection"
+                                      : "not written", status );
+
+/* If so, check that each pixel still has the same position. That of a pixel in a
+   GLS projection is given by a formula. */
+      } else if( written ) {
+         astClear( out, "Card" );
+         sky2 = skyplane( astRead( out ), status );
+         if( single || strcmp( cases[ j ].prj, "GLS" ) ) {
+            checksame( errbase + 2, text, sky, sky2, nx, ny, status );
+         } else {
+            checkgls( errbase + 3, text, sky, cases[ j ].crval1,
+                      cases[ j ].crval2, status );
+            checkgls( errbase + 4, text, sky2, cases[ j ].crval1,
+                      cases[ j ].crval2, status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* A FITS-CLASS header gives the reference frequency as an offset from the rest
+   frequency. If a FrameSet is written into the FitsChan from which it was read,
+   the original reference channel is used again, so check that the offset is
+   allowed for. Also check that none of the CLASS velocity keywords are left if
+   another encoding is used, since the header would then be read as FITS-CLASS.
+   The header is that of a typical spectrum, as given in the CLASS manual, with
+   the keyword VLSR that some versions of CLASS use. */
+static void testclassref( int errbase, int *status ) {
+   static const char *const cards[] = { "NAXIS   = 3", "NAXIS1  = 921",
+      "NAXIS2  = 1", "NAXIS3  = 1", "CTYPE1  = 'FREQ'", "CRVAL1  = 0.0",
+      "CDELT1  = 39062.5", "CRPIX1  = 578.812988281", "CTYPE2  = 'RA---GLS'",
+      "CRVAL2  = 315.384333333", "CDELT2  = 0.00835555750817",
+      "CRPIX2  = 0.0", "CTYPE3  = 'DEC--GLS'", "CRVAL3  = 68.174875",
+      "CDELT3  = 0.00505729609368", "CRPIX3  = 0.0", "RADESYS = 'FK5'",
+      "EQUINOX = 2000.0", "RESTFREQ= 110201354300.0", "VELO-LSR= 2500.0",
+      "VLSR    = 2500.0", "SPECSYS = 'LSRK'", "DELTAV  = -106.265872717",
+      "DATE-OBS= '2009-09-07T18:47:46.352'", NULL };
+   static const char *const badcards[][ 6 ] = {
+      { "CRPIX1  = -2820642.0", "CRVAL1  = -110201347656.25",
+        "VELO-LSR= 299792440.06560808", "VLSR    = 299792440.06560808",
+        "DELTAV  = -106.390605032444" },
+      { "RESTFREQ= 0.0", "CRVAL1  = 1.0E6" },
+      { "VELO-LSR= 299792458.0" } };
+   static const char *const encs[] = { "FITS-CLASS", "FITS-WCS" };
+   AstFitsChan *fc;
+   AstFrameSet *fs, *fs2;
+   const char *card;
+   double crpix, in[ 3 ], out[ 3 ], out2[ 3 ];
+   int i, j, k;
+
+   for( j = 0; astOK && j < 2; j++ ) {
+      astBegin;
+      fc = astFitsChan( NULL, NULL, " " );
+      for( i = 0; cards[ i ]; i++ ) astPutFits( fc, cards[ i ], 0 );
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+      astSetC( fc, "Encoding", encs[ j ] );
+      if( !fs || !astWrite( fc, fs ) ) {
+         printf( "%s\n", encs[ j ] );
+         stopit( errbase, "CLASS spectrum not read or not written", status );
+         break;
+      }
+      crpix = AST__BAD;
+      astClear( fc, "Card" );
+      if( !astGetFitsF( fc, "CRPIX1", &crpix ) || fabs( crpix - 578.8 ) > 1.0 ) {
+         printf( "%s: channel %g\n", encs[ j ], crpix );
+         stopit( errbase + 1, "wrong reference channel", status );
+      }
+      astClear( fc, "Card,Encoding" );
+      if( astOK && strcmp( astGetC( fc, "Encoding" ), encs[ j ] ) ) {
+         printf( "%s: read as %s\n", encs[ j ], astGetC( fc, "Encoding" ) );
+         stopit( errbase + 2, "wrong encoding found", status );
+      }
+      fs2 = astRead( fc );
+      if( !fs2 ) {
+         stopit( errbase + 3, "written CLASS spectrum not read", status );
+         break;
+      }
+      for( i = 0; i < 3; i++ ) in[ i ] = 1.0;
+      astTranN( fs, 1, 3, 1, in, 1, 3, 1, out );
+      astTranN( fs2, 1, 3, 1, in, 1, 3, 1, out2 );
+      if( fabs( out[ 0 ] - out2[ 0 ] ) > 1.0E-12*out[ 0 ] ||
+          fabs( out[ 1 ] - out2[ 1 ] ) > 1.0E-11 ||
+          fabs( out[ 2 ] - out2[ 2 ] ) > 1.0E-11 ) {
+         printf( "%s: (%.17g,%.17g,%.17g) is now (%.17g,%.17g,%.17g)\n",
+                 encs[ j ], out[ 0 ], out[ 1 ], out[ 2 ], out2[ 0 ],
+                 out2[ 1 ], out2[ 2 ] );
+         stopit( errbase + 4, "wrong position or frequency", status );
+      }
+      if( fabs( astGetD( fs, "SourceVel(1)" ) -
+                astGetD( fs2, "SourceVel(1)" ) ) > 1.0E-9 ) {
+         printf( "%s: %.12g km/s is now %.12g\n", encs[ j ],
+                 astGetD( fs, "SourceVel(1)" ), astGetD( fs2, "SourceVel(1)" ) );
+         stopit( errbase + 5, "wrong source velocity", status );
+      }
+      astEnd;
+   }
+
+   /* The source velocity cannot be found from these headers. The first has a
+   reference channel at a frequency close to zero, as AST V9.6.0 may write. */
+   for( k = 0; astOK && k < 3; k++ ) {
+      astBegin;
+      fc = astFitsChan( NULL, NULL, " " );
+      for( i = 0; cards[ i ]; i++ ) {
+         card = cards[ i ];
+         for( j = 0; j < 6 && badcards[ k ][ j ]; j++ ) {
+            if( !strncmp( card, badcards[ k ][ j ], 8 ) ) card = badcards[ k ][ j ];
+         }
+         astPutFits( fc, card, 0 );
+      }
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+      if( !fs || astTest( fs, "SourceVel(1)" ) ) {
+         printf( "%s: SourceVel %g\n", badcards[ k ][ 0 ],
+                 fs ? astGetD( fs, "SourceVel(1)" ) : AST__BAD );
+         stopit( errbase + 6, "source velocity found from a meaningless header",
+                 status );
+
+      /* The source is then taken to be at rest in the standard of rest that
+      the keyword name gives. A FITS-WCS header needs to say that too. */
+      } else if( k == 0 ) {
+         fc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         fs2 = NULL;
+         if( astWrite( fc, fs ) == 1 ) {
+            astClear( fc, "Card" );
+            fs2 = astRead( fc );
+         }
+         if( !fs2 || astGetD( fs2, "SourceVel(1)" ) != 0.0 ||
+             strcmp( astGetC( fs2, "SourceVRF(1)" ), "LSRK" ) ) {
+            if( fs2 ) printf( "SourceVel %g SourceVRF %s\n",
+                              astGetD( fs2, "SourceVel(1)" ),
+                              astGetC( fs2, "SourceVRF(1)" ) );
+            stopit( errbase + 7, "rest frame of the source lost in a FITS-WCS "
+                    "header", status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* A FITS-CLASS header may have no celestial axes, and its axes may be in any
+order. Read some that have other axes beside the spectral axis, or none. The
+frequency at the reference channel is the sum of CRVAL and RESTFREQ. The last
+cannot be read, since AST does not support a CLASS cube with a velocity axis. */
+static void testclassaxes( int errbase, int *status ) {
+   static const char *const ctypes[][ 4 ] = { { "FREQ" }, { "VELO" },
+      { "FREQ", "STOKES" }, { "STOKES", "FREQ" },
+      { "FREQ", "RA---GLS", "DEC--GLS" }, { "RA---GLS", "FREQ", "DEC--GLS" },
+      { "RA---GLS", "DEC--GLS", "FREQ" },
+      { "FREQ", "RA---GLS", "DEC--GLS", "STOKES" },
+      { "STOKES", "FREQ", "RA---GLS", "DEC--GLS" },
+      { "RA---GLS", "DEC--GLS", "STOKES", "FREQ" },
+      { "VELO", "RA---GLS", "DEC--GLS" } };
+   AstFitsChan *fc;
+   AstFrameSet *fs;
+   char attr[ 30 ], card[ 81 ], name[ 50 ];
+   const char *ctype;
+   double in[ 4 ], out[ 4 ], value, vel;
+   int freq, i, naxes, spec;
+
+   for( i = 0; astOK && i < (int) ( sizeof( ctypes )/sizeof( *ctypes ) ); i++ ) {
+      astBegin;
+      fc = astFitsChan( NULL, NULL, " " );
+      spec = -1;
+      freq = 0;
+      name[ 0 ] = 0;
+      for( naxes = 0; naxes < 4 && ctypes[ i ][ naxes ]; naxes++ ) {
+         ctype = ctypes[ i ][ naxes ];
+         strcat( strcat( name, " " ), ctype );
+         in[ naxes ] = 1.0;
+         value = 10.0;
+         if( !strcmp( ctype, "FREQ" ) || !strcmp( ctype, "VELO" ) ) {
+            freq = ( ctype[ 0 ] == 'F' );
+            spec = naxes;
+            in[ naxes ] = 512.5;
+            value = 1.0E6;
+         }
+         snprintf( card, sizeof( card ), "CTYPE%d  = '%s'", naxes + 1, ctype );
+         astPutFits( fc, card, 0 );
+         snprintf( card, sizeof( card ), "CRPIX%d  = %.1f", naxes + 1,
+                   in[ naxes ] );
+         astPutFits( fc, card, 0 );
+         snprintf( card, sizeof( card ), "CRVAL%d  = %.1f", naxes + 1, value );
+         astPutFits( fc, card, 0 );
+         snprintf( card, sizeof( card ), "CDELT%d  = 1.0", naxes + 1 );
+         astPutFits( fc, card, 0 );
+      }
+      astPutFits( fc, "RESTFREQ= 110201354300.0", 0 );
+      astPutFits( fc, "VELO-LSR= 2500.0", 0 );
+      astPutFits( fc, "DELTAV  = -0.0027204", 0 );
+      astClear( fc, "Card" );
+      fs = NULL;
+      if( !strcmp( astGetC( fc, "Encoding" ), "FITS-CLASS" ) ) fs = astRead( fc );
+      if( !astOK ) astClearStatus;
+      if( !freq && naxes > 1 ) {
+         if( fs ) stopit( errbase + 2, "CLASS cube with a velocity axis read",
+                          status );
+         astEnd;
+         continue;
+      } else if( !fs || astGetI( fs, "Nin" ) != naxes ) {
+         printf( "Axes:%s\n", name );
+         stopit( errbase, "CLASS header not read", status );
+         break;
+      }
+
+      /* The source velocity can only be found from a frequency. */
+      value = 1.0E6;
+      vel = 0.0;
+      if( freq ) {
+         value += 110201354300.0;
+         vel = 299792.458*( 1.0 - ( 1.0 - 2.5/299792.458 )*110201354300.0/value );
+      }
+      astTranN( fs, 1, naxes, 1, in, 1, naxes, 1, out );
+      snprintf( attr, sizeof( attr ), "SourceVel(%d)", spec + 1 );
+      if( fabs( out[ spec ] - value ) > 1.0E-3 ||
+          astTest( fs, attr ) != freq ||
+          fabs( astGetD( fs, attr ) - vel ) > 1.0E-3 ) {
+         printf( "Axes:%s: %.12g with a source velocity of %.9g km/s, not %.12g "
+                 "with %.9g\n", name, out[ spec ], astGetD( fs, attr ), value,
+                 vel );
+         stopit( errbase + 1, "wrong value on the spectral axis of a CLASS "
+                 "header", status );
+      }
+      astEnd;
+   }
+}
+
+/* If the reference point of a cylindrical projection is on the celestial
+   equator, the celestial poles are at the native poles, and LONPOLE has no
+   effect. Check that such an image can be written in the encodings that have no
+   LONPOLE keyword, whatever its reference longitude, and that the others do not
+   include it. */
+static void testequator( int errbase, int *status ) {
+   static const double lons[] = { 0.0, 80.0, 180.0, 266.4 };
+   static const char *const encs[] = { "FITS-WCS", "FITS-PC", "FITS-IRAF",
+                                       "FITS-AIPS", "FITS-AIPS++" };
+   AstFitsChan *out;
+   AstFrameSet *fs, *fs2;
+   char text[ 80 ];
+   double lonpole;
+   int i, j;
+
+   for( i = 0; astOK && i < 4; i++ ) {
+      astBegin;
+      fs = astRead( glsheader( "CAR", lons[ i ], 0.0, ' ', status ) );
+      for( j = 0; j < 5; j++ ) {
+         snprintf( text, sizeof( text ), "CAR in %s, longitude %g", encs[ j ],
+                   lons[ i ] );
+         out = astFitsChan( NULL, NULL, "Encoding=%s", encs[ j ] );
+         astPutFits( out, "NAXIS   = 2", 0 );
+         astPutFits( out, "NAXIS1  = 100", 0 );
+         astPutFits( out, "NAXIS2  = 80", 0 );
+         if( !fs || !astWrite( out, fs ) ) {
+            printf( "%s\n", text );
+            stopit( errbase, "header not written", status );
+         } else {
+            astClear( out, "Card" );
+            if( astGetFitsF( out, "LONPOLE", &lonpole ) ||
+                astGetFitsF( out, "LONGPOLE", &lonpole ) ) {
+               printf( "%s\n", text );
+               stopit( errbase + 1, "unnecessary LONPOLE", status );
+            }
+            astClear( out, "Card" );
+            fs2 = astRead( out );
+            checksame( errbase + 2, text, fs, fs2, 100, 80, status );
+         }
+      }
+      astEnd;
+   }
+}
+
+/* The VELREF keyword of an AIPS header gives the standard of rest of a spectral
+   axis, and whether a velocity follows the radio or the optical definition.
+   Check that it is used, with the same precedence as in WCSLIB (SPECSYS, then
+   VELREF, and then a standard of rest in CTYPE), and that a header written in an
+   AIPS encoding has the VELREF value that other software needs. */
+static void testvelref( int errbase, int *status ) {
+   enum { ABSENT = -99 };
+   static const struct {
+      const char *ctype;          /* CTYPE3 value */
+      int velref;                 /* VELREF value, or ABSENT */
+      const char *specsys;        /* SPECSYS value, or NULL */
+      const char *system;         /* Expected System, NULL if not spectral */
+      const char *sor;            /* Expected StdOfRest, NULL if not set */
+      int written;                /* VELREF in an AIPS header, zero if there is
+                                     no such header */
+   } cases[] = {
+      { "FREQ", ABSENT, NULL, "FREQ", NULL, 0 },
+      { "FREQ", 0, NULL, "FREQ", NULL, 0 },
+      { "FREQ", 1, NULL, "FREQ", "LSRK", 1 },
+      { "FREQ", 257, NULL, "FREQ", "LSRK", 1 },
+      { "FREQ", 2, NULL, "FREQ", "Barycentric", 2 },
+      { "FREQ", 3, NULL, "FREQ", "Topocentric", 0 },
+      { "FREQ", 4, NULL, "FREQ", "LSRD", 4 },
+      { "FREQ", 5, NULL, "FREQ", "Geocentric", 5 },
+      { "FREQ", 6, NULL, "FREQ", "Source", 0 },
+      { "FREQ", 7, NULL, "FREQ", "Galactic", 0 },
+      { "FREQ-HEL", 1, NULL, "FREQ", "LSRK", 1 },
+      { "FREQ-HEL", 0, NULL, "FREQ", "Barycentric", 2 },
+      { "FREQ", 1, "BARYCENT", "FREQ", "Barycentric", 2 },
+      { "FREQ", 1, " ", "FREQ", "LSRK", 1 },
+      { "FREQ-LSR", ABSENT, "BARYCENT", "FREQ", "Barycentric", 2 },
+      { "VELO", ABSENT, NULL, "VELO", NULL, 0 },
+      { "VELO", 256, NULL, "VELO", NULL, 0 },
+      { "VELO", 1, NULL, "VOPT", "LSRK", 1 },
+      { "VELO", 257, NULL, "VRAD", "LSRK", 257 },
+      { "VELO", 257, "LSRK", "VRAD", "LSRK", 257 },
+      { "VELO-HEL", 2, NULL, "VOPT", "Barycentric", 2 },
+      { "VELO-HEL", 0, NULL, "VOPT", "Barycentric", 2 },
+      { "VELO-HEL", 258, NULL, "VRAD", "Barycentric", 258 },
+      { "VELO-HEL", 256, NULL, "VRAD", "Barycentric", 258 },
+      { "VELO-LSR", ABSENT, NULL, "VRAD", "LSRK", 257 },
+      { "FELO", ABSENT, NULL, "VOPT", NULL, 0 },
+      { "FELO", 2, NULL, "VOPT", "Barycentric", 2 },
+      { "FELO", 257, NULL, "VOPT", "LSRK", 1 },
+      { "FELO-HEL", ABSENT, NULL, "VOPT", "Barycentric", 2 },
+
+/* Values that are not defined are ignored. */
+      { "FREQ", 8, NULL, "FREQ", NULL, 0 },
+      { "FREQ", -1, "LSRK", "FREQ", "LSRK", 1 },
+      { "VELO-HEL", 514, NULL, "VRAD", "Barycentric", 258 },
+
+/* Other types of axis are not affected. */
+      { "VRAD", 1, NULL, "VRAD", NULL, 0 },
+      { "WAVE", 1, NULL, "WAVE", NULL, 0 },
+      { "STOKES", 1, NULL, NULL, NULL, 0 } };
+   static const char *const encs[] = { "FITS-AIPS", "FITS-AIPS++" };
+   AstFitsChan *fc;
+   AstFrameSet *fs, *fs2;
+   const char *sor, *system;
+   char text[ 80 ];
+   double a[ 3 ], b[ 3 ];
+   const double pix[ 3 ] = { 20.0, 30.0, 40.0 };
+   int freq, i, j, velref;
+
+   for( i = 0; astOK && i < (int) ( sizeof( cases )/sizeof( *cases ) ); i++ ) {
+      astBegin;
+      snprintf( text, sizeof( text ), "%s, VELREF %d, SPECSYS %s",
+                cases[ i ].ctype, cases[ i ].velref,
+                cases[ i ].specsys ? cases[ i ].specsys : "absent" );
+      freq = !strncmp( cases[ i ].ctype, "FREQ", 4 );
+      fc = astFitsChan( NULL, NULL, " " );
+      astPutFits( fc, "CTYPE1  = 'RA---SIN'", 0 );
+      astPutFits( fc, "CTYPE2  = 'DEC--SIN'", 0 );
+      astSetFitsS( fc, "CTYPE3", cases[ i ].ctype, NULL, 0 );
+      astPutFits( fc, "CRVAL1  = 267.25", 0 );
+      astPutFits( fc, "CRVAL2  = 70.125", 0 );
+      astSetFitsF( fc, "CRVAL3", freq ? 1.42033693682E9 :
+                       !strcmp( cases[ i ].ctype, "WAVE" ) ? 0.21 : 1.5E6,
+                   NULL, 0 );
+      astPutFits( fc, "CRPIX1  = 50.0", 0 );
+      astPutFits( fc, "CRPIX2  = 60.0", 0 );
+      astPutFits( fc, "CRPIX3  = 1.0", 0 );
+      astPutFits( fc, "CDELT1  = -8.0E-4", 0 );
+      astPutFits( fc, "CDELT2  = 8.0E-4", 0 );
+      astSetFitsF( fc, "CDELT3", freq ? 2.44140625E4 :
+                       !strcmp( cases[ i ].ctype, "WAVE" ) ? 1.0E-5 : 5.0E3,
+                   NULL, 0 );
+      astPutFits( fc, "CROTA2  = 0.0", 0 );
+      astPutFits( fc, "RESTFREQ= 1.420405752E9", 0 );
+      astPutFits( fc, "EPOCH   = 2000.0", 0 );
+      if( cases[ i ].velref != ABSENT ) {
+         astSetFitsI( fc, "VELREF", cases[ i ].velref, NULL, 0 );
+      }
+      if( cases[ i ].specsys ) {
+         astSetFitsS( fc, "SPECSYS", cases[ i ].specsys, NULL, 0 );
+      }
+      astClear( fc, "Card" );
+      fs = astRead( fc );
+
+/* Check the properties of the spectral axis. */
+      if( !fs ) {
+         printf( "%s\n", text );
+         stopit( errbase, "AIPS header not read", status );
+      } else if( !cases[ i ].system ) {
+         if( astHasAttribute( fs, "StdOfRest(3)" ) ) {
+            printf( "%s\n", text );
+            stopit( errbase + 1, "axis should not be spectral", status );
+         }
+      } else if( !astHasAttribute( fs, "StdOfRest(3)" ) ) {
+         printf( "%s\n", text );
+         stopit( errbase + 2, "axis should be spectral", status );
+      } else {
+         system = astGetC( fs, "System(3)" );
+         sor = astTest( fs, "StdOfRest(3)" ) ? astGetC( fs, "StdOfRest(3)" )
+                                             : NULL;
+         if( strcmp( system, cases[ i ].system ) || !sor != !cases[ i ].sor ||
+             ( sor && strcmp( sor, cases[ i ].sor ) ) ) {
+            printf( "%s: read as %s, %s, not %s, %s\n", text, system,
+                    sor ? sor : "not set", cases[ i ].system,
+                    cases[ i ].sor ? cases[ i ].sor : "not set" );
+            stopit( errbase + 3, "wrong system or standard of rest", status );
+         }
+
+/* Write the axis in the encodings that use VELREF, over a header that already
+   has another value for it. */
+         astTranN( fs, 1, 3, 1, pix, 1, 3, 1, a );
+         for( j = 0; j < 2 && astOK; j++ ) {
+            fc = astFitsChan( NULL, NULL, "Encoding=%s,FitsDigits=17",
+                              encs[ j ] );
+            astPutFits( fc, "VELREF  = 99", 0 );
+            astPutFits( fc, "NAXIS1  = 100", 0 );
+            velref = 0;
+            if( !astWrite( fc, fs ) ) {
+               if( cases[ i ].written ) {
+                  printf( "%s, %s\n", text, encs[ j ] );
+                  stopit( errbase + 4, "header not written", status );
+               }
+            } else if( !astGetFitsI( fc, "VELREF", &velref ) ||
+                       velref != cases[ i ].written ) {
+               printf( "%s, %s: VELREF is %d, not %d\n", text, encs[ j ],
+                       velref, cases[ i ].written );
+               stopit( errbase + 5, "wrong VELREF written", status );
+            } else {
+               astClear( fc, "Card,Encoding" );
+               fs2 = astRead( fc );
+               b[ 2 ] = AST__BAD;
+               if( fs2 ) astTranN( fs2, 1, 3, 1, pix, 1, 3, 1, b );
+               if( !fs2 || strcmp( astGetC( fs2, "System(3)" ), system ) ||
+                   strcmp( astGetC( fs2, "StdOfRest(3)" ), cases[ i ].sor ) ||
+                   !( fabs( b[ 2 ] - a[ 2 ] ) < 1.0E-9*fabs( a[ 2 ] ) ) ) {
+                  printf( "%s, %s\n", text, encs[ j ] );
+                  stopit( errbase + 6, "written header is different", status );
+               }
+            }
+         }
+      }
+      astEnd;
+   }
+
+/* A VELREF card must be removed with the other WCS cards, since it changes the
+   meaning of a VELO axis. */
+   astBegin;
+   fc = astFitsChan( NULL, NULL, " " );
+   astPutFits( fc, "CTYPE1  = 'VRAD'", 0 );
+   astPutFits( fc, "CRVAL1  = 1.5E6", 0 );
+   astPutFits( fc, "CRPIX1  = 1.0", 0 );
+   astPutFits( fc, "CDELT1  = 5.0E3", 0 );
+   astPutFits( fc, "SPECSYS = 'LSRK'", 0 );
+   astPutFits( fc, "VELREF  = 257", 0 );
+   astPutFits( fc, "OBJECT  = 'M31'", 0 );
+   astPurgeWCS( fc );
+   if( astOK && ( astGetFitsI( fc, "VELREF", &velref ) ||
+                  astGetI( fc, "NCard" ) != 1 ) ) {
+      stopit( errbase + 7, "VELREF not removed", status );
+   }
+   astEnd;
+}
+
 int main( void ) {
    int status_value = 0;
    int *status = &status_value;
@@ -1301,9 +3725,64 @@ int main( void ) {
       read/write round trip. The positive case is a control: it confirms
       the chosen grating parameters are physically usable, so a failure in
       the negative cases cannot be blamed on the parameter choice. */
+   testcnvtype( status );
+   testdupdelete( status );
+   testsipencoding( status );
+   testfloatsign( status );
+   testeclipticequinox( status );
+   testpaddedtimesys( status );
+   testcelestialunits( status );
+   testtabunits( status );
+   testunitsoverwritten( status );
+   testemptykeepsattributes( status );
+   testdumpload( 0, status );
+   testdumpload( -1, status );
+   testremovealltables( status );
+   testtabonecelestial( status );
+   testtabotheraxis( status );
+   testotherlogaxis( status );
    testgrismorder( 12400, 1.0, status );
    testgrismorder( 12410, -1.0, status );
    testgrismorder( 12420, -2.0, status );
+
+   /* A non-linear spectral axis has no analytic FITS-WCS description and
+      must be written as a -TAB axis. */
+   testtabspectrum( 12430, status );
+
+   /* The AIPS GLS projection, read and written. */
+   testgls( 12440, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* GLS as another name for the SFL projection. */
+   testglssfl( 12450, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* Images with a shifted fiducial point. */
+   testshifted( 12460, status );
+   testfiducialpoint( 12520, status );
+   testzerofiducial( 12530, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* A reference point on the celestial equator. */
+   testequator( 12470, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* The projections in a FITS-CLASS header. */
+   testclass( 12480, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* The reference frequency in a FITS-CLASS header. */
+   testclassref( 12490, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* The order of the axes in a FITS-CLASS header. */
+   testclassaxes( 12510, status );
+   if( *status != 0 ) goto cleanup;
+
+   /* The VELREF keyword in an AIPS header. */
+   testvelref( 12540, status );
+   if( *status != 0 ) goto cleanup;
+
    /* Set the fixture source directory from the srcdir environment variable
     * or fall back to "." */
    srcdir = getenv("srcdir") ? getenv("srcdir") : ".";
@@ -1773,6 +4252,7 @@ int main( void ) {
          { "PolyTan",      1 },
          { "SipOK",        0 },
          { "SipReplace",   0 },
+         { "SipReplace",  -1 },
          { "TabOK",        1 },
       };
       int n_int_attrs = (int)( sizeof(int_attrs) / sizeof(int_attrs[0]) );
@@ -3362,10 +5842,13 @@ int main( void ) {
       pfs = astAnnul( pfs );
    }
 
-   /* SpectralAxes grism write path (842-845).
-      Read a 1D WAVE-GRI header with a large pixel range so the grism
-      non-linearity exceeds IsMapLinear tolerance, then write back.
-      Uses standard grism parameters but NAXIS1=10000. */
+   /* SpectralAxes grism write path (842-846).
+      Read a 1D WAVE-GRI header for a 300 lines/mm grating whose 10000
+      pixels span 450-550 nm, over which the dispersion departs from
+      linear by up to 6 pixels, so no linear WAVE axis can describe it.
+      Write it back to FITS-WCS, require a WAVE-GRI axis, and require the
+      written header to give the same wavelengths across the whole axis:
+      at the reference pixel alone any linear approximation would agree. */
    {
       astBegin;
 
@@ -3375,45 +5858,50 @@ int main( void ) {
       astPutFits( rfc, "CTYPE1  = 'WAVE-GRI'", 0 );
       astPutFits( rfc, "CRVAL1  =            5.000E-07", 0 );
       astPutFits( rfc, "CRPIX1  =               5000.0", 0 );
-      astPutFits( rfc, "CDELT1  =            1.000E-10", 0 );
+      astPutFits( rfc, "CDELT1  =            1.000E-11", 0 );
       astPutFits( rfc, "CUNIT1  = 'm'", 0 );
       astPutFits( rfc, "RESTFRQ =           5.996E+14", 0 );
       astPutFits( rfc, "SPECSYS = 'BARYCENT'", 0 );
-      astPutFits( rfc, "PV1_0   =            3.000E-06", 0 );
+      astPutFits( rfc, "PV1_0   =            3.000E+05", 0 );
       astPutFits( rfc, "PV1_1   =                    1", 0 );
       astPutFits( rfc, "PV1_2   =                  0.0", 0 );
       astPutFits( rfc, "END", 0 );
       astClear( rfc, "Card" );
       AstFrameSet *gfs = (AstFrameSet *)astRead( rfc );
-      if( !astOK ) astClearStatus;
       rfc = astAnnul( rfc );
 
-      if( gfs ) {
+      if( !gfs ) {
+         stopit( 842, "Grism write: reading the WAVE-GRI header failed", status );
+      } else {
          AstFitsChan *gfc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
          astPutFits( gfc, "NAXIS   = 1", 0 );
          astPutFits( gfc, "NAXIS1  = 10000", 0 );
          int nw = astWrite( gfc, gfs );
+         char *ctype = NULL;
+         astClear( gfc, "Card" );
 
-         if( nw == 1 ) {
+         if( nw != 1 ) {
+            stopit( 843, "Grism write: astWrite failed", status );
+         } else if( !astGetFitsS( gfc, "CTYPE1", &ctype ) ||
+                    strcmp( ctype, "WAVE-GRI" ) ) {
+            stopit( 846, "Grism write: CTYPE1 is not WAVE-GRI", status );
+         } else {
             astClear( gfc, "Card" );
-            char card[81];
-            int found_gri = 0;
-            while( astFindFits( gfc, "%f", card, 1 ) ) {
-               if( strstr( card, "-GRI" ) || strstr( card, "-GRA" ) ) found_gri = 1;
-            }
-            if( found_gri ) {
-               astClear( gfc, "Card" );
-               AstFrameSet *gfs2 = (AstFrameSet *)astRead( gfc );
-               if( !gfs2 )
-                  stopit( 844, "Grism write: read-back failed", status );
-               else {
-                  double xin = 5000.0, xout1, xout2;
-                  astTran1( gfs, 1, &xin, 1, &xout1 );
-                  astTran1( gfs2, 1, &xin, 1, &xout2 );
-                  if( fabs( xout1 - xout2 ) > 1.0e-6 * fabs( xout1 ) )
+            AstFrameSet *gfs2 = (AstFrameSet *)astRead( gfc );
+            if( !gfs2 ) {
+               stopit( 844, "Grism write: read-back failed", status );
+            } else {
+               double xin[ 5 ] = { 1.0, 2500.0, 5000.0, 7500.0, 10000.0 };
+               double xout1[ 5 ], xout2[ 5 ];
+               astTran1( gfs, 5, xin, 1, xout1 );
+               astTran1( gfs2, 5, xin, 1, xout2 );
+               for( int k = 0; k < 5; k++ ) {
+                  if( fabs( xout1[ k ] - xout2[ k ] ) > 1.0e-9*fabs( xout1[ k ] ) ) {
                      stopit( 845, "Grism write: spectral round-trip mismatch", status );
-                  gfs2 = astAnnul( gfs2 );
+                     break;
+                  }
                }
+               gfs2 = astAnnul( gfs2 );
             }
          }
 
@@ -3421,6 +5909,50 @@ int main( void ) {
          gfs = astAnnul( gfs );
       }
 
+      astEnd;
+   }
+   /* SpectralAxes with a GrismMap that gives no wavelengths (847-848).
+      The spectral axis is a GrismMap whose reference wavelength of 10
+      microns is not diffracted by 450 lines/mm in first order, so the
+      GrismMap has no rate at the reference point and gives AST__BAD for
+      every pixel.  No FITS header can describe it: astWrite must write
+      nothing, and in particular no WAVE-GRI axis with a scale formed from
+      the undefined rate. */
+   {
+      astBegin;
+
+      AstFrame *gpix = astFrame( 1, "Domain=GRID" );
+      AstSpecFrame *gspec = astSpecFrame( "System=WAVE,Unit=m" );
+      AstGrismMap *ugm = astGrismMap( "GrismG=4.5E5,GrismM=1,GrismAlpha=0.47,"
+                                      "GrismWaveR=1.0E-5" );
+      AstWinMap *upix = astWinMap( 1, (double[]){ 1.0 }, (double[]){ 1000.0 },
+                                   (double[]){ -0.5 }, (double[]){ 0.5 }, " " );
+      AstCmpMap *ucm = astCmpMap( upix, ugm, 1, " " );
+      AstFrameSet *ufs = astFrameSet( gpix, " " );
+      astAddFrame( ufs, AST__BASE, ucm, gspec );
+
+      double gin = 500.0, gout;
+      astTran1( ufs, 1, &gin, 1, &gout );
+      if( gout != AST__BAD ) {
+         stopit( 847, "Undiffracted grism: the FrameSet gives a wavelength", status );
+      }
+
+      AstFitsChan *ufc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+      astPutFits( ufc, "NAXIS   = 1", 0 );
+      astPutFits( ufc, "NAXIS1  = 1000", 0 );
+      int ngm = astGetI( ugm, "Nobject" );
+      int unw = astWrite( ufc, ufs );
+      char *uctype = NULL;
+      astClear( ufc, "Card" );
+      if( unw != 0 || astGetFitsS( ufc, "CTYPE1", &uctype ) ) {
+         stopit( 848, "Undiffracted grism: a header was written", status );
+      }
+      if( astGetI( ugm, "Nobject" ) != ngm ) {
+         stopit( 849, "Undiffracted grism: astWrite left a GrismMap behind", status );
+      }
+
+      ufc = astAnnul( ufc );
+      ufs = astAnnul( ufs );
       astEnd;
    }
    /* SkySys write paths for various celestial systems (835-839).
@@ -4038,6 +6570,357 @@ int main( void ) {
          clfs = astAnnul( clfs );
       }
 
+      astEnd;
+   }
+
+   /* CLASSFromStore LONPOLE: FITS-CLASS cannot describe a rotated image,
+      but tolerates a LONPOLE of +/-180 degrees. A header giving LONPOLE
+      180 (its default for TAN away from the pole) can be written; one
+      giving LONPOLE 90 cannot. */
+   if( *status == 0 ) {
+      const char *lp_vals[] = { "180", "90", NULL };
+      int lp_want[] = { 1, 0 };
+      const char *lp_head[] = { "NAXIS   = 3", "NAXIS1  = 20", "NAXIS2  = 10",
+         "NAXIS3  = 10", "CRPIX1  = 10", "CRPIX2  = 5", "CRPIX3  = 5",
+         "CRVAL1  = 1.102E11", "CRVAL2  = 40.738", "CRVAL3  = 62.933",
+         "CDELT1  = 39062.5", "CDELT2  = -0.01", "CDELT3  = 0.01",
+         "CTYPE1  = 'FREQ'", "CTYPE2  = 'RA---TAN'", "CTYPE3  = 'DEC--TAN'",
+         "CUNIT1  = 'Hz'", "SPECSYS = 'SOURCE'", "RESTFRQ = 1.10201354E11",
+         "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      int ilp, ih;
+      char lp_card[ 81 ];
+
+      astBegin;
+      for( ilp = 0; lp_vals[ ilp ] && *status == 0; ilp++ ) {
+         AstFitsChan *lpfc = astFitsChan( NULL, NULL, " " );
+         for( ih = 0; lp_head[ ih ]; ih++ ) astPutFits( lpfc, lp_head[ ih ], 0 );
+         sprintf( lp_card, "LONPOLE = %s", lp_vals[ ilp ] );
+         astPutFits( lpfc, lp_card, 0 );
+         astClear( lpfc, "Card" );
+         AstObject *lpfs = astRead( lpfc );
+         if( !lpfs ) {
+            stopit( 12345, "CLASS LONPOLE: header not read", status );
+         } else {
+            AstFitsChan *lpcl = astFitsChan( NULL, NULL, "Encoding=FITS-CLASS" );
+            if( astWrite( lpcl, lpfs ) != lp_want[ ilp ] ) {
+               stopit( 12346 + ilp, "CLASS LONPOLE: wrong FITS-CLASS acceptance",
+                       status );
+            }
+         }
+      }
+      astEnd;
+   }
+
+   /* SpectralAxes chooses the default spectral reference value from the
+      size of the spectral pixel axis: its middle when NAXIS3 is known,
+      otherwise its first pixel, whatever NAXIS1 says. */
+   if( *status == 0 ) {
+      const char *px_head[] = { "NAXIS   = 3", "CRPIX1  = 5", "CRPIX2  = 5",
+         "CRPIX3  = 10", "CRVAL1  = 10", "CRVAL2  = 20", "CRVAL3  = 1.4E9",
+         "CDELT1  = -0.001", "CDELT2  = 0.001", "CDELT3  = 1.0E6",
+         "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'", "CTYPE3  = 'FREQ'",
+         "CUNIT3  = 'Hz'", "SPECSYS = 'LSRK'", "RESTFRQ = 1.420405752E9",
+         "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      int ih, ipx;
+      double px_crpix;
+
+      astBegin;
+      AstFitsChan *pxfc = astFitsChan( NULL, NULL, " " );
+      for( ih = 0; px_head[ ih ]; ih++ ) astPutFits( pxfc, px_head[ ih ], 0 );
+      astClear( pxfc, "Card" );
+      AstObject *pxfs = astRead( pxfc );
+      for( ipx = 0; ipx < 2 && pxfs && *status == 0; ipx++ ) {
+         AstFitsChan *pxw = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         if( ipx == 0 ) {
+            astPutFits( pxw, "NAXIS3  = 20", 0 );
+         } else {
+            astPutFits( pxw, "NAXIS1  = 10", 0 );
+            astPutFits( pxw, "NAXIS2  = 10", 0 );
+         }
+         if( astWrite( pxw, pxfs ) != 1 ) {
+            stopit( 12363, "SpectralAxes: write failed", status );
+         } else {
+            astClear( pxw, "Card" );
+            if( !astGetFitsF( pxw, "CRPIX3", &px_crpix ) ||
+                ( ipx == 0 && ( px_crpix < 10.0 || px_crpix > 11.0 ) ) ||
+                ( ipx == 1 && px_crpix != 1.0 ) ) {
+               stopit( 12364 + ipx, "SpectralAxes: wrong spectral reference pixel",
+                       status );
+            }
+         }
+      }
+      if( !pxfs ) stopit( 12366, "SpectralAxes: header not read", status );
+      astEnd;
+   }
+
+   /* MJD-OBS is the primary axis description's date: an alternate
+      description with another Epoch, written or not, does not change it. */
+   if( *status == 0 ) {
+      const char *md_head[] = { "NAXIS   = 2", "NAXIS1  = 100", "NAXIS2  = 100",
+         "CRPIX1  = 50", "CRPIX2  = 50", "CRVAL1  = 10", "CRVAL2  = 20",
+         "CDELT1  = -0.001", "CDELT2  = 0.001", "CTYPE1  = 'RA---TAN'",
+         "CTYPE2  = 'DEC--TAN'", "RADESYS = 'FK5'", "EQUINOX = 2000.0",
+         "MJD-OBS = 51000.0", "CRPIX1A = 50", "CRPIX2A = 50", "CRVAL1A = 100",
+         "CRVAL2A = 30", "CDELT1A = -0.001", "CDELT2A = 0.001",
+         "CTYPE1A = 'GLON-TAN'", "CTYPE2A = 'GLAT-TAN'", NULL };
+      const char *md_fwd[2] = { "x=a+100*b*b", "y=b" };
+      const char *md_inv[2] = { "a=x-100*y*y", "b=y" };
+      int ih, imd, icur;
+      double md_val;
+      char md_card[ 81 ];
+
+      astBegin;
+      for( imd = 0; imd < 2 && *status == 0; imd++ ) {
+         AstFitsChan *mdfc = astFitsChan( NULL, NULL, " " );
+         for( ih = 0; md_head[ ih ]; ih++ ) astPutFits( mdfc, md_head[ ih ], 0 );
+         astClear( mdfc, "Card" );
+         AstFrameSet *mdfs = (AstFrameSet *) astRead( mdfc );
+         if( !mdfs ) {
+            stopit( 12370, "MJD-OBS: header not read", status );
+            break;
+         }
+         icur = astGetI( mdfs, "Current" );
+         astSetI( mdfs, "Current", 3 );
+         astSetC( mdfs, "Epoch", "MJD 55000" );
+         if( imd == 1 ) {
+            astRemapFrame( mdfs, 3, astMathMap( 2, 2, 2, md_fwd, 2, md_inv, " " ) );
+         }
+         astSetI( mdfs, "Current", icur );
+         AstFitsChan *mdw = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         astPutFits( mdw, "NAXIS1  = 100", 0 );
+         astPutFits( mdw, "NAXIS2  = 100", 0 );
+         if( astWrite( mdw, mdfs ) != 1 ) {
+            stopit( 12371, "MJD-OBS: write failed", status );
+         } else {
+            astClear( mdw, "Card" );
+            if( !astGetFitsF( mdw, "MJD-OBS", &md_val ) || md_val != 51000.0 ) {
+               stopit( 12372, "MJD-OBS: not the primary description's date",
+                       status );
+            }
+            astClear( mdw, "Card" );
+            if( astFindFits( mdw, "CTYPE1A", md_card, 0 ) != ( imd == 0 ) ) {
+               stopit( 12373, "MJD-OBS: alternate written unexpectedly", status );
+            }
+         }
+      }
+      astEnd;
+   }
+
+   /* AddVersion uses the pixel->WCS Mapping as SpectralAxes leaves it. With
+      the spectral Unit "log(Hz)", which SpectralAxes clears to GHz, the
+      header must give 1.401 GHz at pixel 11 of a 20-channel axis of 1 MHz
+      channels. */
+   if( *status == 0 ) {
+      const char *lu_head[] = { "NAXIS   = 3", "CRPIX1  = 5", "CRPIX2  = 5",
+         "CRPIX3  = 10", "CRVAL1  = 10", "CRVAL2  = 20", "CRVAL3  = 1.4E9",
+         "CDELT1  = -0.001", "CDELT2  = 0.001", "CDELT3  = 1.0E6",
+         "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'", "CTYPE3  = 'FREQ'",
+         "CUNIT3  = 'Hz'", "SPECSYS = 'LSRK'", "RESTFRQ = 1.420405752E9",
+         "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      int ih;
+      double lu_crpix, lu_crval, lu_cdelt;
+
+      astBegin;
+      AstFitsChan *lufc = astFitsChan( NULL, NULL, " " );
+      for( ih = 0; lu_head[ ih ]; ih++ ) astPutFits( lufc, lu_head[ ih ], 0 );
+      astClear( lufc, "Card" );
+      AstObject *lufs = astRead( lufc );
+      if( !lufs ) {
+         stopit( 12367, "AddVersion: header not read", status );
+      } else {
+         astSetC( lufs, "Unit(3)", "log(Hz)" );
+         AstFitsChan *luw = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         astPutFits( luw, "NAXIS3  = 20", 0 );
+         if( astWrite( luw, lufs ) != 1 ) {
+            stopit( 12368, "AddVersion: write failed", status );
+         } else {
+            astClear( luw, "Card" );
+            if( !astGetFitsF( luw, "CRPIX3", &lu_crpix ) ||
+                !astGetFitsF( luw, "CRVAL3", &lu_crval ) ||
+                !astGetFitsF( luw, "CDELT3", &lu_cdelt ) ||
+                fabs( lu_cdelt - 0.001 ) > 1.0E-9 ||
+                fabs( lu_crval + ( 11.0 - lu_crpix )*lu_cdelt - 1.401 ) > 1.0E-9 ) {
+               stopit( 12369, "AddVersion: spectral axis written inconsistently",
+                       status );
+            }
+         }
+      }
+      astEnd;
+   }
+
+   /* GetCDMatrix keeps the current card. Here the card after the last WCS
+      card, CO1_1, is consumed by the read, and a FITS-WCS write puts the
+      cards it adds, MJD-OBS and DATE-OBS, in front of it, so they follow
+      RADESYS. */
+   if( *status == 0 ) {
+      const char *cd_head[] = { "NAXIS   = 2", "NAXIS1  = 2048", "NAXIS2  = 2048",
+         "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'", "CRVAL1  = 180.0",
+         "CRVAL2  = 45.0", "CRPIX1  = 1024.5", "CRPIX2  = 1024.5",
+         "CDELT1  = -1.111E-04", "CDELT2  = 1.111E-04", "EQUINOX = 2000.0",
+         "RADESYS = 'FK5'", "CO1_1   = 0.0", "CO1_2   = 1.0", "CO1_4   = 2.5E-06",
+         NULL };
+      int ih;
+      char cd_card[ 81 ];
+
+      astBegin;
+      AstFitsChan *cdfc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+      for( ih = 0; cd_head[ ih ]; ih++ ) astPutFits( cdfc, cd_head[ ih ], 0 );
+      astClear( cdfc, "Card" );
+      AstObject *cdfs = astRead( cdfc );
+      if( !cdfs ) {
+         stopit( 12360, "GetCDMatrix: header not read", status );
+      } else if( astWrite( cdfc, cdfs ) != 1 ) {
+         stopit( 12361, "GetCDMatrix: write failed", status );
+      } else {
+         astClear( cdfc, "Card" );
+         if( !astFindFits( cdfc, "RADESYS", cd_card, 1 ) ||
+             !astFindFits( cdfc, "%f", cd_card, 0 ) ||
+             strncmp( cd_card, "MJD-OBS", 7 ) ) {
+            stopit( 12362, "GetCDMatrix: MJD-OBS does not follow RADESYS",
+                    status );
+         }
+      }
+      astEnd;
+   }
+
+   /* MJD-OBS survives a read. FITS-AIPS, FITS-AIPS++, FITS-IRAF and
+      FITS-CLASS write only DATE-OBS, and must update that MJD-OBS so that
+      it agrees, but add none to a header that had none. */
+   if( *status == 0 ) {
+      const char *md_sky[] = { "NAXIS   = 2", "NAXIS1  = 10", "NAXIS2  = 10",
+         "CRPIX1  = 5", "CRPIX2  = 5", "CRVAL1  = 10", "CRVAL2  = 20",
+         "CDELT1  = -0.001", "CDELT2  = 0.001", "CTYPE1  = 'RA---TAN'",
+         "CTYPE2  = 'DEC--TAN'", "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      const char *md_class[] = { "NAXIS   = 3", "NAXIS1  = 20", "NAXIS2  = 10",
+         "NAXIS3  = 10", "CRPIX1  = 10", "CRPIX2  = 5", "CRPIX3  = 5",
+         "CRVAL1  = 1.102E11", "CRVAL2  = 40.738", "CRVAL3  = 62.933",
+         "CDELT1  = 39062.5", "CDELT2  = -0.01", "CDELT3  = 0.01",
+         "CTYPE1  = 'FREQ'", "CTYPE2  = 'RA---TAN'", "CTYPE3  = 'DEC--TAN'",
+         "CUNIT1  = 'Hz'", "SPECSYS = 'SOURCE'", "RESTFRQ = 1.10201354E11",
+         "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      const char *md_enc[] = { "FITS-AIPS", "FITS-AIPS++", "FITS-IRAF",
+                               "FITS-CLASS", NULL };
+      int ienc, ih, withmjd;
+      double md_mjd;
+
+      astBegin;
+      for( ienc = 0; md_enc[ ienc ] && *status == 0; ienc++ ) {
+         const char **md_head = ( ienc == 3 ) ? md_class : md_sky;
+         for( withmjd = 0; withmjd < 2 && *status == 0; withmjd++ ) {
+            AstFitsChan *mdfc = astFitsChan( NULL, NULL, " " );
+            for( ih = 0; md_head[ ih ]; ih++ ) astPutFits( mdfc, md_head[ ih ], 0 );
+            astPutFits( mdfc, "DATE-OBS= '2002-05-19T14:09:36.000'", 0 );
+            if( withmjd ) astPutFits( mdfc, "MJD-OBS = 52413.59", 0 );
+            astClear( mdfc, "Card" );
+            AstObject *mdfs = astRead( mdfc );
+            if( !mdfs ) {
+               stopit( 12356, "MJD-OBS: header not read", status );
+               break;
+            }
+            astSetC( mdfs, "Epoch", "MJD 55000" );
+            astSet( mdfc, "Encoding=%s", md_enc[ ienc ] );
+            if( astWrite( mdfc, mdfs ) != 1 ) {
+               stopit( 12357, "MJD-OBS: write failed", status );
+               break;
+            }
+            astClear( mdfc, "Card" );
+            if( !withmjd ) {
+               if( astGetFitsF( mdfc, "MJD-OBS", &md_mjd ) ) {
+                  stopit( 12358, "MJD-OBS: added to a header without one",
+                          status );
+               }
+            } else if( !astGetFitsF( mdfc, "MJD-OBS", &md_mjd ) ||
+                       fabs( md_mjd - 55000.0 ) > 0.01 ) {
+               stopit( 12359, "MJD-OBS: not updated to agree with DATE-OBS",
+                       status );
+            }
+         }
+      }
+      astEnd;
+   }
+
+   /* IsMapLinear: a spectral axis of 20 channels at 1.1E11 Hz is linear in
+      Hz, so FITS-WCS writes it in Hz, with CRPIX and CRVAL at the channel
+      nearest the middle of the axis. */
+   if( *status == 0 ) {
+      const char *lm_head[] = { "NAXIS   = 3", "NAXIS1  = 20", "NAXIS2  = 10",
+         "NAXIS3  = 10", "CRPIX1  = 10", "CRPIX2  = 5", "CRPIX3  = 5",
+         "CRVAL1  = 1.102E11", "CRVAL2  = 40.738", "CRVAL3  = 62.933",
+         "CDELT1  = 39062.5", "CDELT2  = -0.01", "CDELT3  = 0.01",
+         "CTYPE1  = 'FREQ'", "CTYPE2  = 'RA---TAN'", "CTYPE3  = 'DEC--TAN'",
+         "CUNIT1  = 'Hz'", "SPECSYS = 'SOURCE'", "RESTFRQ = 1.10201354E11",
+         "RADESYS = 'FK5'", "EQUINOX = 2000.0", NULL };
+      int ih;
+      char *lm_unit;
+      double lm_crpix;
+
+      astBegin;
+      AstFitsChan *lmfc = astFitsChan( NULL, NULL, " " );
+      for( ih = 0; lm_head[ ih ]; ih++ ) astPutFits( lmfc, lm_head[ ih ], 0 );
+      astClear( lmfc, "Card" );
+      AstObject *lmfs = astRead( lmfc );
+      if( !lmfs ) {
+         stopit( 12352, "IsMapLinear: header not read", status );
+      } else {
+         AstFitsChan *lmwc = astFitsChan( NULL, NULL, "Encoding=FITS-WCS" );
+         astPutFits( lmwc, "NAXIS1  = 20", 0 );
+         if( astWrite( lmwc, lmfs ) != 1 ) {
+            stopit( 12353, "IsMapLinear: FITS-WCS write failed", status );
+         }
+         astClear( lmwc, "Card" );
+         if( !astGetFitsS( lmwc, "CUNIT1", &lm_unit ) || strncmp( lm_unit, "Hz", 2 ) ) {
+            stopit( 12354, "IsMapLinear: spectral axis not written in Hz", status );
+         }
+         astClear( lmwc, "Card" );
+         if( !astGetFitsF( lmwc, "CRPIX1", &lm_crpix ) || lm_crpix != 11.0 ) {
+            stopit( 12355, "IsMapLinear: CRPIX1 not 11", status );
+         }
+      }
+      astEnd;
+   }
+
+   /* PCFromStore alternates: an alternate description sharing the primary
+      one's PC matrix is written with C<n>ELT<i> etc.; one with a different
+      PC matrix is not. The primary description has an MJD-OBS, which an
+      alternate one shares. */
+   if( *status == 0 ) {
+      const char *pa_head[] = { "NAXIS   = 2", "NAXIS1  = 10", "NAXIS2  = 10",
+         "CRPIX1  = 5", "CRPIX2  = 5", "CRVAL1  = 10", "CRVAL2  = 20",
+         "CDELT1  = -0.001", "CDELT2  = 0.001", "CTYPE1  = 'RA---TAN'",
+         "CTYPE2  = 'DEC--TAN'", "RADESYS = 'FK5'", "EQUINOX = 2000.0",
+         "MJD-OBS = 51000.0",
+         "CRPIX1A = 5", "CRPIX2A = 5", "CRVAL1A = 10", "CRVAL2A = 20",
+         "CDELT1A = -0.002", "CDELT2A = 0.002", "CTYPE1A = 'RA---TAN'",
+         "CTYPE2A = 'DEC--TAN'", "RADESYSA= 'FK5'", "EQUINOXA= 2000.0",
+         "CRPIX1B = 5", "CRPIX2B = 5", "CRVAL1B = 10", "CRVAL2B = 20",
+         "CDELT1B = -0.001", "CDELT2B = 0.001", "CTYPE1B = 'RA---TAN'",
+         "CTYPE2B = 'DEC--TAN'", "PC1_1B  = 0.8660254037844387",
+         "PC1_2B  = -0.5", "PC2_1B  = 0.5", "PC2_2B  = 0.8660254037844387",
+         "RADESYSB= 'FK5'", "EQUINOXB= 2000.0", NULL };
+      int ih;
+      char pa_card[ 81 ];
+
+      astBegin;
+      AstFitsChan *pafc = astFitsChan( NULL, NULL, " " );
+      for( ih = 0; pa_head[ ih ]; ih++ ) astPutFits( pafc, pa_head[ ih ], 0 );
+      astClear( pafc, "Card" );
+      AstObject *pafs = astRead( pafc );
+      if( !pafs ) {
+         stopit( 12348, "PC alternates: header not read", status );
+      } else {
+         AstFitsChan *papc = astFitsChan( NULL, NULL, "Encoding=FITS-PC" );
+         if( astWrite( papc, pafs ) != 1 ) {
+            stopit( 12349, "PC alternates: FITS-PC write failed", status );
+         }
+         astClear( papc, "Card" );
+         if( !astFindFits( papc, "C1ELT1", pa_card, 0 ) ) {
+            stopit( 12350, "PC alternates: alternate A not written", status );
+         }
+         astClear( papc, "Card" );
+         if( astFindFits( papc, "C2ELT1", pa_card, 0 ) ) {
+            stopit( 12351, "PC alternates: rotated alternate B written", status );
+         }
+      }
       astEnd;
    }
 
@@ -4858,14 +7741,16 @@ int main( void ) {
       astEnd;
    }
 
+   testsipcheby( 12500, status );
+
 cleanup:
    astEnd;
 
-   if( *status == 0 ) {
+   if( *status == 0 && nfail == 0 ) {
       printf( " All FitsChan tests passed\n" );
    } else {
       printf( "FitsChan tests failed\n" );
    }
 
-   return *status;
+   return ( *status != 0 || nfail != 0 ) ? 1 : 0;
 }

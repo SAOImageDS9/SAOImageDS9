@@ -1,0 +1,15 @@
+SIMPLE  =                    T / SFL with a rotated graticule, unlike AIPS GLS
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2
+NAXIS1  =                  100
+NAXIS2  =                   80
+CTYPE1  = 'RA---SFL'
+CRPIX1  =                 40.0
+CDELT1  =                 -0.2
+CRVAL1  =                 80.0
+CTYPE2  = 'DEC--SFL'
+CRPIX2  =                 30.0
+CDELT2  =                  0.2
+CRVAL2  =                -33.7
+EQUINOX =               2000.0
+END

@@ -61,6 +61,9 @@
 *        Original version.
 *     5-JUN-2006 (DSB):
 *        Added support for single precision entries.
+*     10-DEC-2026 (TIMJ):
+*        Use unsigned loop counters when copying into Fortran character
+*        arguments.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -688,7 +691,7 @@ F77_LOGICAL_FUNCTION(ast_mapget0c)( INTEGER(THIS),
    F77_LOGICAL_TYPE(RESULT);
    char *key;
    const char *value;
-   int i;
+   size_t i;
 
    astAt( "AST_MAPGET0C", NULL, 0 );
    astWatchSTATUS(
@@ -932,7 +935,8 @@ F77_LOGICAL_FUNCTION(ast_mapget1c)( INTEGER(THIS),
    F77_LOGICAL_TYPE(RESULT);
    char *key;
    char *values, *c, *d;
-   int i, j, term;
+   int i, term;
+   size_t j;
 
    astAt( "AST_MAPGET1C", NULL, 0 );
    astWatchSTATUS(
@@ -1164,7 +1168,7 @@ F77_SUBROUTINE(ast_mapkey)( CHARACTER_RETURN_VALUE(RESULT),
    GENPTR_INTEGER(THIS)
    GENPTR_INTEGER(INDEX)
    const char *result;
-   int i;
+   size_t i;
 
    astAt( "AST_MAPKEY", NULL, 0 );
    astWatchSTATUS(
@@ -1353,7 +1357,7 @@ F77_LOGICAL_FUNCTION(ast_mapgetelemc)( INTEGER(THIS),
    F77_LOGICAL_TYPE(RESULT);
    char *key;
    char *values, *c, *d;
-   int j;
+   size_t j;
 
    astAt( "AST_MAPGETELEMC", NULL, 0 );
    astWatchSTATUS(
@@ -1568,7 +1572,7 @@ F77_LOGICAL_FUNCTION(ast_mapgetc)( INTEGER(THIS),
    F77_LOGICAL_TYPE(RESULT);
    char *key;
    const char *value;
-   int i;
+   size_t i;
 
    astAt( "AST_MAPGETC", NULL, 0 );
    astWatchSTATUS(

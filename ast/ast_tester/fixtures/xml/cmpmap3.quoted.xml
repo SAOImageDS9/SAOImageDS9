@@ -1,0 +1,30 @@
+<CmpMap xmlns="http://www.starlink.ac.uk/ast/xml/">
+   <!--Compound Mapping-->
+   <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+   <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+   <CmpMap label="MapA" desc="First component Mapping">
+      <!--Compound Mapping-->
+      <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <ZoomMap label="MapA" desc="First component Mapping">
+         <!--Zoom about the origin-->
+         <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+         <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+         <_attribute name="Zoom" value="2" desc="Zoom factor"/>
+      </ZoomMap>
+      <ShiftMap label="MapB" desc="Second component Mapping">
+         <!--Shift each coordinate axis-->
+         <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+         <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+         <_attribute name="Sft1" value="1" desc="Shift for axis 1"/>
+         <_attribute name="Sft2" value="2" desc="Shift for axis 2"/>
+      </ShiftMap>
+   </CmpMap>
+   <WinMap label="MapB" desc="Second component Mapping">
+      <!--Map one window on to another-->
+      <_attribute name="Nin" value="2" desc="Number of input coordinates"/>
+      <_isa class="Mapping" desc="Mapping between coordinate systems"/>
+      <_attribute name="Scl1" value="2" desc="Scale factor for axis 1"/>
+      <_attribute name="Scl2" value="3" desc="Scale factor for axis 2"/>
+   </WinMap>
+</CmpMap>

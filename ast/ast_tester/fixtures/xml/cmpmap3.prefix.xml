@@ -1,0 +1,25 @@
+<ast:CmpMap xmlns:ast="http://www.starlink.ac.uk/ast/xml/">
+   <ast:_attribute name="Nin" value="2"/>
+   <ast:_isa class="Mapping"/>
+   <ast:CmpMap label="MapA">
+      <ast:_attribute name="Nin" value="2"/>
+      <ast:_isa class="Mapping"/>
+      <ast:ZoomMap label="MapA">
+         <ast:_attribute name="Nin" value="2"/>
+         <ast:_isa class="Mapping"/>
+         <ast:_attribute name="Zoom" value="2"/>
+      </ast:ZoomMap>
+      <ast:ShiftMap label="MapB">
+         <ast:_attribute name="Nin" value="2"/>
+         <ast:_isa class="Mapping"/>
+         <ast:_attribute name="Sft1" value="1"/>
+         <ast:_attribute name="Sft2" value="2"/>
+      </ast:ShiftMap>
+   </ast:CmpMap>
+   <ast:WinMap label="MapB">
+      <ast:_attribute name="Nin" value="2"/>
+      <ast:_isa class="Mapping"/>
+      <ast:_attribute name="Scl1" value="2"/>
+      <ast:_attribute name="Scl2" value="3"/>
+   </ast:WinMap>
+</ast:CmpMap>

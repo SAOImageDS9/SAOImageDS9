@@ -114,6 +114,30 @@ f     The Box class does not define any new routines beyond those
 *     8-SEP-2026 (TIMJ):
 *        Simplify: accumulate the slice verdict over every constant-fed
 *        PermMap input, rather than letting the last one decide.
+*     8-OCT-2026 (TIMJ):
+*        Transform: Widen the Box limits by the uncertainty in a copy
+*        local to Transform, rather than in the cached limits. Cache only
+*        widened the limits when the cache was stale, so whether a point
+*        just off a zero-width axis was inside depended on whether some
+*        other method had filled the cache first, and the widened limits
+*        then leaked into the Box's bounding box.
+*     8-OCT-2026 (TIMJ):
+*        RegBaseMesh: The mesh of a Box occupying a single point now has
+*        that point's value on each axis, rather than the first axis's
+*        value on every axis.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadBox, check that the dump supplied the points that
+*        define the Box, and the right number of them.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     19-NOV-2026 (TIMJ):
+*        Simplify: do not test or annul the Polygon that could replace the
+*        Box if neither order of its vertices gave one.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -182,12 +206,10 @@ static void (* parent_resetcache)( AstRegion *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(Box)
+astMAKE_INITGLOBALS(Box) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(Box,Class_Init)
@@ -232,7 +254,7 @@ static int MapMerge( AstMapping *, int, int, int *, AstMapping ***, int **, int 
 static int RegPins( AstRegion *, AstPointSet *, AstRegion *, int **, int * );
 static int RegTrace( AstRegion *, int, double *, double **, int * );
 static void BoxPoints( AstBox *, double *, double *, int *);
-static void Cache( AstBox *, int, int * );
+static void Cache( AstBox *, int * );
 static void ClearClosed( AstRegion *, int * );
 static void ClearNegated( AstRegion *, int * );
 static void Copy( const AstObject *, AstObject *, int * );
@@ -670,7 +692,7 @@ static AstBox *BestBox( AstFrame *frm, AstPointSet *mesh, AstRegion *unc, int *s
    return result;
 }
 
-static void Cache( AstBox *this, int lohi, int *status ){
+static void Cache( AstBox *this, int *status ){
 /*
 *  Name:
 *     Cache
@@ -683,7 +705,7 @@ static void Cache( AstBox *this, int lohi, int *status ){
 
 *  Synopsis:
 *     #include "box.h"
-*     void Cache( AstRegion *this, int lohi, int *status )
+*     void Cache( AstRegion *this, int *status )
 
 *  Class Membership:
 *     Box member function
@@ -696,8 +718,6 @@ static void Cache( AstBox *this, int lohi, int *status ){
 *  Parameters:
 *     this
 *        Pointer to the Box.
-*     lohi
-*        Are the lo and hi arrays to be used?
 *     status
 *        Pointer to the inherited status variable.
 
@@ -706,16 +726,12 @@ static void Cache( AstBox *this, int lohi, int *status ){
 /* Local Variables: */
    AstFrame *frm;
    AstPointSet *pset;
-   AstRegion *unc;
    double **ptr;
    double *centre;
    double *extent;
    double *hi;
-   double *lbnd_unc;
    double *geolen;
    double *lo;
-   double *ubnd_unc;
-   double wid;
    int i;
    int nc;
 
@@ -736,9 +752,6 @@ static void Cache( AstBox *this, int lohi, int *status ){
    hi = (double *) astMalloc( sizeof( double )*(size_t) nc );
    lo = (double *) astMalloc( sizeof( double )*(size_t) nc );
 
-/* Memory to store the uncertainty bounding box */
-   lbnd_unc = astMalloc( sizeof( double)*(size_t) nc );
-   ubnd_unc = astMalloc( sizeof( double)*(size_t) nc );
 
 /* Memory to store the geodesic half-dimensions of the box. */
    geolen = astMalloc( sizeof( double)*(size_t) nc );
@@ -792,36 +805,6 @@ static void Cache( AstBox *this, int lohi, int *status ){
          geolen = NULL;
       }
 
-/* If lo and hi values are to be used, ensure they are expanded to at
-   least the width of an uncertainty box. */
-      if( lohi ) {
-
-/* If we are dealing with an unnegated closed Box or a negated open
-   Box, ensure that the box does not have zero width on any axis. We do
-   this by ensuring that the extent on all axes is at least half the
-   width  of the bounding box of the uncertainty Region. */
-         if(  astGetNegated( this ) != astGetClosed( this ) ) {
-
-/* Get the bounding box of the uncertainty Region in the base Frame of
-   the supplied Box. */
-            unc = astGetUncFrm( this, AST__BASE );
-            astGetRegionBounds( unc, lbnd_unc, ubnd_unc );
-
-/* Ensure the extents are at least half the width of the uncertainty
-   bounding box. */
-            for ( i = 0; i < nc; i++ ) {
-               wid = 0.5*( ubnd_unc[ i ] - lbnd_unc[ i ] );
-               if( this->extent[ i ] < wid ) {
-                  this->extent[ i ] = wid;
-                  this->lo[ i ] = this->centre[ i ] - wid;
-                  this->hi[ i ] = this->centre[ i ] + wid;
-               }
-            }
-
-/* Free resources. */
-            unc = astAnnul( unc );
-         }
-      }
    }
 
 /* Annul the memory allocated above if an error occurred. */
@@ -831,11 +814,6 @@ static void Cache( AstBox *this, int lohi, int *status ){
       lo = astFree( lo );
       hi = astFree( hi );
    }
-
-/* Free other resources */
-   lbnd_unc = astFree( lbnd_unc );
-   ubnd_unc = astFree( ubnd_unc );
-
 }
 
 static double *GeoCorner( AstFrame *frm, int nc, double *centre,
@@ -1214,34 +1192,34 @@ void astInitBoxVtab_(  AstBoxVtab *vtab, const char *name, int *status ) {
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
-   parent_setnegated = region->SetNegated;
+   astSaveParent( parent_setnegated, region->SetNegated );
    region->SetNegated = SetNegated;
 
-   parent_setunc = region->SetUnc;
+   astSaveParent( parent_setunc, region->SetUnc );
    region->SetUnc = SetUnc;
 
-   parent_setclosed = region->SetClosed;
+   astSaveParent( parent_setclosed, region->SetClosed );
    region->SetClosed = SetClosed;
 
-   parent_clearnegated = region->ClearNegated;
+   astSaveParent( parent_clearnegated, region->ClearNegated );
    region->ClearNegated = ClearNegated;
 
-   parent_clearclosed = region->ClearClosed;
+   astSaveParent( parent_clearclosed, region->ClearClosed );
    region->ClearClosed = ClearClosed;
 
-   parent_setregfs = region->SetRegFS;
+   astSaveParent( parent_setregfs, region->SetRegFS );
    region->SetRegFS = SetRegFS;
 
-   parent_resetcache = region->ResetCache;
+   astSaveParent( parent_resetcache, region->ResetCache );
    region->ResetCache = ResetCache;
 
    mapping->MapMerge = MapMerge;
@@ -2164,7 +2142,7 @@ static void RegBaseBox( AstRegion *this_region, double *lbnd, double *ubnd, int 
    this = (AstBox *) this_region;
 
 /* Ensure cached information is up to date. */
-   Cache( this, 0, status );
+   Cache( this, status );
 
 /* Get the number of base Frame axes in the Region. */
    nc = astGetNin( this_region->frameset );
@@ -2405,7 +2383,7 @@ static AstPointSet *RegBaseMesh( AstRegion *this, int *status ){
          ptr = astGetPoints( result );
          if( astOK ) {
             for( i = 0; i < naxes; i++ ) {
-               ptr[ i ][ 0 ] = 0.5*( lbnd[ 0 ] + ubnd[ 0 ] );
+               ptr[ i ][ 0 ] = 0.5*( lbnd[ i ] + ubnd[ i ] );
             }
          }
 
@@ -2866,7 +2844,7 @@ static double *RegCentre( AstRegion *this_region, double *cen, double **ptr,
 
 /* First ensure cached information (which includes the centre coords)
    is up to date. */
-   Cache( this, 0, status );
+   Cache( this, status );
 
 /* Get the number of axis values per point in the base and current Frames. */
    ncb = astGetNin( this_region->frameset );
@@ -3045,7 +3023,7 @@ static int RegPins( AstRegion *this_region, AstPointSet *pset, AstRegion *unc,
    this = (AstBox *) this_region;
 
 /* Ensure cached information is up to date. */
-   Cache( this, 0, status );
+   Cache( this, status );
 
 /* Get the number of base Frame axes in the Box, and check the supplied
    PointSet has the same number of axis values per point. */
@@ -3732,7 +3710,7 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
       newbox = (AstBox *) new;
 
 /* Ensure cached information is up to date. */
-      Cache( newbox, 0, status );
+      Cache( newbox, status );
 
 /* Get the input and output permutation arrays and the array of constants
    from the PermMap. */
@@ -3932,7 +3910,7 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
          ptr1 = astGetPoints( ps1 );
          if( astOK ) {
             box = (AstBox *) new;
-            Cache( box, 0, status );
+            Cache( box, status );
 
             isSkyFrame = astIsASkyFrame( frm );
             if( isSkyFrame ) {
@@ -3949,6 +3927,7 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
    in which the vertices are stored in clockwise order within the
    new coordinate Frame. If the new Polygon is not bounded, use
    anti-clockwise order. */
+            newpoly = NULL;
             for( right_handed = 0; right_handed < 2; right_handed++ ) {
 
                if( right_handed ) {
@@ -4006,7 +3985,7 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
                }
 
 /* Free resources. */
-               newpoly = astAnnul( newpoly );
+               if( newpoly ) newpoly = astAnnul( newpoly );
                ps2 = astAnnul( ps2 );
             }
 
@@ -4016,8 +3995,10 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
             }
 
 /* See if all points within the Box mesh fall on the boundary of this
-   Polygon, to within the uncertainty of the Region. */
-            if( astRegPins( newpoly, mesh, NULL, NULL ) ) {
+   Polygon, to within the uncertainty of the Region. There is no Polygon
+   to check if neither order of the vertices gave a usable one, in which
+   case the Box is left as it is. */
+            if( newpoly && astRegPins( newpoly, mesh, NULL, NULL ) ) {
 
 /* If so, use the new Polygon in place of the original Box. */
                (void) astAnnul( new );
@@ -4026,7 +4007,7 @@ static AstMapping *Simplify( AstMapping *this_mapping, int *status ) {
             }
 
 /* Free resources. */
-            newpoly = astAnnul( newpoly );
+            if( newpoly ) newpoly = astAnnul( newpoly );
          }
 
          ps1 = astAnnul( ps1 );
@@ -4143,6 +4124,12 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
    AstPointSet *pset_tmp;        /* Pointer to PointSet holding base Frame positions*/
    AstPointSet *result;          /* Pointer to output PointSet */
    AstRegion *reg;               /* Pointer to Region */
+   AstRegion *unc;               /* Pointer to uncertainty Region */
+   double *hi;                   /* Upper limits used for each axis */
+   double *lbnd_unc;             /* Lower bounds of the uncertainty */
+   double *lo;                   /* Lower limits used for each axis */
+   double *ubnd_unc;             /* Upper bounds of the uncertainty */
+   double wid;                   /* Half the width of the uncertainty */
    double **ptr_out;             /* Pointer to output coordinate data */
    double **ptr_tmp;             /* Pointer to base Frame coordinate data */
    double axval;                 /* Input axis value */
@@ -4196,8 +4183,35 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* See if the Box is negated */
    neg = astGetNegated( reg );
 
-/* Ensire the cached information is up to date. */
-   Cache( box, 1, status );
+/* Ensure the cached information is up to date. */
+   Cache( box, status );
+
+/* Take the box limits from the cache. If we are dealing with an unnegated
+   closed Box or a negated open Box, ensure that the box does not have zero
+   width on any axis, by ensuring that the extent on all axes is at least
+   half the width of the bounding box of the uncertainty Region. The
+   widened limits are used only here, so they do not change the cached
+   limits that other methods (e.g. the bounding box) use. */
+   lo = astStore( NULL, box->lo, sizeof( double )*(size_t) ncoord_tmp );
+   hi = astStore( NULL, box->hi, sizeof( double )*(size_t) ncoord_tmp );
+   if( astOK && neg != closed ) {
+      lbnd_unc = astMalloc( sizeof( double )*(size_t) ncoord_tmp );
+      ubnd_unc = astMalloc( sizeof( double )*(size_t) ncoord_tmp );
+      unc = astGetUncFrm( reg, AST__BASE );
+      astGetRegionBounds( unc, lbnd_unc, ubnd_unc );
+      if( astOK ) {
+         for( coord = 0; coord < ncoord_tmp; coord++ ) {
+            wid = 0.5*( ubnd_unc[ coord ] - lbnd_unc[ coord ] );
+            if( box->extent[ coord ] < wid ) {
+               lo[ coord ] = box->centre[ coord ] - wid;
+               hi[ coord ] = box->centre[ coord ] + wid;
+            }
+         }
+      }
+      unc = astAnnul( unc );
+      lbnd_unc = astFree( lbnd_unc );
+      ubnd_unc = astFree( ubnd_unc );
+   }
 
 /* Perform coordinate arithmetic. */
 /* ------------------------------ */
@@ -4227,7 +4241,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Otherwise check the current axis value, depending on whether the
    boundary is included in the Region or not. Break as soon as an axis
    value is found which is outside the box limits (i.e. in the Region). */
-               } else if( !astAxIn( frm, coord, box->lo[ coord ], box->hi[ coord ],
+               } else if( !astAxIn( frm, coord, lo[ coord ], hi[ coord ],
                                     axval, !closed ) ) {
                   ok = 1;
                   break;
@@ -4265,7 +4279,7 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Otherwise check the current axis value, depending on whether the
    boundary is included in the Region or not. Break as soon as an axis
    value is found which is outside the box limits (i.e. outside the Region). */
-               } else if( !astAxIn( frm, coord, box->lo[ coord ], box->hi[ coord ],
+               } else if( !astAxIn( frm, coord, lo[ coord ], hi[ coord ],
                                     axval, closed ) ) {
                   ok = 0;
                   break;
@@ -4285,9 +4299,16 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Free resources */
    pset_tmp = astAnnul( pset_tmp );
    frm = astAnnul( frm );
+   lo = astFree( lo );
+   hi = astFree( hi );
 
-/* Annul the result if an error has occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -5040,6 +5061,9 @@ AstBox *astLoadBox_( void *mem, size_t size, AstBoxVtab *vtab,
 /* Request the input Channel to read all the input data appropriate to
    this class into the internal "values list". */
       astReadClassData( channel, "Box" );
+
+/* Check that the parent Region supplied the points that a Box needs. */
+      astCheckLoadedPoints( new, name, 2, 2, 0 );
 
 /* Now read each individual data item from this list and use it to
    initialise the appropriate instance variable(s) for this class. */

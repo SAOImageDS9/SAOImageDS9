@@ -89,6 +89,32 @@ f     - AST_PUTTABLEHEADER: Store FITS headers within a FitsTable
 *     8-APR-2026 (TIMJ):
 *        Fix finite-value checks for float and double columns to read the
 *        input buffer using the correct element size.
+*     12-OCT-2026 (TIMJ):
+*        In astColumnNullK, check every element of each cell for the null
+*        value rather than only the first "ndim" elements, keep checking
+*        every element of the cells that follow an empty cell, and report
+*        the documented error (or return zero) when every value allowed by
+*        the column data type is in use, rather than returning a used value.
+*     12-OCT-2026 (TIMJ):
+*        Fix the reading of column definitions from a FITS header: stop
+*        at a missing TFORMn keyword instead of reading an undefined
+*        string, take the repeat count as one when TFORMn starts with no
+*        integer, make a string column with no TDIMn keyword hold scalar
+*        strings (and free its memory correctly), read no more TDIMn
+*        values than there is room for, and check TZEROn rather than
+*        TSCALn a second time.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadFitsTable, check that the dump supplied a FitsChan to
+*        hold the headers.
+*     16-NOV-2026 (TIMJ):
+*        GenerateColumns: do not write beyond the end of the buffer that
+*        holds a TFORM value quoted in an error message. UpdateHeader: make
+*        the buffer for a TDIM value large enough for a column of strings,
+*        which has one more number than it has dimensions.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -148,12 +174,10 @@ static int (* parent_managelock)( AstObject *, int, int, AstObject **, int * );
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(FitsTable)
+astMAKE_INITGLOBALS(FitsTable) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(FitsTable,Class_Init)
@@ -582,12 +606,11 @@ f     - Unlike AST_COLUMNNULL,
    int foundhi;            /* Has an occurrence of "nullhi" been found yet? */
    int foundlo;            /* Has an occurrence of "nulllo" been found yet? */
    int gotresult;          /* Has a usable value been put into "result"? */
-   int idim;               /* Index of current axis in each column's value */
    int iel;                /* Index of current element within cell value */
    int irow;               /* Index of current row in table */
-   int ndim;               /* Number of axes in each column's value */
    int nel;                /* Total number of values in each cell */
    int nrow;               /* Number of rows in table */
+   int nval;               /* Number of values read from the current cell */
    int nullfound;          /* Has a null value been found in the column yet? */
    int type;               /* Column data type */
    int64_t *cell;          /* Pointer to array of cell values */
@@ -709,18 +732,15 @@ f     - Unlike AST_COLUMNNULL,
                                status );
 
 /* Attempt to get the values in the cell */
-               if( astMapGet1K( this, key, nel, &nel, cell ) ) {
-
-/* Get the number of dimensions. */
-                  ndim = astGetColumnNdim( this, column );
+               if( astMapGet1K( this, key, nel, &nval, cell ) ) {
 
 /* If we know what the null value is on exit, check the cell for such null
    values (but only if the caller want s to know). Skip this check after the
    first null is found. */
                   if( gotresult ) {
                      if( ! nullfound ) {
-                        for( idim = 0; idim < ndim; idim++ ) {
-                           if( cell[ idim ] == null ) {
+                        for( iel = 0; iel < nval; iel++ ) {
+                           if( cell[ iel ] == null ) {
                               nullfound = 1;
                               break;
                            }
@@ -737,7 +757,7 @@ f     - Unlike AST_COLUMNNULL,
 /* See if the current cell contains any occurrences of either of the
    two currently nominated null values. Is so, increment the matched
    nominated null value, and start again at row 1. */
-                     for( iel = 0; iel < nel; iel++ ) {
+                     for( iel = 0; iel < nval; iel++ ) {
 
                         if( cell[ iel ] == nulllo ) {
                            foundlo = 1;
@@ -745,12 +765,16 @@ f     - Unlike AST_COLUMNNULL,
                            foundhi = 1;
                         }
 
+/* If every allowed value has now been tried, leave both flags set so
+   that no default is chosen below. */
                         if( foundlo && foundhi ) {
                            nullhi--;
                            nulllo++;
-                           irow = 0;
-                           foundlo = 0;
-                           foundhi = 0;
+                           if( nulllo <= nullhi ) {
+                              irow = 0;
+                              foundlo = 0;
+                              foundhi = 0;
+                           }
                            continue;
                         }
 
@@ -1089,6 +1113,7 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
    char keyword[ 20 ];
    double dval;
    int *dims;
+   int *dims0;
    int icol;
    int idim;
    int64_t kval;
@@ -1115,14 +1140,17 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
 /* Get the TFORMi keyword that defines the column data type and shape from
    the header. Report an error if it is missing. */
       sprintf( keyword, "TFORM%d", icol + 1 );
-      if( !astGetFitsS( header, keyword, &cval ) && astOK ) {
-         astError( AST__NOFTS, "astFitsTable: Supplied FITS binary table "
-                   "header does not contain the required keyword '%s'.",
-                   status, keyword );
+      if( !astGetFitsS( header, keyword, &cval ) ) {
+         if( astOK ) {
+            astError( AST__NOFTS, "astFitsTable: Supplied FITS binary table "
+                      "header does not contain the required keyword '%s'.",
+                      status, keyword );
+         }
+         break;
       }
 
 /* Extract the repeat count and data type code from the TFORM string. */
-      if( sscanf( cval, "%d%n", &repeat, &nc ) == 0 ) {
+      if( sscanf( cval, "%d%n", &repeat, &nc ) != 1 ) {
          repeat = 1;
          nc = 0;
       } else if( repeat < 0 && astOK ) {
@@ -1195,7 +1223,7 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
          }
 
 /* Allocate memory for the dimensions. */
-         dims = astMalloc( ndim*sizeof( int ) );
+         dims0 = dims = astMalloc( ndim*sizeof( int ) );
 
 /* Find each dimension and copy it into the above memory. Also find the
    total number of elements (nel). */
@@ -1203,28 +1231,36 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
          idim = 0;
          p = cval;
          if( *p == '(' ) p++;
-         while( sscanf( p, "%d%n", dims + idim, &nc ) ) {
+         while( dims && idim < ndim &&
+                sscanf( p, "%d%n", dims + idim, &nc ) == 1 ) {
             nel *= dims[ idim ];
             idim++;
             p += nc;
             if( *p == ',' ) p++;
          }
+         ndim = idim;
 
 /* For strings, the first TDIM value gives the length of the string, so
    reduce the number of dimensions by one. */
-         if( type == AST__STRINGTYPE ) {
+         if( type == AST__STRINGTYPE && ndim > 0 ) {
             ndim--;
             dims++;
          }
+
+/* For strings, the repeat count is the length of a single string. */
+      } else if( type == AST__STRINGTYPE ) {
+         nel = repeat;
+         ndim = 0;
+         dims0 = dims = NULL;
 
       } else {
          nel = repeat;
          if( nel == 1 ) {
             ndim = 0;
-            dims = NULL;
+            dims0 = dims = NULL;
          } else {
             ndim = 1;
-            dims = astMalloc( sizeof( int ) );
+            dims0 = dims = astMalloc( sizeof( int ) );
             if( dims ) *dims = nel;
          }
       }
@@ -1235,7 +1271,7 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
 
          sprintf( keyword, "TFORM%d", icol + 1 );
          astGetFitsS( header, keyword, &cval );
-         strcpy( buff, cval );
+         snprintf( buff, sizeof( buff ), "%s", cval );
 
          sprintf( keyword, "TDIM%d", icol + 1 );
          if( !astGetFitsS( header, keyword, &cval ) ) cval = " ";
@@ -1254,7 +1290,7 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
       }
 
 /* Check any TZEROi value is 0.0 */
-      sprintf( keyword, "TSCAL%d", icol + 1 );
+      sprintf( keyword, "TZERO%d", icol + 1 );
       if( astGetFitsF( header, keyword, &dval ) && dval != 0.0 && astOK ) {
          astError( AST__BDFTS, "astFitsTable: Supplied FITS binary table "
                    "header contains scaled columns which are not "
@@ -1271,7 +1307,7 @@ static void GenerateColumns( AstFitsTable *this, AstFitsChan *header,
       }
 
 /* Free resources. */
-      dims = astFree( dims - ( ( type == AST__STRINGTYPE ) ? 1 : 0 ) );
+      dims0 = astFree( dims0 );
       name = astFree( name );
       unit = astFree( unit );
 
@@ -1790,18 +1826,18 @@ void astInitFitsTableVtab_(  AstFitsTableVtab *vtab, const char *name, int *stat
    object = (AstObjectVtab *) vtab;
    table = (AstTableVtab *) vtab;
 
-   parent_equal = object->Equal;
+   astSaveParent( parent_equal, object->Equal );
    object->Equal = Equal;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
 #if defined(THREAD_SAFE)
-   parent_managelock = object->ManageLock;
+   astSaveParent( parent_managelock, object->ManageLock );
    object->ManageLock = ManageLock;
 #endif
 
-   parent_addcolumn = table->AddColumn;
+   astSaveParent( parent_addcolumn, table->AddColumn );
    table->AddColumn = AddColumn;
 
 /* Declare the copy constructor, destructor and class dump function. */
@@ -2483,7 +2519,7 @@ static void UpdateHeader( AstFitsTable *this, const char *method,
 
 /* Array dimensions (only needed for non-scalars). */
          if( ndim > 0 ) {
-            dimbuf = astGrow( dimbuf, ndim, 15 );
+            dimbuf = astGrow( dimbuf, ndim + 1, 15 );
             if( astOK ) {
 
 /* For strings, the first dimension is the length of the fixed-length
@@ -3127,6 +3163,8 @@ AstFitsTable *astLoadFitsTable_( void *mem, size_t size, AstFitsTableVtab *vtab,
 
 /* FitsChan holding table headers. */
       new->header = astReadObject( channel, "header", NULL );
+      astCheckLoaded( new->header, FitsChan, 1, name,
+                      "FitsChan holding the headers" );
 
 /* If an error occurred, clean up by deleting the new FitsTable. */
       if ( !astOK ) new = astDelete( new );

@@ -16,13 +16,21 @@
  *  - assertd() tolerance uses 0.5e-8 relative criterion, matching Fortran.
  *  - assertc() prints a caret marker at the first differing character,
  *    matching the Fortran behaviour.
+ *  - test3 has no Fortran counterpart. It checks that a PositionInterval
+ *    reads to a Box, that a Box or Interval written as STC-S reads back, that an
+ *    all-sky Region writes as AllSky, and that an unsupported spatial unit
+ *    is reported as AST__BADIN.
+ *  - test4 has no Fortran counterpart. It checks that incomplete and
+ *    malformed text is reported as an error or read without harm.
+ *  - The PROPS KeyMap read from doc3 is compared with
+ *    stcschan-test1-doc3-props.ast as dump text rather than with astEqual,
+ *    which compares only the class of two KeyMaps.
  */
 
 #include "ast.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
 #include <math.h>
 #include <float.h>
 #include <stdlib.h>
@@ -132,13 +140,74 @@ static const char *doc6[] = {
    NULL
 };
 
-static const char **docs[] = { NULL, doc1, doc2, doc3, doc4, doc5, doc6 };
+/* doc 7: the lines most recently written to buff, see buff_to_doc() */
+static const char *doc_buff[ MAXBUFF + 1 ];
+
+/* doc 8: a PositionInterval, which is what a Box or Interval is written as */
+static const char *doc8[] = {
+   "PositionInterval ICRS 10 20 30 40",
+   NULL
+};
+
+/* doc 9: a PositionInterval with the optional words before the limits */
+static const char *doc9[] = {
+   "PositionInterval fillfactor 0.5 ICRS GEOCENTER 10 20 30 40",
+   NULL
+};
+
+/* doc 10: the whole sky */
+static const char *doc10[] = {
+   "AllSky ICRS",
+   NULL
+};
+
+/* doc 11: the whole sky with a fill factor */
+static const char *doc11[] = {
+   "AllSky fillfactor 0.5 ICRS",
+   NULL
+};
+
+/* doc 12: AllSky inside a compound region */
+static const char *doc12[] = {
+   "Union ICRS ( AllSky Circle 10 20 1 )",
+   NULL
+};
+
+/* doc 13: a spatial unit that AST does not support for a SkyFrame */
+static const char *doc13[] = {
+   "Circle ICRS 10 20 1 unit m",
+   NULL
+};
+
+/* doc 14: the same unit on a PositionInterval */
+static const char *doc14[] = {
+   "PositionInterval ICRS 10 20 30 40 unit m",
+   NULL
+};
+
+/* doc 15: a supported unit other than degrees */
+static const char *doc15[] = {
+   "Circle ICRS 10 20 1 unit arcsec",
+   NULL
+};
+
+/* doc 16: a time interval over the whole sky, which astRead simplifies to
+   an Interval whose spatial bounds are undefined */
+static const char *doc16[] = {
+   "TimeInterval TT 1996-01-01T00:00:00 1996-01-01T00:30:00 AllSky ICRS",
+   NULL
+};
+
+static const char **docs[] = { NULL, doc1, doc2, doc3, doc4, doc5, doc6,
+                               doc_buff, doc8, doc9, doc10, doc11, doc12,
+                               doc13, doc14, doc15, doc16 };
+#define NDOCS ( (int) ( sizeof( docs ) / sizeof( docs[ 0 ] ) ) )
 
 /* ---- Source callback ---- */
 
 static const char *source( void ) {
    const char **d;
-   if( idoc < 1 || idoc > 6 ) return NULL;
+   if( idoc < 1 || idoc >= NDOCS ) return NULL;
    d = docs[idoc];
    if( d[iread] != NULL ) {
       return d[iread++];
@@ -239,21 +308,184 @@ static void assert_true( const char *name, int val, int *status ) {
    }
 }
 
+/* ---- Document helpers for test3 ---- */
+
+/* Make the lines most recently written to buff readable as document 7. */
+static void buff_to_doc( void ) {
+   int i;
+   for( i = 0; i < iwrite; i++ ) doc_buff[ i ] = buff[ i ];
+   doc_buff[ iwrite ] = NULL;
+}
+
+/* Join the lines most recently written to buff with single spaces, for
+   checks that do not depend on where the writer broke its lines. */
+static const char *buff_join( void ) {
+   static char joined[ MAXBUFF*BUFFLEN ];
+   int i;
+   joined[ 0 ] = '\0';
+   for( i = 0; i < iwrite; i++ ) {
+      if( i ) strcat( joined, " " );
+      strcat( joined, buff[ i ] );
+   }
+   return joined;
+}
+
+/* Read document "doc" through "ch", recording a test failure if an error
+   is reported or no Object is returned. */
+static AstObject *read_doc( AstStcsChan *ch, int doc, const char *what,
+                            int *status ) {
+   AstObject *obj;
+   char msg[ 200 ];
+   if( *status != 0 ) return AST__NULL;
+   idoc = doc; iread = 0;
+   obj = astRead( ch );
+   if( !astOK ) {
+      astClearStatus;
+      snprintf( msg, sizeof( msg ), "Failed to read %s", what );
+      error( msg, status );
+      obj = AST__NULL;
+   } else if( obj == AST__NULL ) {
+      snprintf( msg, sizeof( msg ), "No object read from %s", what );
+      error( msg, status );
+   }
+   return obj;
+}
+
+/* Return non-zero if any warning in "km" contains "text". */
+static int has_warning( AstKeyMap *km, const char *text ) {
+   const char *msg;
+   char key[ 20 ];
+   int i;
+   if( km == AST__NULL ) return 0;
+   for( i = 1; i <= astMapSize( km ); i++ ) {
+      snprintf( key, sizeof( key ), "Warning_%d", i );
+      if( astMapGet0C( km, key, &msg ) && strstr( msg, text ) ) return 1;
+   }
+   return 0;
+}
+
+/* ---- Error message capture ---- */
+
+static char errbuf[ 2000 ];
+
+/* Error handler that appends each message to errbuf. */
+static void capture_err( int status_value, const char *message ) {
+   (void) status_value;
+   if( strlen( errbuf ) + strlen( message ) + 2 < sizeof( errbuf ) ) {
+      strcat( errbuf, message );
+      strcat( errbuf, "\n" );
+   }
+}
+
+/* Read document "doc", which names a spatial unit that AST does not
+   support for a SkyFrame, and check that it is refused with AST__BADIN
+   and exactly the expected message. */
+static void check_unit_error( AstStcsChan *ch, int doc, const char *what,
+                              int *status ) {
+   AstObject *obj;
+   char msg[ 200 ];
+   if( *status != 0 ) return;
+   errbuf[ 0 ] = '\0';
+   astSetPutErr( capture_err );
+   idoc = doc; iread = 0;
+   obj = astRead( ch );
+   astSetPutErr( NULL );
+   if( astOK ) {
+      snprintf( msg, sizeof( msg ), "No error for %s", what );
+      error( msg, status );
+   } else if( astStatus != AST__BADIN ) {
+      astClearStatus;
+      snprintf( msg, sizeof( msg ), "Unexpected error (not AST__BADIN) for %s",
+                what );
+      error( msg, status );
+   } else {
+      astClearStatus;
+      assert_true( "unit error message",
+                   strstr( errbuf, "astRead(StcsChan): Unsupported units (m) "
+                           "for a spherical co-ordinate system within an "
+                           "STC-S description." ) != NULL, status );
+      assert_true( "unit error returns no object", obj == AST__NULL, status );
+   }
+}
+
 /* ---- readast: read an AST object from a .ast text file ---- */
 
 static AstObject *readast( const char *file, int *status ) {
    AstChannel *ch;
    AstObject *obj;
-   char attrib[PATH_MAX + 12];
    const char *srcdir;
    if( *status != 0 ) return NULL;
-   ch = astChannel( NULL, NULL, " " );
    srcdir = getenv("srcdir") ? getenv("srcdir") : ".";
-   snprintf( attrib, sizeof(attrib), "SourceFile=%s/%s", srcdir , file );
-   astSet( ch, "%s", attrib );
+   ch = astChannel( NULL, NULL, "SourceFile=%s/%s", srcdir, file );
    obj = astRead( ch );
    astAnnul( ch );
    return obj;
+}
+
+/* ---- dump_matches: compare a Native dump with a .ast text file ---- */
+
+/* The text a dump is written to by dump_sink. */
+static char *dump_text = NULL;
+static size_t dump_len = 0;
+
+static void dump_sink( const char *line ) {
+   size_t n = strlen( line );
+   dump_text = astGrow( dump_text, dump_len + n + 2, 1 );
+   if( dump_text ) {
+      memcpy( dump_text + dump_len, line, n );
+      dump_len += n;
+      dump_text[ dump_len++ ] = '\n';
+      dump_text[ dump_len ] = '\0';
+   }
+}
+
+/* Return non-zero if the Native dump of "obj", written by a default
+   Channel, is the text of "file", byte for byte.  astEqual cannot be used
+   for a KeyMap, as it compares the class alone. */
+static int dump_matches( AstObject *obj, const char *file ) {
+   AstChannel *ch;
+   FILE *fp;
+   char *path;
+   int nc = 0;
+   char *want;
+   const char *srcdir;
+   long size;
+   int result = 0;
+
+   srcdir = getenv("srcdir") ? getenv("srcdir") : ".";
+   path = astAppendStringf( NULL, &nc, "%s/%s", srcdir, file );
+   if( !path ) return 0;
+   fp = fopen( path, "rb" );
+   if( !fp ) {
+      printf( "Cannot open %s\n", path );
+      path = astFree( path );
+      return 0;
+   }
+   if( fseek( fp, 0, SEEK_END ) || ( size = ftell( fp ) ) < 0 ) {
+      printf( "Cannot find the size of %s\n", path );
+      fclose( fp );
+      path = astFree( path );
+      return 0;
+   }
+   path = astFree( path );
+   rewind( fp );
+   want = astMalloc( (size_t) size + 1 );
+   if( want && fread( want, 1, (size_t) size, fp ) == (size_t) size ) {
+      want[ size ] = '\0';
+      dump_text = NULL;
+      dump_len = 0;
+      ch = astChannel( NULL, dump_sink, " " );
+      astWrite( ch, obj );
+      ch = astAnnul( ch );
+      result = astOK && dump_text && !strcmp( dump_text, want );
+      if( astOK && !result ) {
+         printf( "Dump:\n%s", dump_text ? dump_text : "" );
+      }
+      dump_text = astFree( dump_text );
+   }
+   want = astFree( want );
+   fclose( fp );
+   return result;
 }
 
 /* ================================================================ */
@@ -354,10 +586,10 @@ static void test1( int *status ) {
    }
 
    if( astMapGet0A( (AstKeyMap *)obj, "PROPS", &iobj ) ) {
-      sb = readast( "fixtures/programs/teststcschan/stcschan-test1-doc3-props.ast", status );
-      if( *status == 0 && !astEqual( iobj, sb ) )
-         error( "PROPS read from doc3 is not equal to the object read "
-                "from file fixtures/programs/teststcschan/stcschan-test1-doc3-props.ast", status );
+      if( *status == 0 &&
+          !dump_matches( iobj, "fixtures/programs/teststcschan/stcschan-test1-doc3-props.ast" ) )
+         error( "The dump of PROPS read from doc3 differs from file "
+                "fixtures/programs/teststcschan/stcschan-test1-doc3-props.ast", status );
    } else {
       error( "No PROPS entry found", status );
    }
@@ -534,6 +766,344 @@ static void test2( int *status ) {
 
 /* ================================================================ */
 
+static void test3( int *status ) {
+   AstStcsChan *ch;
+   AstSkyFrame *sf;
+   AstBox *box;
+   AstInterval *interval;
+   AstCircle *circle;
+   AstCmpRegion *cmp;
+   AstNullRegion *nr;
+   AstKeyMap *km;
+   AstObject *obj;
+   const char *msg;
+   double lbnd[2], ubnd[2];
+   double p1[2], p2[2];
+   double centre[2];
+   double radius;
+   int nobj;
+
+   if( *status != 0 ) return;
+   astBegin;
+
+   ch = astStcsChan( source, sink, "ReportLevel=3" );
+   sf = astSkyFrame( "System=ICRS" );
+
+   /* --- doc 8: a PositionInterval reads to a Box --- */
+   obj = read_doc( ch, 8, "a PositionInterval", status );
+   if( obj ) {
+      asserta( obj, "Class", "Box", status );
+      astGetRegionBounds( (AstRegion *) obj, lbnd, ubnd );
+      assertd( "PositionInterval lbnd[0]", lbnd[0], 10.0*AST__DD2R, status );
+      assertd( "PositionInterval lbnd[1]", lbnd[1], 20.0*AST__DD2R, status );
+      assertd( "PositionInterval ubnd[0]", ubnd[0], 30.0*AST__DD2R, status );
+      assertd( "PositionInterval ubnd[1]", ubnd[1], 40.0*AST__DD2R, status );
+   }
+
+   /* --- doc 9: optional words before the limits --- */
+   obj = read_doc( ch, 9, "a PositionInterval with a fill factor", status );
+   if( obj ) {
+      asserta( obj, "Class", "Box", status );
+      assertd( "PositionInterval FillFactor", astGetD( obj, "FillFactor" ),
+               0.5, status );
+      astGetRegionBounds( (AstRegion *) obj, lbnd, ubnd );
+      assertd( "PositionInterval fillfactor lbnd[0]", lbnd[0],
+               10.0*AST__DD2R, status );
+      assertd( "PositionInterval fillfactor lbnd[1]", lbnd[1],
+               20.0*AST__DD2R, status );
+      assertd( "PositionInterval fillfactor ubnd[0]", ubnd[0],
+               30.0*AST__DD2R, status );
+      assertd( "PositionInterval fillfactor ubnd[1]", ubnd[1],
+               40.0*AST__DD2R, status );
+   }
+
+   /* --- a Box writes as a PositionInterval and reads back --- */
+   p1[0] = 10.0*AST__DD2R; p1[1] = 20.0*AST__DD2R;
+   p2[0] = 30.0*AST__DD2R; p2[1] = 40.0*AST__DD2R;
+   box = astBox( sf, 1, p1, p2, NULL, " " );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) box );
+   asserti( "Box N obj", nobj, 1, status );
+   asserti( "Box iwrite", iwrite, 1, status );
+   assertc( "Box line 1", buff[0],
+            "PositionInterval ICRS TOPOCENTER 10 20 30 40", status );
+
+   buff_to_doc();
+   obj = read_doc( ch, 7, "the STC-S written for a Box", status );
+   if( obj ) {
+      asserta( obj, "Class", "Box", status );
+      astGetRegionBounds( (AstRegion *) obj, lbnd, ubnd );
+      assertd( "Box round trip lbnd[0]", lbnd[0], 10.0*AST__DD2R, status );
+      assertd( "Box round trip lbnd[1]", lbnd[1], 20.0*AST__DD2R, status );
+      assertd( "Box round trip ubnd[0]", ubnd[0], 30.0*AST__DD2R, status );
+      assertd( "Box round trip ubnd[1]", ubnd[1], 40.0*AST__DD2R, status );
+   }
+
+   /* --- an Interval writes as the same PositionInterval and reads back --- */
+   interval = astInterval( sf, p1, p2, NULL, " " );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) interval );
+   asserti( "Interval N obj", nobj, 1, status );
+   asserti( "Interval iwrite", iwrite, 1, status );
+   assertc( "Interval line 1", buff[0],
+            "PositionInterval ICRS TOPOCENTER 10 20 30 40", status );
+
+   buff_to_doc();
+   obj = read_doc( ch, 7, "the STC-S written for an Interval", status );
+   if( obj ) {
+      asserta( obj, "Class", "Box", status );
+      astGetRegionBounds( (AstRegion *) obj, lbnd, ubnd );
+      assertd( "Interval round trip lbnd[0]", lbnd[0], 10.0*AST__DD2R, status );
+      assertd( "Interval round trip lbnd[1]", lbnd[1], 20.0*AST__DD2R, status );
+      assertd( "Interval round trip ubnd[0]", ubnd[0], 30.0*AST__DD2R, status );
+      assertd( "Interval round trip ubnd[1]", ubnd[1], 40.0*AST__DD2R, status );
+   }
+
+   /* --- doc 10: AllSky reads to a negated NullRegion and writes back --- */
+   obj = read_doc( ch, 10, "AllSky", status );
+   if( obj ) {
+      asserta( obj, "Class", "NullRegion", status );
+      asserti( "AllSky Negated", astGetI( obj, "Negated" ), 1, status );
+      iwrite = 0;
+      nobj = astWrite( ch, obj );
+      asserti( "AllSky N obj", nobj, 1, status );
+      asserti( "AllSky iwrite", iwrite, 1, status );
+      assertc( "AllSky line 1", buff[0], "AllSky ICRS TOPOCENTER", status );
+      km = astWarnings( ch );
+      assert_true( "AllSky write has no warnings", km == AST__NULL, status );
+   }
+
+   /* --- a negated NullRegion built directly writes the same way --- */
+   nr = astNullRegion( sf, NULL, "Negated=1" );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) nr );
+   asserti( "Negated NullRegion N obj", nobj, 1, status );
+   asserti( "Negated NullRegion iwrite", iwrite, 1, status );
+   assertc( "Negated NullRegion line 1", buff[0], "AllSky ICRS TOPOCENTER",
+            status );
+
+   /* --- doc 11: the fill factor survives the round trip --- */
+   obj = read_doc( ch, 11, "AllSky with a fill factor", status );
+   if( obj ) {
+      assertd( "AllSky FillFactor", astGetD( obj, "FillFactor" ), 0.5,
+               status );
+      iwrite = 0;
+      nobj = astWrite( ch, obj );
+      asserti( "AllSky fillfactor N obj", nobj, 1, status );
+      assert_true( "AllSky fillfactor written",
+                   strstr( buff_join(), "AllSky fillfactor 0.5 ICRS" ) != NULL,
+                   status );
+   }
+
+   /* --- doc 12: AllSky inside a Union reads as the whole sky, because
+      astRead simplifies the Region it builds --- */
+   obj = read_doc( ch, 12, "a Union containing AllSky", status );
+   if( obj ) {
+      asserta( obj, "Class", "NullRegion", status );
+      asserti( "Union AllSky Negated", astGetI( obj, "Negated" ), 1, status );
+   }
+
+   /* --- a Union built directly is not simplified by the writer, so the
+      all-sky component is written inside the Union --- */
+   p1[0] = 10.0*AST__DD2R; p1[1] = 20.0*AST__DD2R;
+   p2[0] = 1.0*AST__DD2R;
+   circle = astCircle( sf, 1, p1, p2, NULL, " " );
+   nr = astNullRegion( sf, NULL, "Negated=1" );
+   cmp = astCmpRegion( nr, circle, AST__OR, " " );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) cmp );
+   asserti( "Union AllSky N obj", nobj, 1, status );
+   assert_true( "Union AllSky starts with Union",
+                strncmp( buff[0], "Union ", 6 ) == 0, status );
+   assert_true( "Union AllSky written",
+                strstr( buff_join(), "AllSky" ) != NULL, status );
+   assert_true( "Union AllSky keeps the Circle",
+                strstr( buff_join(), "Circle 10 20 1" ) != NULL, status );
+
+   /* --- a negated Circle still writes through the Not path --- */
+   p1[0] = 10.0*AST__DD2R; p1[1] = 20.0*AST__DD2R;
+   p2[0] = 1.0*AST__DD2R;
+   circle = astCircle( sf, 1, p1, p2, NULL, "Negated=1" );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) circle );
+   asserti( "Not Circle N obj", nobj, 1, status );
+   assert_true( "Not Circle starts with Not",
+                strncmp( buff[0], "Not ", 4 ) == 0, status );
+   assert_true( "Not Circle contains the Circle",
+                strstr( buff_join(), "Circle 10 20 1" ) != NULL, status );
+
+   /* --- a plain NullRegion is still refused --- */
+   nr = astNullRegion( sf, NULL, " " );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) nr );
+   asserti( "NullRegion N obj", nobj, 0, status );
+   km = astWarnings( ch );
+   if( km == AST__NULL ) {
+      error( "No warning for an unsupported NullRegion", status );
+   } else {
+      asserti( "NullRegion warnings", astMapSize( km ), 1, status );
+      if( astMapGet0C( km, "Warning_1", &msg ) ) {
+         assertc( "NullRegion warning", msg,
+                  "The supplied NullRegion cannot be written out since "
+                  "STC-S does not support NullRegion regions.", status );
+      }
+   }
+
+   /* --- docs 13 and 14: an unsupported unit is an error, not a crash --- */
+   check_unit_error( ch, 13, "a Circle in metres", status );
+   check_unit_error( ch, 14, "a PositionInterval in metres", status );
+
+   /* --- doc 15: a supported unit other than degrees still scales --- */
+   obj = read_doc( ch, 15, "a Circle in arcsec", status );
+   if( obj ) {
+      asserta( obj, "Class", "Circle", status );
+      astCirclePars( (AstCircle *) obj, centre, &radius, NULL );
+      assertd( "arcsec radius", radius, AST__DD2R/3600.0, status );
+   }
+
+   /* --- an Interval with an undefined spatial limit is refused with a
+      warning rather than crashing the writer --- */
+   p1[0] = AST__BAD; p1[1] = 20.0*AST__DD2R;
+   p2[0] = 30.0*AST__DD2R; p2[1] = 40.0*AST__DD2R;
+   interval = astInterval( sf, p1, p2, NULL, " " );
+   iwrite = 0;
+   nobj = astWrite( ch, (AstObject *) interval );
+   asserti( "Undefined limit N obj", nobj, 0, status );
+   assert_true( "Undefined limit warning",
+                has_warning( astWarnings( ch ), "undefined lower limit" ),
+                status );
+
+   /* --- doc 16: the same refusal for the Region read from a time interval
+      over the whole sky --- */
+   obj = read_doc( ch, 16, "a TimeInterval over the whole sky", status );
+   if( obj ) {
+      iwrite = 0;
+      nobj = astWrite( ch, obj );
+      asserti( "All-sky TimeInterval N obj", nobj, 0, status );
+      assert_true( "All-sky TimeInterval warning",
+                   has_warning( astWarnings( ch ), "undefined lower limit" ),
+                   status );
+   }
+
+   astEnd;
+
+   if( *status != 0 ) printf( "test3 failed.\n" );
+}
+
+/* ================================================================ */
+
+/* ================================================================ */
+/* test4: incomplete and malformed text                               */
+/* ================================================================ */
+
+/* Read "text" as an STC-S description. If "code" is zero the read should
+   succeed and return an Object. Otherwise it should report "code", with a
+   message that contains "expect", and return no Object. */
+static void check_text( AstStcsChan *ch, const char *text, int code,
+                        const char *expect, int *status ) {
+   AstObject *obj;
+   char msg[ sizeof( errbuf ) + 400 ];
+   int got;
+   if( *status != 0 ) return;
+   doc_buff[ 0 ] = text;
+   doc_buff[ 1 ] = NULL;
+   errbuf[ 0 ] = '\0';
+   astSetPutErr( capture_err );
+   idoc = 7; iread = 0;
+   obj = astRead( ch );
+   astSetPutErr( NULL );
+   got = astStatus;
+   if( !astOK ) astClearStatus;
+   if( got != code ) {
+      snprintf( msg, sizeof( msg ), "Status %d instead of %d from '%s': %s",
+                got, code, text, errbuf );
+      error( msg, status );
+   } else if( ( obj != AST__NULL ) != ( code == 0 ) ) {
+      snprintf( msg, sizeof( msg ), "%s returned from '%s'",
+                obj ? "An Object was" : "No Object was", text );
+      error( msg, status );
+   } else if( expect && !strstr( errbuf, expect ) ) {
+      snprintf( msg, sizeof( msg ), "No '%s' in the message for '%s': %s",
+                expect, text, errbuf );
+      error( msg, status );
+   }
+   if( obj ) obj = astAnnul( obj );
+}
+
+/* The size of a word that is too long to be read. */
+#define LONGWORD 60
+
+static void test4( int *status ) {
+   static const char *props[] = { "unit", "Error", "Resolution", "Size",
+                                  "PixSize", "Position" };
+   static const char *starts[] = { "", "Time TT 1996-01-01T00:00:00 unit s " };
+   AstStcsChan *ch;
+   char longword[ LONGWORD + 1 ];
+   char text[ 200 ];
+   size_t i, j;
+
+   if( *status != 0 ) return;
+   astBegin;
+   ch = astStcsChan( source, sink, "StcsArea=1,StcsCoords=1,StcsProps=1" );
+
+   /* --- the redshift sub-phrase is the last one, so there may be no word
+      after the units... --- */
+   check_text( ch, "RedshiftInterval 1 2 unit", AST__BADIN,
+               "Unsupported units () for the redshift sub-phrase", status );
+   check_text( ch, "Redshift TOPOCENTER 0.5 unit", AST__BADIN,
+               "Unsupported units () for the redshift sub-phrase", status );
+   check_text( ch, "Redshift TOPOCENTER REDSHIFT OPTICAL 0.5 unit Hz", 0,
+               NULL, status );
+
+   /* --- ...or after the type --- */
+   check_text( ch, "Redshift VELOCITY", 0, NULL, status );
+   check_text( ch, "Redshift TOPOCENTER REDSHIFT", 0, NULL, status );
+   check_text( ch, "RedshiftInterval VELOCITY", 0, NULL, status );
+
+   /* --- flavours that AST does not support --- */
+   check_text( ch, "Circle ICRS SPHER3 10 20 30 1", AST__BADIN,
+               "Unsupported space 'Flavor' (SPHER3)", status );
+   check_text( ch, "Circle ICRS UNITSPHER 10 20 1", AST__BADIN,
+               "Unsupported space 'Flavor' (UNITSPHER)", status );
+   check_text( ch, "AllSky SPHER3", AST__BADIN,
+               "Unsupported space 'Flavor' (SPHER3)", status );
+
+   /* --- a property that is followed by something that is not a value,
+      with and without an earlier sub-phrase --- */
+   memset( longword, 'x', LONGWORD );
+   longword[ LONGWORD ] = '\0';
+   for( j = 0; j < sizeof( starts )/sizeof( *starts ); j++ ) {
+      for( i = 0; i < sizeof( props )/sizeof( *props ); i++ ) {
+         snprintf( text, sizeof( text ), "%sCircle ICRS 10 20 1 %s",
+                   starts[ j ], props[ i ] );
+         check_text( ch, text, AST__BADIN, "astRead(StcsChan)", status );
+         snprintf( text, sizeof( text ), "%sCircle ICRS 10 20 1 %s fred",
+                   starts[ j ], props[ i ] );
+         check_text( ch, text, AST__BADIN, "fred", status );
+         snprintf( text, sizeof( text ), "%sCircle ICRS 10 20 1 %s %s",
+                   starts[ j ], props[ i ], longword );
+         check_text( ch, text, AST__BGWRD, "Word is too long", status );
+      }
+   }
+
+   /* --- error messages quote up to 50 characters of the text. Use words
+      that make the text a little shorter and longer than that. --- */
+   for( i = 1; i < 10; i++ ) {
+      snprintf( text, sizeof( text ),
+                "TimeInterval TT GEOCENTER 1996-01-01T00:00:00 %.*s", (int) i,
+                "xxxxxxxxxx" );
+      check_text( ch, text, AST__BADIN, ( i < 4 ) ? "00:00 x" :
+                  "TimeInterval TT GEOCENTER 1996-01-01T00:00:00 xxxx...",
+                  status );
+   }
+
+   astEnd;
+   if( *status != 0 ) printf( "test4 failed.\n" );
+}
+#undef LONGWORD
+
+/* ================================================================ */
+
 int main( void ) {
    int status = 0;
    astWatch( &status );
@@ -541,6 +1111,8 @@ int main( void ) {
 
    test2( &status );
    test1( &status );
+   test3( &status );
+   test4( &status );
 
    astEnd;
 

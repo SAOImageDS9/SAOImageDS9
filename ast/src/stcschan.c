@@ -166,6 +166,56 @@ f     The StcsChan class does not define any new routines beyond those
 *     8-APR-2026 (TIMJ):
 *        Preserve formatted ERROR values when writing time, spectral and
 *        redshift uncertainties.
+*     13-NOV-2026 (TIMJ):
+*        When writing the position angle of an Ellipse or Box, remove
+*        whole turns with fmod from a value that is far out of range,
+*        before removing the rest one turn at a time, which never ended for
+*        a very large value.
+*     16-NOV-2026 (TIMJ):
+*        Added FormatValue, which formats a numerical property value
+*        without writing beyond the end of its buffer when the Digits
+*        attribute of the Frame asks for a great many digits. GetFmt limits
+*        the number of digits it puts in a format specifier.
+*     2-DEC-2026 (TIMJ):
+*        Store the upper limits of a PositionInterval under DHILIMIT when
+*        reading, so that a PositionInterval can be read. They were stored
+*        under DLOLIMIT, over the lower limits.
+*        Test for a negated NullRegion before the general Negated test in
+*        GetRegionProps, so that an all-sky Region is written as AllSky
+*        instead of being refused as an unsupported NullRegion.
+*        The "Unsupported units" error in Read names the unit only. It
+*        quoted a document fragment from a word context that Read never
+*        initialised, which usually crashed.
+*        GetRegionProps stores a formatted property only when it holds a
+*        value, so writing a Region whose first axis value is undefined is
+*        refused with a warning instead of writing through a NULL pointer.
+*        GetRegionProps annuls the KeyMap it creates for a negated Region
+*        once it has been stored, which it did not, so every negated Region
+*        written leaked a KeyMap.
+*     3-DEC-2026 (TIMJ):
+*        ReadProps records a time sub-phrase that starts with "Time" as a
+*        Time sub-phrase. The assignment was inside a comment, so the
+*        identifier was never set and reading such a sub-phrase crashed.
+*     10-DEC-2026 (TIMJ):
+*        FormatValue, GetFmt: pass the precision and style of a number format
+*        as a structure and use "*" precisions, instead of building a
+*        format string (-Wformat-nonliteral).
+*        FormatValue returns an empty string if an error has already
+*        occurred.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
+*     29-DEC-2026 (TIMJ):
+*        - ReadProps: Do not use the word that follows a redshift type or unit
+*        without checking that there is one.
+*        - ReadProps: Do not remove the trailing space from a property that
+*        has no values. The byte before the start of the string was changed.
+*        - Read: Initialise the number of units, which is not set if the
+*        space flavour is unsupported.
+*        - AddItem: Initialise the number of words, which is not set if the
+*        sink function reports an error.
+*        - ContextFragment: Make room for the dots at the end of the text.
 *class--
 */
 
@@ -258,6 +308,14 @@ f     The StcsChan class does not define any new routines beyond those
 
 /* Module Types. */
 /* ============= */
+
+/* How a numerical property value is formatted: "%.<prec>g" if "exp" is
+   non-zero, otherwise "%.<prec>f". */
+typedef struct NumFormat {
+   int exp;
+   int prec;
+} NumFormat;
+
 typedef struct WordContext {
    char *line;
    char *wnext;
@@ -287,13 +345,11 @@ static int class_check;
 /* Define macros for accessing each item of thread specific global data. */
 #ifdef THREAD_SAFE
 
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->GetAttrib_Buff[ 0 ] = 0; \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(StcsChan)
+astMAKE_INITGLOBALS(StcsChan) {
+   globals->GetAttrib_Buff[ 0 ] = 0;
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define getattrib_buff astGLOBAL(StcsChan,GetAttrib_Buff)
@@ -350,7 +406,8 @@ static int Write( AstChannel *, AstObject *, int * );
 static int WriteRegion( AstStcsChan *, AstRegion *, AstKeyMap *, int * );
 static void Dump( AstObject *, AstChannel *, int * );
 static void FreeContext( WordContext *, int * );
-static void GetFmt( const char *, AstKeyMap *, int, int, char *, int * );
+static void FormatValue( char *, size_t, const NumFormat *, double, int * );
+static void GetFmt( const char *, AstKeyMap *, int, int, NumFormat *, int * );
 static void MapPut0C( AstKeyMap *, const char *, const char *, const char *, int, int * );
 static void MapPut0D( AstKeyMap *, const char *, double, double, int, int * );
 static void SetUnc( AstRegion *, AstRegion *, AstFrame *, int, double, double *, int, int * );
@@ -455,6 +512,7 @@ static char *AddItem( AstStcsChan *this, AstKeyMap *km, const char *key,
 /* Initialise */
    result = line;
    len = 0;
+   nw = 0;
 
 /* Check the global error status. */
    if ( !astOK ) return result;
@@ -806,9 +864,12 @@ static char *ContextFragment( WordContext *con, char **buf, int *status ){
       if( ++j == NEWORD ) j = 0;
    }
 
-/* Limit the length of the returned fragement to 50 characters. */
+/* Limit the length of the returned fragement to 50 characters. The buffer
+   may not have room for the dots if the text is only just longer than this,
+   so extend it if necessary. */
    if( nc > 50 ) {
-      strcpy( (*buf) + 50, "..." );
+      nc = 50;
+      *buf = astAppendString( *buf, &nc, "..." );
 
 /* Otherwise, remove the final trailing space. */
    } else if( nc ) {
@@ -989,8 +1050,65 @@ static const char *GetAttrib( AstObject *this_object, const char *attrib, int *s
 
 }
 
+static void FormatValue( char *buf, size_t len, const NumFormat *fmt,
+                         double value, int *status ){
+/*
+*  Name:
+*     FormatValue
+
+*  Purpose:
+*     Format a numerical STC-S property value.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "stcschan.h"
+*     void FormatValue( char *buf, size_t len, const NumFormat *fmt,
+*                       double value, int *status )
+
+*  Class Membership:
+*     StcsChan member function
+
+*  Description:
+*     This function formats the supplied value using a format specifier
+*     created by GetFmt. If the result does not fit in the supplied
+*     buffer, which happens if the specifier asks for a great many digits
+*     or the value is very large and is formatted without an exponent, the
+*     value is instead formatted with the number of significant digits
+*     that a double can hold.
+
+*  Parameters:
+*     buf
+*        Pointer to the buffer in which to return the formatted value.
+*     len
+*        The length of the buffer, including room for the terminating
+*        null.
+*     fmt
+*        The format specification created by GetFmt.
+*     value
+*        The value to format.
+*     status
+*        Pointer to the inherited status variable.
+
+*/
+
+/* Return an empty string if an error has already occurred. */
+   buf[ 0 ] = 0;
+
+/* Check the global error status. */
+   if ( !astOK ) return;
+
+/* Format the value, and see how much room the whole result needs. */
+   if( (size_t) ( fmt->exp ? snprintf( buf, len, "%.*g", fmt->prec, value )
+                           : snprintf( buf, len, "%.*f", fmt->prec, value ) )
+       >= len ) {
+      snprintf( buf, len, "%.*g", AST__DBL_DIG, value );
+   }
+}
+
 static void GetFmt( const char *key, AstKeyMap *props, int i, int defdigs,
-                    char *fmt, int *status ){
+                    NumFormat *fmt, int *status ){
 /*
 *  Name:
 *     GetFmt
@@ -1005,7 +1123,7 @@ static void GetFmt( const char *key, AstKeyMap *props, int i, int defdigs,
 *  Synopsis:
 *     #include "stcschan.h"
 *     void GetFmt( const char *key, AstKeyMap *props, int i,
-*                  int defdigs, char *fmt, int *status )
+*                  int defdigs, NumFormat *fmt, int *status )
 
 *  Class Membership:
 *     StcsChan member function
@@ -1030,7 +1148,7 @@ static void GetFmt( const char *key, AstKeyMap *props, int i, int defdigs,
 *        The value to return if the KeyMap does not contain an entry with
 *        the supplied key.
 *     fmt
-*        Pointer to a string in which to return the format specifier.
+*        Pointer to a structure in which to return the format specification.
 *     status
 *        Pointer to the inherited status variable.
 
@@ -1047,6 +1165,9 @@ static void GetFmt( const char *key, AstKeyMap *props, int i, int defdigs,
    int exp0;              /* Was an exponent found in first word? */
    int exp;               /* Was an exponent found in current word? */
    int j;                 /* Index of current word */
+
+/* The largest number of digits that can be asked for. */
+#define MAXDIGS 99999
 
 /* Check the global error status. */
    if ( !astOK ) return;
@@ -1115,12 +1236,14 @@ static void GetFmt( const char *key, AstKeyMap *props, int i, int defdigs,
       }
    }
 
-   if( exp ) {
-      sprintf( fmt, "%%.%dg", before + after );
-   } else {
-      sprintf( fmt, "%%.%df", after );
-   }
+/* The precision is limited to five digits. */
+   if( before > MAXDIGS ) before = MAXDIGS;
+   if( after > MAXDIGS - before ) after = MAXDIGS - before;
+
+   fmt->exp = exp;
+   fmt->prec = exp ? before + after : after;
 }
+#undef MAXDIGS
 
 static int GetIndent( AstChannel *this, int *status ) {
 /*
@@ -1402,7 +1525,7 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
    AstRegion **reg_list;   /* Array of component Regioon pointers */
    char *prop;             /* Formatted property string */
    char buf[ 100 ];        /* Buffer for formatted values */
-   char fmt[ 10 ];         /* Buffer for format specifier */
+   NumFormat fmt;          /* Format specification */
    double *p;              /* Pointer to next axis value */
    double *points;         /* Pointer to array of Region axis values */
    double a;               /* Circle or ellipse radius */
@@ -1428,10 +1551,18 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
    ok = 1;
    prop = NULL;
 
+/* Store properties that are specific to AllSky sub-phrases (i.e. none).
+   A negated NullRegion covers the whole sky, so it is tested for before
+   the general test for a negated Region below, which would write it as a
+   "Not" around a NullRegion that STC-S cannot describe. */
+   if( astIsANullRegion( spreg ) && astGetNegated( spreg ) ) {
+      spaceid = ALLSKY_ID;
+      astMapPut0C( spprops, "ID", "AllSky", NULL );
+
 /* If the Region has been negated, temporarily negate the Region, and
    write its properties into a new KeyMap by calling this function
    recursively. Then store the new KeyMap in the supplied KeyMap. */
-   if( astGetNegated( spreg ) ) {
+   } else if( astGetNegated( spreg ) ) {
       spaceid = NOT_ID;
       astNegate( spreg );
       new_props = astKeyMap( " ", status );
@@ -1442,12 +1573,8 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
       astMapPut0C( spprops, "ID", "Not", NULL );
       astMapPut0A( spprops, "REGION1", new_props, NULL );
       astMapPut0I( spprops, "NREG", 1, NULL );
+      new_props = astAnnul( new_props );
       astNegate( spreg );
-
-/* Store properties that are specific to AllSky sub-phrases (i.e. none)... */
-   } else if( astIsANullRegion( spreg ) && astGetNegated( spreg ) ) {
-      spaceid = ALLSKY_ID;
-      astMapPut0C( spprops, "ID", "AllSky", NULL );
 
 /* Store properties that are specific to Circle sub-phrases... */
    } else if( astIsACircle( spreg ) ) {
@@ -1463,8 +1590,8 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
       nc = 0;
       for( i = 0; i < nspace; i++ ) {
          if( centre[ i ] != AST__BAD ) {
-            GetFmt( "CENTRE", spprops, i, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, scale*centre[ i ] );
+            GetFmt( "CENTRE", spprops, i, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, scale*centre[ i ], status );
             prop = astAppendString( prop, &nc, buf );
             prop = astAppendString( prop, &nc, " " );
 
@@ -1477,14 +1604,17 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
          }
       }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-      prop[ nc - 1 ] = 0;
-      astMapPut0C( spprops, "CENTRE", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+      if( prop && nc > 0 ) {
+         prop[ nc - 1 ] = 0;
+         astMapPut0C( spprops, "CENTRE", prop, NULL );
+      }
 
 /* Scale, format and store the radius. */
       if( a != AST__BAD ) {
-         GetFmt( "RADIUS", spprops, 0, defdigs, fmt, status );
-         (void) sprintf( buf, fmt, scale*a );
+         GetFmt( "RADIUS", spprops, 0, defdigs, &fmt, status );
+         FormatValue( buf, sizeof( buf ), &fmt, scale*a, status );
          astMapPut0C( spprops, "RADIUS", buf, NULL );
       } else {
          ok = 0;
@@ -1512,16 +1642,19 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
             ok = 0;
             break;
          } else {
-            GetFmt( "LOLIMIT", spprops, i, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, scale*lbnd[ i ] );
+            GetFmt( "LOLIMIT", spprops, i, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, scale*lbnd[ i ], status );
             prop = astAppendString( prop, &nc, buf );
             prop = astAppendString( prop, &nc, " " );
          }
       }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-      prop[ nc - 1 ] = 0;
-      astMapPut0C( spprops, "LOLIMIT", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+      if( prop && nc > 0 ) {
+         prop[ nc - 1 ] = 0;
+         astMapPut0C( spprops, "LOLIMIT", prop, NULL );
+      }
 
 /* Do the same for the upper limits. */
       nc = 0;
@@ -1533,16 +1666,19 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
             ok = 0;
             break;
          } else {
-            GetFmt( "HILIMIT", spprops, i, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, scale*ubnd[ i ] );
+            GetFmt( "HILIMIT", spprops, i, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, scale*ubnd[ i ], status );
             prop = astAppendString( prop, &nc, buf );
             prop = astAppendString( prop, &nc, " " );
          }
       }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-      prop[ nc - 1 ] = 0;
-      astMapPut0C( spprops, "HILIMIT", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+      if( prop && nc > 0 ) {
+         prop[ nc - 1 ] = 0;
+         astMapPut0C( spprops, "HILIMIT", prop, NULL );
+      }
 
 /* Store properties that are specific to Ellipse sub-phrases... */
    } else if( astIsAEllipse( spreg ) ) {
@@ -1558,8 +1694,8 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
       nc = 0;
       for( i = 0; i < nspace; i++ ) {
          if( centre[ i ] != AST__BAD ) {
-            GetFmt( "CENTRE", spprops, i, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, scale*centre[ i ] );
+            GetFmt( "CENTRE", spprops, i, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, scale*centre[ i ], status );
             prop = astAppendString( prop, &nc, buf );
             prop = astAppendString( prop, &nc, " " );
 
@@ -1572,29 +1708,38 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
          }
       }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-      prop[ nc - 1 ] = 0;
-      astMapPut0C( spprops, "CENTRE", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+      if( prop && nc > 0 ) {
+         prop[ nc - 1 ] = 0;
+         astMapPut0C( spprops, "CENTRE", prop, NULL );
+      }
 
 /* Scale, format and store the two radii. */
       if( a != AST__BAD && b != AST__BAD && angle != AST__BAD ) {
-         GetFmt( "RADIUS1", spprops, 0, defdigs, fmt, status );
-         (void) sprintf( buf, fmt, scale*a );
+         GetFmt( "RADIUS1", spprops, 0, defdigs, &fmt, status );
+         FormatValue( buf, sizeof( buf ), &fmt, scale*a, status );
          astMapPut0C( spprops, "RADIUS1", buf, NULL );
 
-         GetFmt( "RADIUS2", spprops, 0, defdigs, fmt, status );
-         (void) sprintf( buf, fmt, scale*b );
+         GetFmt( "RADIUS2", spprops, 0, defdigs, &fmt, status );
+         FormatValue( buf, sizeof( buf ), &fmt, scale*b, status );
          astMapPut0C( spprops, "RADIUS2", buf, NULL );
 
 /* Convert the angle to degrees in the direction required by STC-S,
    format and store. */
          angle *= AST__DR2D;
          if( !issky )  angle = 90 - angle;
+
+/* Remove whole turns first if the value is far out of range. The loops
+   below remove one turn at a time, so they would take a time in proportion
+   to the value, and would never end for a value that is too large to be
+   changed by one turn. */
+         if( fabs( angle ) > 1.0E8 ) angle = fmod( angle, 360.0 );
          while( angle < 0.0 ) angle += 360.0;
          while( angle >= 360.0 ) angle -= 360.0;
 
-         GetFmt( "POSANGLE", spprops, 0, defdigs, fmt, status );
-         (void) sprintf( buf, fmt, angle );
+         GetFmt( "POSANGLE", spprops, 0, defdigs, &fmt, status );
+         FormatValue( buf, sizeof( buf ), &fmt, angle, status );
          astMapPut0C( spprops, "POSANGLE", buf, NULL );
 
       } else {
@@ -1617,13 +1762,13 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
 /* Create a string holding the formatted vertex axis values, scaling
    to the required units. Use the Frame's Digits attribute to specify
    how many digits to use when formatting the axis values. */
-      GetFmt( "VERTICES", spprops, 0, defdigs, fmt, status );
+      GetFmt( "VERTICES", spprops, 0, defdigs, &fmt, status );
       nc = 0;
       for( j = 0; j < np; j++ ) {
          p = points + j;
          for( i = 0; i < nspace; i++ ) {
             if( *p != AST__BAD ) {
-               (void) sprintf( buf, fmt, scale*(*p) );
+               FormatValue( buf, sizeof( buf ), &fmt, scale*(*p), status );
                prop = astAppendString( prop, &nc, buf );
                prop = astAppendString( prop, &nc, " " );
                p += np;
@@ -1637,9 +1782,12 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
          }
       }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-      prop[ nc - 1 ] = 0;
-      astMapPut0C( spprops, "VERTICES", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+      if( prop && nc > 0 ) {
+         prop[ nc - 1 ] = 0;
+         astMapPut0C( spprops, "VERTICES", prop, NULL );
+      }
 
 /* Free resources. */
       points = astFree( points );
@@ -1666,8 +1814,8 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
          nc = 0;
          for( i = 0; i < nspace; i++ ) {
             if( centre[ i ] != AST__BAD ) {
-               GetFmt( "POSITION", spprops, i, defdigs, fmt, status );
-               (void) sprintf( buf, fmt, scale*centre[ i ] );
+               GetFmt( "POSITION", spprops, i, defdigs, &fmt, status );
+               FormatValue( buf, sizeof( buf ), &fmt, scale*centre[ i ], status );
                prop = astAppendString( prop, &nc, buf );
                prop = astAppendString( prop, &nc, " " );
 
@@ -1680,9 +1828,12 @@ static int GetRegionProps( AstStcsChan *this, AstRegion *spreg,
             }
          }
 
-/* Remove the trailing space, and store the property value in the KeyMap. */
-         prop[ nc - 1 ] = 0;
-         astMapPut0C( spprops, "POSITION", prop, NULL );
+/* Remove the trailing space, and store the property value in the KeyMap.
+   The string is empty, and may be NULL, if the first value was undefined. */
+         if( prop && nc > 0 ) {
+            prop[ nc - 1 ] = 0;
+            astMapPut0C( spprops, "POSITION", prop, NULL );
+         }
       }
 
 /* Store properties that are specific to compound Position sub-phrases... */
@@ -1850,19 +2001,19 @@ void astInitStcsChanVtab_(  AstStcsChanVtab *vtab, const char *name, int *status
    object = (AstObjectVtab *) vtab;
    channel = (AstChannelVtab *) vtab;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
    channel->Write = Write;
    channel->Read = Read;
 
-   parent_getindent = channel->GetIndent;
+   astSaveParent( parent_getindent, channel->GetIndent );
    channel->GetIndent = GetIndent;
 
 /* Declare the Dump function for this class. There is no destructor or
@@ -2500,8 +2651,6 @@ static AstObject *Read( AstChannel *this_channel, int *status ) {
    AstTimeFrame *tf1;        /* Temporary TimeFrame */
    AstTimeFrame *timefrm;    /* Pointer to TimeFrame for time sub-phrase */
    AstTimeScaleType ts;      /* TimeFrame TimeScale attribute value */
-   WordContext con;          /* Context for finding next source word */
-   char *fbuf;               /* Pointer to buffer holding document fragment */
    const char *new_ts;       /* Time scale string */
    double epoch;             /* Value to use for the Epoch attribue */
    double fill;              /* Filling factor */
@@ -2891,8 +3040,7 @@ static AstObject *Read( AstChannel *this_channel, int *status ) {
          } else if( astOK ) {
             astError( AST__BADIN, "astRead(StcsChan): Unsupported "
                       "units (%s) for a spherical co-ordinate system "
-                      "within an STC-S description: '%s'.", status,
-                      cval, ContextFragment( &con, &fbuf, status ) );
+                      "within an STC-S description.", status, cval );
          }
 
 /* Basic Frames can use any of the allowed units, so use a scale factor of
@@ -2903,7 +3051,9 @@ static AstObject *Read( AstChannel *this_channel, int *status ) {
          astSetActiveUnit( spacefrm, 1 );
 
 /* Basic Frames can have different units on different axes. So split the
-   units property up into separate words. */
+   units property up into separate words. No words are returned, and "nword"
+   is left unchanged, if an error has already occurred. */
+         nword = 0;
          words = astChrSplit( cval, &nword );
 
 /* Set values for the Unit attributes of the Frame. Replicate the last
@@ -3600,7 +3750,8 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 
          } else if( astChrMatch( word, "Time" ) ) {
             look_for = TIME_SCALE;  /* After "Time", we move on to find the
-            timeid = TIME_ID;          time-scale, not the fill factor */
+                                       time-scale, not the fill factor */
+            timeid = TIME_ID;
 
 /* If the word is not a known time sub-phrase identifier, indicate that we
    should attempt to re-interpret the current word as a space sub-phrase
@@ -4303,9 +4454,11 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
             }
 
 /* Remove the trailing space, and store the property value in the KeyMap. */
-            prop[ nc - 1 ] = 0;
-            astMapPut0C( props, "POSITION", prop, NULL );
-            astMapPut1D( props, "DPOSITION", naxes, val, NULL );
+            if( prop && nc > 0 ) {
+               prop[ nc - 1 ] = 0;
+               astMapPut0C( props, "POSITION", prop, NULL );
+               astMapPut1D( props, "DPOSITION", naxes, val, NULL );
+            }
          }
 
 /* Move on to read the "unit" item. */
@@ -4315,7 +4468,8 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 
 
 /* If we are currently looking for the redshift type and doppler
-   definition ... */
+   definition ... The redshift sub-phrase is the last one, so there may be no
+   more words after the type. */
       } else if( look_for == TYPE_DOPPLER ) {
 /* ------------------------------------------------------------------ */
 
@@ -4325,9 +4479,9 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
             word = GetNextWord( this, &con, status );
          }
 
-         if( astChrMatch( word, "OPTICAL" ) ||
-             astChrMatch( word, "RADIO" ) ||
-             astChrMatch( word, "RELATIVISTIC" ) ) {
+         if( word && ( astChrMatch( word, "OPTICAL" ) ||
+                       astChrMatch( word, "RADIO" ) ||
+                       astChrMatch( word, "RELATIVISTIC" ) ) ) {
             astMapPut0C( props, "DOPPLERDEF", word, NULL );
          } else {
             new_word = 0;
@@ -4378,10 +4532,11 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 /* Check that the unit string is one of the allowed values (different
    values are allowed for different sub-phrases). Space frames can have
    multiple units strings (one for each axis) so loop round until a string
-   is found which is not a valid unit string. */
+   is found which is not a valid unit string, or there are no more words. */
             nc = 0;
             nunit = 0;
-            while( ( timeid != NULL_ID && (  !strcmp( word, "s" ) ||
+            while( word && (
+                ( timeid != NULL_ID && (  !strcmp( word, "s" ) ||
                                           !strcmp( word, "d" ) ||
                                           !strcmp( word, "a" ) ||
                                           !strcmp( word, "yr" ) ||
@@ -4420,7 +4575,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
                                           !strcmp( word, "Angstrom" ) ||
                                           !strcmp( word, "eV" ) ||
                                           !strcmp( word, "keV" ) ||
-                                          !strcmp( word, "MeV" ) ) ) {
+                                          !strcmp( word, "MeV" ) ) ) ) {
 
                prop = astAppendString( prop, &nc, word );
                prop = astAppendString( prop, &nc, " " );
@@ -4433,7 +4588,8 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
             if( nunit == 0 && astOK ) {
                astError( AST__BADIN, "astRead(StcsChan): Unsupported "
                          "units (%s) for the %s sub-phrase within an "
-                         "STC-S description: '%s'.", status, word, subphrase,
+                         "STC-S description: '%s'.", status,
+                         word ? word : "", subphrase,
                          ContextFragment( &con, &fbuf, status ) );
 
             } else if( nunit != 1 && nunit != naxes && astOK ) {
@@ -4444,7 +4600,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 
 /* Otherwise, remove the trailing space, and store the property value in the
    KeyMap. */
-            } else {
+            } else if( prop && nc > 0 ) {
                prop[ nc - 1 ] = 0;
                astMapPut0C( props, "UNIT", prop, NULL );
             }
@@ -4499,7 +4655,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 /* Otherwise, remove the trailing space and store the concatenated
    string of formatted values in the properties KeyMap. Also store a
    corresponding vector of floating point values in the KeyMap. */
-            } else {
+            } else if( prop && nc > 0 ) {
                prop[ nc - 1 ] = 0;
                astMapPut0C( props, "ERROR", prop, NULL );
                astMapPut1D( props, "DERROR", nval, val, NULL );
@@ -4555,7 +4711,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 /* Otherwise, remove the trailing space and store the concatenated
    string of formatted values in the properties KeyMap. Also store a
    corresponding vector of floating point values in the KeyMap. */
-            } else {
+            } else if( prop && nc > 0 ) {
                prop[ nc - 1 ] = 0;
                astMapPut0C( props, "RESOLUTION", prop, NULL );
                astMapPut1D( props, "DRESOLUTION", nval, val, NULL );
@@ -4611,7 +4767,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 /* Otherwise, remove the trailing space and store the concatenated
    string of formatted values in the properties KeyMap. Also store a
    corresponding vector of floating point values in the KeyMap. */
-            } else {
+            } else if( prop && nc > 0 ) {
                prop[ nc - 1 ] = 0;
                astMapPut0C( props, "SIZE", prop, NULL );
                astMapPut1D( props, "DSIZE", nval, val, NULL );
@@ -4667,7 +4823,7 @@ static AstKeyMap *ReadProps( AstStcsChan *this, int *status ) {
 /* Otherwise, remove the trailing space and store the concatenated
    string of formatted values in the properties KeyMap. Also store a
    corresponding vector of floating point values in the KeyMap. */
-            } else {
+            } else if( prop && nc > 0 ) {
                prop[ nc - 1 ] = 0;
                astMapPut0C( props, "PIXSIZE", prop, NULL );
                astMapPut1D( props, "DPIXSIZE", nval, val, NULL );
@@ -4856,7 +5012,7 @@ static const char *ReadSpaceArgs( AstStcsChan *this, const char *word,
       if( prop && nc > 0 ) {
          prop[ nc - 1 ] = 0;
          astMapPut0C( props, "HILIMIT", prop, NULL );
-         astMapPut1D( props, "DLOLIMIT", naxes, vals, NULL );
+         astMapPut1D( props, "DHILIMIT", naxes, vals, NULL );
       }
 
 /* If we are currently looking for information needed to create a spatial
@@ -6421,7 +6577,7 @@ static int WriteRegion( AstStcsChan *this, AstRegion *reg, AstKeyMap *props,
    char *prop;             /* Formatted property string */
    char *unit1;            /* Pointer to string holding first axis unit */
    char buf[ 100 ];        /* Buffer for formatted values */
-   char fmt[ 10 ];         /* Buffer for format specifier */
+   NumFormat fmt;          /* Format specification */
    const char *class;      /* Class name */
    const char *dom;        /* Domain name */
    const char *dopdef;     /* DopplerDef value */
@@ -6776,8 +6932,8 @@ static int WriteRegion( AstStcsChan *this, AstRegion *reg, AstKeyMap *props,
    same precision as any existing Error property value. */
             error = 0.5*( ubnd[ 0 ] - lbnd[ 0 ] );
             defdigs = astGetDigits( unca );
-            GetFmt( "ERROR", spprops, 0, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, error );
+            GetFmt( "ERROR", spprops, 0, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, error, status );
             astMapPut0C( spprops, "ERROR", buf, NULL );
             astMapPut1D( spprops, "DERROR", 1, &error, NULL );
 
@@ -7118,8 +7274,8 @@ static int WriteRegion( AstStcsChan *this, AstRegion *reg, AstKeyMap *props,
                         error = astDistance( spfrm, pcen, p1 );
                      }
 
-                     GetFmt( "ERROR", spprops, i, defdigs, fmt, status );
-                     (void) sprintf( buf, fmt, scale*error );
+                     GetFmt( "ERROR", spprops, i, defdigs, &fmt, status );
+                     FormatValue( buf, sizeof( buf ), &fmt, scale*error, status );
                      prop = astAppendString( prop, &nc, buf );
                      prop = astAppendString( prop, &nc, " " );
 
@@ -7347,8 +7503,8 @@ static int WriteRegion( AstStcsChan *this, AstRegion *reg, AstKeyMap *props,
    same precision as any existing Error property value. */
             error = 0.5*( ubnd[ 0 ] - lbnd[ 0 ] );
             defdigs = astGetDigits( spfrm );
-            GetFmt( "ERROR", spprops, 0, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, error );
+            GetFmt( "ERROR", spprops, 0, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, error, status );
             astMapPut0C( spprops, "ERROR", buf, NULL );
             astMapPut1D( spprops, "DERROR", 1, &error, NULL );
 
@@ -7569,8 +7725,8 @@ static int WriteRegion( AstStcsChan *this, AstRegion *reg, AstKeyMap *props,
    same precision as any existing Error property value. */
             error = 0.5*( ubnd[ 0 ] - lbnd[ 0 ] );
             defdigs = astGetDigits( spfrm );
-            GetFmt( "ERROR", spprops, 0, defdigs, fmt, status );
-            (void) sprintf( buf, fmt, error );
+            GetFmt( "ERROR", spprops, 0, defdigs, &fmt, status );
+            FormatValue( buf, sizeof( buf ), &fmt, error, status );
             astMapPut0C( spprops, "ERROR", buf, NULL );
             astMapPut1D( spprops, "DERROR", 1, &error, NULL );
 

@@ -1,0 +1,1 @@
+Union ICRS GEOCENTER ( Circle 180 10 20 Circle 190 10 20 Intersection ( Circle 120 -10 20 Circle 130 -10 20 Not ( Circle 125 -10 2 ) Not ( Circle 118 -8 3 ) ) Polygon 151.9357 -7.930447e-16 178.0643 7.930447e-16 189.8961 -57.52332 140.1039 -57.52332 ) 

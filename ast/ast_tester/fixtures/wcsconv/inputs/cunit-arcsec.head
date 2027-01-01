@@ -1,0 +1,17 @@
+SIMPLE  =                    T / Celestial axes in arcseconds
+BITPIX  =                  -32 / IEEE single precision
+NAXIS   =                    2 / Number of axes
+NAXIS1  =                  100 / Length of axis 1
+NAXIS2  =                   80 / Length of axis 2
+CTYPE1  = 'RA---TAN'           / Axis type
+CRPIX1  =                 40.0 / Reference pixel
+CDELT1  =                 -0.5 / Pixel size
+CRVAL1  =             540000.0 / Value at the reference point
+CTYPE2  = 'DEC--TAN'           / Axis type
+CRPIX2  =                 30.0 / Reference pixel
+CDELT2  =                  0.5 / Pixel size
+CRVAL2  =               9000.0 / Value at the reference point
+CUNIT1  = 'arcsec  '           / Units of CRVAL and CDELT
+CUNIT2  = 'arcsec  '           / Units of CRVAL and CDELT
+RADESYS = 'ICRS    '           / Reference frame
+END

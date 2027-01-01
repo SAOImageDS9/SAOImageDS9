@@ -53,6 +53,14 @@ noinst_HEADERS = \
 
 AM_TESTS_ENVIRONMENT = srcdir='$(srcdir)'; export srcdir;
 
+# Every program here is a test that is never installed.  -no-install has
+# libtool link each one against the uninstalled libraries directly, rather
+# than behind a wrapper script that sets the library path on each run,
+# which dominates the run time of the tests that start a program for every
+# fixture.  Libtool still uses a wrapper on platforms such as macOS whose
+# loader needs one.
+AM_LDFLAGS = -no-install
+
 # The data-driven tests (test_*.tap) emit TAP so automake reports one result
 # per case listed in the matching fixtures/*/cases.txt.  Run them through
 # automake's TAP driver; other tests keep the default (exit-status) driver.
@@ -61,7 +69,7 @@ TAP_LOG_DRIVER = env AM_TAP_AWK='$(AWK)' $(SHELL) \
     $(top_srcdir)/build-aux/tap-driver.sh
 TAP_LOG_COMPILER = $(SHELL)
 
-CTEST_LDADD = @LIBPAL@ @LIBCMINPACK@ \
+CTEST_LDADD = $(AST_PLUGIN_KEEP) @LIBPAL@ @LIBCMINPACK@ \
     $(top_builddir)/libast.la \
     $(top_builddir)/libast_grf_3.2.la \
     $(top_builddir)/libast_grf_5.6.la \
@@ -75,6 +83,7 @@ C_TESTS = \
     testaxis \
     testchannel_c \
     testchebymap_c \
+    testchebyinverse \
     testcmpframe_c \
     testcmpmap_c \
     testconvert \
@@ -83,8 +92,40 @@ C_TESTS = \
     testfitstable_c \
     testflux_c \
     testframe \
+    testframeperm \
+    testframesetload \
+    testloaderhardening \
+    testcorruptinput \
+    testregionhardening \
+    testregionlogic \
+    testfields \
+    testmapmerge \
+    testmatrixinv \
+    testalign \
+    testfitswrite \
+    testfitssip \
+    testfitsaxes \
+    testcast \
+    testchanroundtrip \
+    testplotclip \
+    testplotcopy \
+    testvmath \
+    testvpoly \
+    testvspline \
+    testsphmap \
+    testsphmapblock \
+    testpolymapblock \
+    testmatrixmapblock \
+    testchebymapblock \
+    testpolymapinv \
+    testsplinemapedge \
+    testsplinemapblock \
+    testdssmap \
+    testmoccds \
+    testmocboundary \
     testframeset_c \
     testissimp \
+    testmtrget \
     testkeymap_c \
     testlutmap_c \
     testmapping_c \
@@ -98,6 +139,7 @@ C_TESTS = \
     testrebin_c \
     testrebinseq_c \
     testregions_c \
+    testmaskboundary_c \
     testresimp \
     testskyframe_c \
     testspecflux_c \
@@ -111,7 +153,9 @@ C_TESTS = \
     testtrangrid_c \
     testunitnorm \
     testunitnormmap_c \
+    testwcsmap_c \
     testxmlchan_c \
+    testxphmap_c \
     testzoommap_c
 
 # testhuge (C version) is compiled unconditionally; testhuge_f is
@@ -139,11 +183,90 @@ testerror_LDADD        = $(CTEST_LDADD)
 testframe_SOURCES      = testframe.c
 testframe_LDADD        = $(CTEST_LDADD)
 
+testframeperm_SOURCES  = testframeperm.c
+testframeperm_LDADD    = $(CTEST_LDADD)
+testframesetload_SOURCES  = testframesetload.c
+testframesetload_LDADD    = $(CTEST_LDADD)
+testloaderhardening_SOURCES  = testloaderhardening.c
+testloaderhardening_LDADD    = $(CTEST_LDADD)
+testcorruptinput_SOURCES  = testcorruptinput.c
+testcorruptinput_LDADD    = $(CTEST_LDADD)
+testregionhardening_SOURCES  = testregionhardening.c
+testregionhardening_LDADD    = $(CTEST_LDADD)
+testregionlogic_SOURCES  = testregionlogic.c
+testregionlogic_LDADD    = $(CTEST_LDADD)
+testfields_SOURCES  = testfields.c
+testfields_LDADD    = $(CTEST_LDADD)
+testmapmerge_SOURCES  = testmapmerge.c
+testmapmerge_LDADD    = $(CTEST_LDADD)
+testmatrixinv_SOURCES = testmatrixinv.c
+testmatrixinv_LDADD   = $(CTEST_LDADD)
+testalign_SOURCES     = testalign.c
+testalign_LDADD       = $(CTEST_LDADD)
+testfitswrite_SOURCES  = testfitswrite.c
+testfitswrite_LDADD    = $(CTEST_LDADD)
+testfitssip_SOURCES    = testfitssip.c
+testfitssip_LDADD      = $(CTEST_LDADD)
+testfitsaxes_SOURCES   = testfitsaxes.c transform_oracle_util.c transform_oracle.h
+testfitsaxes_LDADD     = $(CTEST_LDADD)
+testcast_SOURCES  = testcast.c
+testcast_LDADD    = $(CTEST_LDADD)
+# Reads every Native fixture below fixtures/, so it exits with 77, a skip,
+# in a cut-down distribution, which carries only some of them.
+testchanroundtrip_SOURCES = testchanroundtrip.c
+testchanroundtrip_LDADD   = $(CTEST_LDADD)
+testplotclip_SOURCES   = testplotclip.c
+testplotclip_LDADD     = $(CTEST_LDADD)
+testplotcopy_SOURCES   = testplotcopy.c
+testplotcopy_LDADD     = $(CTEST_LDADD)
+# These three compile src/vmath.c, src/vpoly.c and src/vspline.c for themselves,
+# to reach their private kernels, and so need the options the library's copies
+# have.
+testvmath_SOURCES = testvmath.c
+testvmath_CFLAGS = $(VMATH_CFLAGS) $(AM_CFLAGS)
+# These go after the user's CFLAGS as well: see Makefile.am in the directory
+# above.
+testvmath-%.$(OBJEXT): override CFLAGS += $(VMATH_CFLAGS)
+testvmath_LDADD = $(LIBM)
+testvpoly_SOURCES = testvpoly.c
+testvpoly_CFLAGS = $(VMATH_CFLAGS) $(AM_CFLAGS)
+testvpoly-%.$(OBJEXT): override CFLAGS += $(VMATH_CFLAGS)
+testvpoly_LDADD = $(LIBM)
+testvspline_SOURCES = testvspline.c
+testvspline_CFLAGS = $(VMATH_CFLAGS) $(AM_CFLAGS)
+testvspline-%.$(OBJEXT): override CFLAGS += $(VMATH_CFLAGS)
+testvspline_LDADD = $(LIBM)
+testsphmap_SOURCES = testsphmap.c
+testsphmap_LDADD   = $(CTEST_LDADD)
+testsphmapblock_SOURCES = testsphmapblock.c
+testsphmapblock_LDADD   = $(CTEST_LDADD)
+testpolymapblock_SOURCES = testpolymapblock.c
+testpolymapblock_LDADD   = $(CTEST_LDADD)
+testmatrixmapblock_SOURCES = testmatrixmapblock.c
+testmatrixmapblock_LDADD   = $(CTEST_LDADD)
+testchebymapblock_SOURCES = testchebymapblock.c
+testchebymapblock_LDADD   = $(CTEST_LDADD)
+testpolymapinv_SOURCES = testpolymapinv.c
+testpolymapinv_LDADD   = $(CTEST_LDADD)
+testsplinemapedge_SOURCES = testsplinemapedge.c
+testsplinemapedge_LDADD = $(CTEST_LDADD)
+testsplinemapblock_SOURCES = testsplinemapblock.c
+testsplinemapblock_LDADD = $(CTEST_LDADD)
+testdssmap_SOURCES     = testdssmap.c
+testdssmap_LDADD       = $(CTEST_LDADD)
+testmoccds_SOURCES     = testmoccds.c
+testmoccds_LDADD       = $(CTEST_LDADD)
+testmocboundary_SOURCES = testmocboundary.c
+testmocboundary_LDADD  = $(CTEST_LDADD)
+
 testobject_SOURCES     = testobject.c
 testobject_LDADD       = $(CTEST_LDADD)
 
 testissimp_SOURCES     = testissimp.c
 testissimp_LDADD       = $(CTEST_LDADD)
+
+testmtrget_SOURCES     = testmtrget.c
+testmtrget_LDADD       = $(CTEST_LDADD)
 
 testresimp_SOURCES     = testresimp.c
 testresimp_LDADD       = $(CTEST_LDADD)
@@ -175,6 +298,9 @@ testchannel_c_LDADD    = $(CTEST_LDADD)
 testchebymap_c_SOURCES = testchebymap.c
 testchebymap_c_CFLAGS  = $(AM_CFLAGS)
 testchebymap_c_LDADD   = $(CTEST_LDADD)
+
+testchebyinverse_SOURCES = testchebyinverse.c
+testchebyinverse_LDADD   = $(CTEST_LDADD)
 
 testcmpframe_c_SOURCES = testcmpframe.c
 testcmpframe_c_CFLAGS  = $(AM_CFLAGS)
@@ -247,6 +373,9 @@ testrebinseq_c_LDADD   = $(CTEST_LDADD)
 testregions_c_SOURCES  = testregions.c
 testregions_c_CFLAGS   = $(AM_CFLAGS)
 testregions_c_LDADD    = $(CTEST_LDADD)
+testmaskboundary_c_SOURCES = testmaskboundary.c
+testmaskboundary_c_CFLAGS  = $(AM_CFLAGS)
+testmaskboundary_c_LDADD   = $(CTEST_LDADD)
 
 testskyframe_c_SOURCES = testskyframe.c
 testskyframe_c_CFLAGS  = $(AM_CFLAGS)
@@ -295,6 +424,14 @@ testhuge_c_LDADD       = $(CTEST_LDADD)
 testxmlchan_c_SOURCES  = testxmlchan.c
 testxmlchan_c_CFLAGS   = $(AM_CFLAGS)
 testxmlchan_c_LDADD    = $(CTEST_LDADD)
+
+testwcsmap_c_SOURCES   = testwcsmap.c
+testwcsmap_c_CFLAGS    = $(AM_CFLAGS)
+testwcsmap_c_LDADD     = $(CTEST_LDADD)
+
+testxphmap_c_SOURCES   = testxphmap.c
+testxphmap_c_CFLAGS    = $(AM_CFLAGS)
+testxphmap_c_LDADD     = $(CTEST_LDADD)
 
 testzoommap_c_SOURCES  = testzoommap.c
 testzoommap_c_CFLAGS   = $(AM_CFLAGS)
@@ -444,7 +581,15 @@ endif  # NOFORTRAN
 
 TESTS += testhuge.sh
 EXTRA_DIST = testhuge.sh test_keymap_mapsz.sh dist-fixtures.sh \
-    test_wcsconverter.tap test_simplify.tap test_grid.tap test_roundtrip.tap
+    test_wcsconverter.tap test_simplify.tap test_grid.tap test_roundtrip.tap \
+    test_gridgeom.tap
+
+# The CMake build's cross-validation of the header oracle, and of the headers
+# that testfitsaxes writes, against wcslib: a Python script and its unit tests,
+# run by the wcsdiff, wcsdiff_written and wcsdiff_unit ctests when astropy is
+# available.  Named here because the dist-hook below sweeps up only C, Fortran,
+# header and awk sources.
+EXTRA_DIST += wcsdiff.py test_wcsdiff.py
 
 # The CMake suite runs tests this one does not, and it is meant to.  Automake
 # ships a source only if some target names it, so those extra tests' sources
@@ -537,24 +682,35 @@ dist-hook:
 # itself rather than from fixtures/.
 EXTRA_DIST += \
     testmocchan_com \
-    testxmlchan_com \
-    teststc_com
+    teststc_com \
+    testxmlchan_com
+
+# Misc extra files included in the distribution
+EXTRA_DIST += \
+    libfyaml.supp
 
 # Output files written by the tests during "make check".  Listed here so that
 # "make clean"/"make distclean" removes them; otherwise distcheck's
 # distcleancheck reports them as files left in the build tree.
 CLEANFILES = \
-    keymap_mapsz.out \
+    affine_roundtrip.asdf \
     divide_roundtrip.asdf \
+    divide_roundtrip2.asdf \
     draw3d.txt \
+    earthloc.asdf \
+    fitswcs_handbuilt.asdf \
+    fitswcs_imaging_out.asdf \
+    fitswcs_imaging_out2.asdf \
     fred.tmp \
     fred.txt \
     fred2.txt \
+    keymap_mapsz.out \
     lsst_wcs.asdf \
     nativetest.yaml \
     sm.txt \
     sm2.txt \
     sphmap_roundtrip.asdf \
+    sphmap_roundtrip2.asdf \
     tanSipWcs.asdf \
     testdmp \
     testfitschan_write.fits \
@@ -587,18 +743,18 @@ ast_astequal_LDADD   = $(CTEST_LDADD)
 compare_dumps_SOURCES = compare_dumps.c
 compare_dumps_LDADD   = -lm
 
-# The comparator's own self-test, built from the same source with -DSELFTEST.
-# A comparator nobody checks is how a gate quietly stops being one.
+# The comparator's own self-test, which includes compare_dumps.c to test its
+# static helpers.  A comparator nobody checks is how a gate quietly stops being
+# one.
 check_PROGRAMS += compare_dumps_selftest
 TESTS += compare_dumps_selftest
-compare_dumps_selftest_SOURCES = compare_dumps.c
-compare_dumps_selftest_CFLAGS  = $(AM_CFLAGS) -DSELFTEST
+compare_dumps_selftest_SOURCES = compare_dumps_selftest.c
 compare_dumps_selftest_LDADD   = -lm
 
 # testgrid exercises astGrid using the logging GRF module (libast_grf_log),
 # which replaces the null grf_2.0/3.2/5.6 modules used by the other tests.
 testgrid_SOURCES = testgrid.c
-testgrid_LDADD = @LIBPAL@ @LIBCMINPACK@ \
+testgrid_LDADD = $(AST_PLUGIN_KEEP) @LIBPAL@ @LIBCMINPACK@ \
     $(top_builddir)/libast.la \
     $(top_builddir)/libast_grf_log.la \
     $(top_builddir)/libast_grf3d.la \
@@ -606,6 +762,32 @@ testgrid_LDADD = @LIBPAL@ @LIBCMINPACK@ \
     -lm
 
 TESTS += test_wcsconverter.tap test_simplify.tap test_grid.tap
+
+# testgridgap draws through the logging GRF module, as testgrid does.
+check_PROGRAMS += testgridgap
+TESTS += testgridgap
+testgridgap_SOURCES = testgridgap.c
+testgridgap_LDADD = $(AST_PLUGIN_KEEP) @LIBPAL@ @LIBCMINPACK@ \
+    $(top_builddir)/libast.la \
+    $(top_builddir)/libast_grf_log.la \
+    $(top_builddir)/libast_grf3d.la \
+    $(top_builddir)/libast_err.la \
+    -lm
+
+# testgridgeom checks the geometry of every grid line against the Mapping,
+# one TAP result per row of fixtures/plot/geometry.txt; gen_proj_heads writes
+# the committed sweep headers under fixtures/plot/proj.
+check_PROGRAMS += testgridgeom gen_proj_heads
+TESTS += test_gridgeom.tap
+testgridgeom_SOURCES = testgridgeom.c
+testgridgeom_LDADD = $(AST_PLUGIN_KEEP) @LIBPAL@ @LIBCMINPACK@ \
+    $(top_builddir)/libast.la \
+    $(top_builddir)/libast_grf_log.la \
+    $(top_builddir)/libast_grf3d.la \
+    $(top_builddir)/libast_err.la \
+    -lm
+# gen_proj_heads is text only and links no AST library, as compare_dumps does.
+gen_proj_heads_SOURCES = gen_proj_heads.c
 
 # roundtrip: read a fixture and write it straight back, which must reproduce it.
 # The only family that can see an attribute lost on load -- the simplify

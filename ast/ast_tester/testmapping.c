@@ -4,6 +4,7 @@
  *  Direct conversion; no material differences from the Fortran original.
  */
 #include "ast.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -395,6 +396,123 @@ static void testmutationclearssimple( int *status ) {
  * Each Mapping below is left held only by this function, since an attribute
  * of a shared Mapping cannot be changed at all.
  */
+/*
+ * Swapping a PcdMap past a neighbouring ZoomMap must preserve the composition
+ * when the ZoomMap is used in the inverse direction.
+ *
+ * PcdZoom sets both Mappings' Invert attributes to the values the merge list
+ * holds before reading their attributes.  That works for the PcdMap, whose
+ * Disco and PcdCen are read through accessors that consult Invert, but not for
+ * the ZoomMap: Zoom returns the stored factor whatever Invert says, and it is
+ * Transform that takes the reciprocal.  So the factor the list actually applies
+ * has to be formed explicitly, or the swap emits a forward ZoomMap of the
+ * original factor and a PcdMap derived from it.
+ *
+ * The trailing inverted PcdMap is what gives the leading one a merge target to
+ * swap towards; without it the swap is not attempted.
+ */
+static void testpcdzoominverted( int *status ) {
+   double centre[ 2 ] = { 0.3, -0.2 };
+   double zooms[ 2 ] = { 2.0, 0.5 };
+   double x[ 2 ] = { 0.1, -0.25 };
+   double y[ 2 ] = { 0.2, 0.05 };
+   double xa[ 2 ], ya[ 2 ], xb[ 2 ], yb[ 2 ];
+   AstPcdMap *pm1, *pm2;
+   AstZoomMap *zm;
+   AstCmpMap *inner, *outer;
+   AstMapping *simp;
+   int inverted, iz, i;
+
+   if( *status != 0 ) return;
+
+   for( iz = 0; iz < 2; iz++ ) {
+      for( inverted = 0; inverted < 2; inverted++ ) {
+         astBegin;
+
+         pm1 = astPcdMap( 0.01, centre, " " );
+         pm2 = astPcdMap( 0.01, centre, " " );
+         astInvert( pm2 );
+         zm = astZoomMap( 2, zooms[ iz ], " " );
+         if( inverted ) astInvert( zm );
+
+         inner = astCmpMap( zm, pm2, 1, " " );
+         outer = astCmpMap( pm1, inner, 1, " " );
+         simp = astSimplify( outer );
+
+         astTran2( outer, 2, x, y, 1, xa, ya );
+         astTran2( simp, 2, x, y, 1, xb, yb );
+
+         if( !astOK ) {
+            stopit( status, "Error pcdzoom-1" );
+         } else {
+            for( i = 0; i < 2; i++ ) {
+               double mag = fabs( xa[ i ] ) + fabs( ya[ i ] );
+               double dev = fabs( xb[ i ] - xa[ i ] ) + fabs( yb[ i ] - ya[ i ] );
+               if( mag > 0.0 && dev > 1.0E-9*mag ) {
+                  printf( "Zoom %g %s: (%g,%g) gave (%.12g,%.12g) before "
+                          "simplification and (%.12g,%.12g) after.\n",
+                          zooms[ iz ], inverted ? "inverted" : "forward",
+                          x[ i ], y[ i ], xa[ i ], ya[ i ], xb[ i ], yb[ i ] );
+                  stopit( status, "Error pcdzoom-2" );
+                  break;
+               }
+            }
+         }
+
+         astEnd;
+         if( *status != 0 ) return;
+      }
+   }
+}
+
+/* astPolyCoeffs returns the coefficients of the transformation asked for,
+   relative to the Invert flag, so for an inverted PolyMap with two inputs
+   and one output, the forward transformation's are the original inverse
+   transformation's: two polynomials of one input. */
+static void testpolycoeffsinverted( int *status ) {
+   double fwd[] = { 2.0, 1, 1, 0,  3.0, 1, 0, 1 };
+   double inv[] = { 0.5, 1, 1,  0.25, 2, 1 };
+   double got[ 6 ];
+   int i, ncoeff;
+   AstPolyMap *pm;
+   if( *status != 0 || !astOK ) return;
+   pm = astPolyMap( 2, 1, 2, fwd, 2, inv, " " );
+   astInvert( pm );
+   astPolyCoeffs( pm, 1, 6, got, &ncoeff );
+   if( !astOK || ncoeff != 2 ) {
+      stopit( status, "Error polycoeffsinverted-1" );
+   } else {
+      for( i = 0; i < 6; i++ ) {
+         if( got[ i ] != inv[ i ] ) stopit( status, "Error polycoeffsinverted-2" );
+      }
+   }
+   pm = astAnnul( pm );
+}
+
+/* WcsMaps are equal when each projection parameter is unset in both or set
+   in both to equal values, however their stored parameter arrays grew. */
+static void testwcsmapequal( int *status ) {
+   AstWcsMap *plain, *a, *b;
+   if( *status != 0 || !astOK ) return;
+   plain = astWcsMap( 2, AST__SIN, 1, 2, " " );
+   a = astWcsMap( 2, AST__SIN, 1, 2, "PV2_1=0.5" );
+   if( astEqual( a, plain ) || astEqual( plain, a ) )
+      stopit( status, "Error wcsmapequal-1" );
+   b = astWcsMap( 2, AST__SIN, 1, 2, "PV2_1=0.0" );
+   if( astEqual( b, plain ) ) stopit( status, "Error wcsmapequal-2" );
+   b = astAnnul( b );
+   b = astWcsMap( 2, AST__SIN, 1, 2, "PV2_1=0.5,PV2_2=1.0" );
+   astClear( b, "PV2_2" );
+   if( !astEqual( a, b ) || !astEqual( b, a ) )
+      stopit( status, "Error wcsmapequal-3" );
+   b = astAnnul( b );
+   b = astWcsMap( 2, AST__SIN, 1, 2, "PV2_1=0.5" );
+   if( !astEqual( a, b ) ) stopit( status, "Error wcsmapequal-4" );
+   plain = astAnnul( plain );
+   a = astAnnul( a );
+   b = astAnnul( b );
+}
+
 static void testselfsimplifyafterset( int *status ) {
    double centre[ 2 ] = { 0.0, 0.0 };
    AstMapping *input;
@@ -554,6 +672,9 @@ int main( void ) {
    testmutationclearssimple( status );
 
    testselfsimplifyafterset( status );
+   testpcdzoominverted( status );
+   testwcsmapequal( status );
+   testpolycoeffsinverted( status );
 
    astEnd;
 

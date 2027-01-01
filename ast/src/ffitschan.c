@@ -64,6 +64,12 @@
 *        Added AST_SETFITS<X>
 *     7-OCT-2005 (DSB):
 *        Added AST_GETFITS<X>
+*     10-DEC-2026 (TIMJ):
+*        TabSourceWrap: clear the source function status before checking the
+*        error status, so that it is never tested unset. Give SOURCE and SINK
+*        full prototypes and call them through casts via void (*)( void ).
+*        AST_FINDFITS and AST_GETFITS<X>: use unsigned loop counters when
+*        copying into Fortran character arguments.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -167,7 +173,8 @@ static void SinkWrap( void (* sink)( const char * ), const char *line,
    subroutine and then invoke it. Transfer the AST error status to and
    from the subroutine's error status argument. */
    STATUS = astStatus;
-   ( ( void (*)( F77_CHARACTER_TYPE *, F77_INTEGER_TYPE *, F77_TRAIL_TYPE ) ) sink )(
+   ( ( void (*)( F77_CHARACTER_TYPE *, F77_INTEGER_TYPE *, F77_TRAIL_TYPE ) )
+     (void (*)( void )) sink )(
       CHARACTER_ARG(CARD), INTEGER_ARG(&STATUS) TRAIL_ARG(CARD) );
    astSetStatus( STATUS );
 }
@@ -234,7 +241,9 @@ static char *SourceWrap( const char *(* source)( void ), int *status ) {
    function and then invoke it. Transfer the AST error status to and
    from the subroutine's error status argument. */
    STATUS = astStatus;
-   retval = ( *(F77_INTEGER_TYPE (*)( F77_CHARACTER_TYPE *, F77_INTEGER_TYPE *, F77_TRAIL_TYPE )) source )(
+   retval = ( *(F77_INTEGER_TYPE (*)( F77_CHARACTER_TYPE *, F77_INTEGER_TYPE *,
+                                      F77_TRAIL_TYPE ))
+      (void (*)( void )) source )(
       CHARACTER_ARG(CARD), INTEGER_ARG(&STATUS) TRAIL_ARG(CARD) );
    astSetStatus( STATUS );
 
@@ -336,8 +345,8 @@ static void TabSourceWrap( void (*tabsource)( void  ),
 
 /* Invoke the table source function (casting it to the F77 API first) to
    read the table, and store it in the FitsChan. */
+   LSTAT = 0;
    if( astOK ) {
-      LSTAT = 0;
       ( ( void (*)( F77_INTEGER_TYPE *, F77_CHARACTER_TYPE *, F77_INTEGER_TYPE *,
                     F77_INTEGER_TYPE *, F77_INTEGER_TYPE *, F77_TRAIL_TYPE ) ) tabsource )(
            INTEGER_ARG(&THIS_ID), CHARACTER_ARG(EXTNAME), INTEGER_ARG(&EXTVER),
@@ -367,8 +376,8 @@ static void TabSourceWrap( void (*tabsource)( void  ),
 /* FORTRAN interface functions. */
 /* ============================ */
 /* These functions implement the remainder of the FORTRAN interface. */
-F77_INTEGER_FUNCTION(ast_fitschan)( F77_INTEGER_TYPE (* SOURCE)(),
-                                    void (* SINK)(),
+F77_INTEGER_FUNCTION(ast_fitschan)( void (* SOURCE)( void ),
+                                    void (* SINK)( void ),
                                     CHARACTER(OPTIONS),
                                     INTEGER(STATUS)
                                     TRAIL(OPTIONS) ) {
@@ -500,7 +509,7 @@ F77_LOGICAL_FUNCTION(ast_findfits)( INTEGER(THIS),
    GENPTR_CHARACTER(CARD)
    GENPTR_LOGICAL(INC)
    F77_LOGICAL_TYPE(RESULT);
-   int i, len;
+   size_t i, len;
    char *name;
    char card[ 81 ];
    int inc;
@@ -513,7 +522,7 @@ F77_LOGICAL_FUNCTION(ast_findfits)( INTEGER(THIS),
                F77_TRUE : F77_FALSE;
       i = 0;
       if ( astOK && F77_ISTRUE(RESULT) ) {
-         len = (int) strlen( card );
+         len = strlen( card );
          for( i = 0; i < CARD_length && i < len; i++ ) CARD[i] = card[i];
       }
       for( ; i < CARD_length; i++ ) CARD[i] = ' ';
@@ -906,7 +915,7 @@ F77_LOGICAL_FUNCTION(ast_getfits##f)( INTEGER(THIS), \
    F77_LOGICAL_TYPE(RESULT); \
 \
    char *name; \
-   int i, len; \
+   size_t i, len; \
    char *value; \
 \
    astAt( "AST_GETFITS"#F, NULL, 0 ); \
@@ -916,7 +925,7 @@ F77_LOGICAL_FUNCTION(ast_getfits##f)( INTEGER(THIS), \
       RESULT = astGetFits##X( astI2P( *THIS ), name, &value ) ? \
                F77_TRUE : F77_FALSE; \
       if ( astOK && F77_ISTRUE(RESULT) ) { \
-         len = (int) strlen( value ); \
+         len = strlen( value ); \
          for( i = 0; i < VALUE_length && i < len; i++ ) VALUE[i] = value[i]; \
       } else { \
          i = 0; \
@@ -1033,7 +1042,7 @@ F77_SUBROUTINE(ast_puttables)( INTEGER(THIS),
 }
 
 F77_SUBROUTINE(ast_tablesource)( INTEGER(THIS),
-                                 void (* SOURCE)(),
+                                 void (* SOURCE)( void ),
                                  INTEGER(STATUS) ){
    GENPTR_INTEGER(THIS)
    void (* source)( void );

@@ -68,6 +68,16 @@ f     The UnitMap class does not define any new routines beyond those
 *     17-FEB-2012 (DSB):
 *        In Transform, do not copy the coordinate values if the input and
 *        output array are the same.
+*     11-NOV-2026 (TIMJ):
+*        astLoadUnitMap now checks that the numbers of inputs and outputs read
+*        from a dump are equal. The transformation read or wrote beyond the
+*        coordinate arrays otherwise.
+*     10-DEC-2026 (TIMJ):
+*        Remove variables that were set but never read.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 */
 
@@ -113,12 +123,10 @@ static AstPointSet *(* parent_transform)( AstMapping *, AstPointSet *, int, AstP
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(UnitMap)
+astMAKE_INITGLOBALS(UnitMap) {
+   globals->Class_Init = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(UnitMap,Class_Init)
@@ -330,7 +338,7 @@ void astInitUnitMapVtab_(  AstUnitMapVtab *vtab, const char *name, int *status )
    object = (AstObjectVtab *) vtab;
    mapping = (AstMappingVtab *) vtab;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -856,7 +864,6 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 
 /* Local Variables: */
    AstPointSet *result;          /* Pointer to output PointSet */
-   AstUnitMap *map;              /* Pointer to UnitMap to be applied */
    double **ptr_in;              /* Pointer to input coordinate data */
    double **ptr_out;             /* Pointer to output coordinate data */
    int coord;                    /* Loop counter for coordinates */
@@ -865,9 +872,6 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 
 /* Check the global error status. */
    if ( !astOK ) return NULL;
-
-/* Obtain a pointer to the UnitMap. */
-   map = (AstUnitMap *) this;
 
 /* Apply the parent mapping using the stored pointer to the Transform member
    function inherited from the parent Mapping class. This function validates
@@ -946,13 +950,9 @@ static void Dump( AstObject *this_object, AstChannel *channel, int *status ) {
 */
 
 /* Local Variables: */
-   AstUnitMap *this;             /* Pointer to the UnitMap structure */
 
 /* Check the global error status. */
    if ( !astOK ) return;
-
-/* Obtain a pointer to the UnitMap structure. */
-   this = (AstUnitMap *) this_object;
 
 /* Write out values representing the instance variables for the
    UnitMap class.  Accompany these with appropriate comment strings,
@@ -1397,6 +1397,11 @@ AstUnitMap *astLoadUnitMap_( void *mem, size_t size,
 
 /* There are no values to read. */
 /* ---------------------------- */
+
+/* A UnitMap has the same number of outputs as inputs, and the transformation
+   relies on this. The numbers read from the dump by the parent Mapping
+   loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, astGetNin( new ), astGetNin( new ) );
 
 /* If an error occurred, clean up by deleting the new UnitMap. */
       if ( !astOK ) new = astDelete( new );

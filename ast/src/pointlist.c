@@ -75,6 +75,30 @@ f     The PointList class does not define any new routines beyond those
 *     24-APR-2026 (TIMJ):
 *        Use round() instead of (int)(x+0.5) for grid index rounding
 *        to avoid platform-dependent results.
+*     8-OCT-2026 (TIMJ):
+*        Mask<X>: Ignore a point whose pixel lies outside the supplied
+*        array, rather than writing beyond the array, and count only the
+*        points inside it in the returned number of pixels set.
+*     13-NOV-2026 (TIMJ):
+*        In astLoadPointList, check that the dump supplied the points that
+*        define the PointList, and the right number of them.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     19-NOV-2026 (TIMJ):
+*        RegPins: allocate an int, not a byte, for each element of the
+*        returned mask, and check each point of the PointList in the second
+*        test, not as many points as were supplied.
+*     19-NOV-2026 (TIMJ):
+*        RegBaseBox: use the number of base Frame axes for the size of the
+*        bounds, not the number of current Frame axes.
+*     19-NOV-2026 (TIMJ):
+*        astMask<X>: do not use the Region for the grid if an error has
+*        occurred, since there is then no such Region.
+*     28-DEC-2026 (TIMJ):
+*        Use astSaveParent to save the pointers to inherited methods, so that
+*        threads that initialise the class at the same time do not write to
+*        the same variables.
 *class--
 
 *  Implementation Deficiencies:
@@ -145,13 +169,11 @@ static void (* parent_setattrib)( AstObject *, const char *, int * );
 
 
 #ifdef THREAD_SAFE
-/* Define how to initialise thread-specific globals. */
-#define GLOBAL_inits \
-   globals->Class_Init = 0; \
-   globals->GetAttrib_Buff[ 0 ] = 0;
-
 /* Create the function that initialises global data for this module. */
-astMAKE_INITGLOBALS(PointList)
+astMAKE_INITGLOBALS(PointList) {
+   globals->Class_Init = 0;
+   globals->GetAttrib_Buff[ 0 ] = 0;
+}
 
 /* Define macros for accessing each item of thread specific global data. */
 #define class_init astGLOBAL(PointList,Class_Init)
@@ -604,25 +626,25 @@ void astInitPointListVtab_(  AstPointListVtab *vtab, const char *name,
    mapping = (AstMappingVtab *) vtab;
    region = (AstRegionVtab *) vtab;
 
-   parent_getobjsize = object->GetObjSize;
+   astSaveParent( parent_getobjsize, object->GetObjSize );
    object->GetObjSize = GetObjSize;
 
-   parent_clearattrib = object->ClearAttrib;
+   astSaveParent( parent_clearattrib, object->ClearAttrib );
    object->ClearAttrib = ClearAttrib;
 
-   parent_getattrib = object->GetAttrib;
+   astSaveParent( parent_getattrib, object->GetAttrib );
    object->GetAttrib = GetAttrib;
 
-   parent_setattrib = object->SetAttrib;
+   astSaveParent( parent_setattrib, object->SetAttrib );
    object->SetAttrib = SetAttrib;
 
-   parent_testattrib = object->TestAttrib;
+   astSaveParent( parent_testattrib, object->TestAttrib );
    object->TestAttrib = TestAttrib;
 
-   parent_transform = mapping->Transform;
+   astSaveParent( parent_transform, mapping->Transform );
    mapping->Transform = Transform;
 
-   parent_simplify = mapping->Simplify;
+   astSaveParent( parent_simplify, mapping->Simplify );
    mapping->Simplify = Simplify;
 
 /* Store replacement pointers for methods which will be over-ridden by
@@ -805,6 +827,7 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
    AstDim npnt;                  /* Number of points in PointList */ \
    AstDim result;                /* Result value to return */ \
    AstDim vlen;                  /* Length of vectorised array */ \
+   AstDim nvalid;                /* Number of points inside the array */ \
    AstFrame *grid_frame;         /* Pointer to Frame describing grid coords */ \
    AstPointSet *pset1;           /* Pointer to base Frame positions */ \
    AstPointSet *pset2;           /* Pointer to current Frame positions */ \
@@ -893,8 +916,9 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
    } \
 \
 /* Get the PointSet in the base Frame of the Region's FrameSet, and \
-   transform to the current (GRID) Frame. */ \
-   pset1 = used_region->points; \
+   transform to the current (GRID) Frame. There is no Region to use if an \
+   error has occurred. */ \
+   pset1 = astOK ? used_region->points : NULL; \
    pset2 = astRegTransform( used_region, pset1, 1, NULL, NULL ); \
    ptr2 =astGetPoints( pset2 ); \
 \
@@ -904,16 +928,26 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
    if( astOK ) { \
 \
 /* Convert the transformed GRID positions into integer indices into the \
-   vectorised data array. Also form the total size of the data array. */ \
-      vlen = 0; \
+   vectorised data array. Also form the total size of the data array. A \
+   point whose pixel lies outside the array (or is bad) is given index -1, \
+   and does not affect the array. */ \
+      vlen = 1; \
+      for( j = 0; j < ndim; j++ ) vlen *= ubnd[ j ] - lbnd[ j ] + 1; \
+      nvalid = 0; \
       for( i = 0; i < npnt; i++ ) { \
-         vlen = 1; \
+         AstDim stride = 1; \
          ii = 0; \
-         for( j = 0; j < ndim; j++ ) { \
-            ii += vlen*( (int)round( ptr2[ j ][ i ] ) - lbnd[ j ] ); \
-            vlen *= ubnd[ j ] - lbnd[ j ] + 1; \
+         for( j = 0; j < ndim && ii >= 0; j++ ) { \
+            double gpix = round( ptr2[ j ][ i ] ); \
+            if( gpix < (double) lbnd[ j ] || gpix > (double) ubnd[ j ] ) { \
+               ii = -1; \
+            } else { \
+               ii += stride*( (AstDim) gpix - lbnd[ j ] ); \
+               stride *= ubnd[ j ] - lbnd[ j ] + 1; \
+            } \
          }  \
          iv[ i ] = ii; \
+         if( ii >= 0 ) nvalid++; \
       } \
 \
 /* See if the Region is negated. */ \
@@ -921,18 +955,18 @@ static AstDim Mask##X( AstRegion *this, AstMapping *map, int inside, int ndim, \
 \
 /* If necessary, set the transformed pixel coords to the supplied value. */ \
       if( ( inside && !negated ) || ( !inside && negated ) ) { \
-         for( i = 0; i < npnt; i++ ) in[ iv[ i ] ] = val; \
-         result = npnt; \
+         for( i = 0; i < npnt; i++ ) if( iv[ i ] >= 0 ) in[ iv[ i ] ] = val; \
+         result = nvalid; \
 \
 /* If necessary, set all except the transformed pixel coords to the supplied  \
    value. */ \
       } else { \
          temp = astMalloc( sizeof( Xtype )*(size_t)npnt ); \
          if( astOK ) { \
-            for( i = 0; i < npnt; i++ ) temp[ i ] = in[ iv[ i ] ]; \
+            for( i = 0; i < npnt; i++ ) if( iv[ i ] >= 0 ) temp[ i ] = in[ iv[ i ] ]; \
             for( i = 0; i < vlen; i++ ) in[ i ] = val; \
-            for( i = 0; i < npnt; i++ ) in[ iv[ i ] ] = temp[ i ]; \
-            result = vlen - npnt; \
+            for( i = 0; i < npnt; i++ ) if( iv[ i ] >= 0 ) in[ iv[ i ] ] = temp[ i ]; \
+            result = vlen - nvalid; \
          } \
          temp = astFree( temp ); \
       } \
@@ -1595,8 +1629,10 @@ static void RegBaseBox( AstRegion *this_region, double *lbnd, double *ubnd, int 
 /* Get a pointer to the PointList structure. */
    this = (AstPointList *) this_region;
 
-/* Calculate the number of bytes in each array. */
-   nb = sizeof( double )*(size_t) astGetNaxes( this );
+/* Calculate the number of bytes in each array. There is one element for
+   each axis of the base Frame, which need not have the same number of
+   axes as the current Frame. */
+   nb = sizeof( double )*(size_t) astGetNin( this_region->frameset );
 
 /* If the base Frame bounding box has not yet been found, find it now and
    store it in the PointList structure. */
@@ -1937,6 +1973,7 @@ static int RegPins( AstRegion *this_region, AstPointSet *pset, AstRegion *unc,
    int nc;                      /* No. of axes in Box base frame */
    int neg_old;                 /* Original Negated flag for "this" */
    int np;                      /* No. of supplied points */
+   int np3;                     /* No. of points in "this" PointList */
    int result;                  /* Returned flag */
 
 /* Initialise */
@@ -1980,7 +2017,7 @@ static int RegPins( AstRegion *this_region, AstPointSet *pset, AstRegion *unc,
       if( mask ) {
 
 /* Create the returned mask array. */
-         *mask = astMalloc( np );
+         *mask = astMalloc( sizeof( int )*(size_t) np );
          if( astOK ) {
 
 /* Initialise the mask elements on the basis of the first axis values */
@@ -2035,11 +2072,14 @@ static int RegPins( AstRegion *this_region, AstPointSet *pset, AstRegion *unc,
          pset3 = astTransform( pl, this_region->points, 1, NULL );
          ptr3 = astGetPoints( pset3 );
 
-/* Check pointers can be used. */
+/* Check pointers can be used. The points to check are those of "this"
+   PointList, which need not be the same in number as the supplied
+   points. */
          if( astOK ) {
+            np3 = astGetNpoint( pset3 );
             for( ic = 0; ic < nc && result; ic++ ){
                p = ptr3[ ic ];
-               for( ip = 0; ip < np; ip++,p++ ){
+               for( ip = 0; ip < np3; ip++,p++ ){
                   if( *p == AST__BAD ) {
                      result = 0;
                      break;
@@ -2581,8 +2621,13 @@ static AstPointSet *Transform( AstMapping *this_mapping, AstPointSet *in,
    if( ps2 ) ps2 = astAnnul( ps2 );
    if( ps1 ) ps1 = astAnnul( ps1 );
 
-/* Annul the result if an error has occurred. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -3338,6 +3383,9 @@ AstPointList *astLoadPointList_( void *mem, size_t size, AstPointListVtab *vtab,
 /* Request the input Channel to read all the input data appropriate to
    this class into the internal "values list". */
       astReadClassData( channel, "PointList" );
+
+/* Check that the parent Region supplied the points that a PointList needs. */
+      astCheckLoadedPoints( new, name, 1, -1, 0 );
 
 /* Now read each individual data item from this list and use it to
    initialise the appropriate instance variable(s) for this class. */

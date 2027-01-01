@@ -79,6 +79,9 @@
 *        Added AST_INTERSECT.
 *     26-OCT-2016 (DSB):
 *        Added method AST_AXNORM.
+*     10-DEC-2026 (TIMJ):
+*        AST_FORMAT: use an unsigned loop counter for the copy into the
+*        Fortran character result.
 */
 
 /* Define the astFORTRAN77 macro which prevents error messages from
@@ -262,7 +265,7 @@ F77_SUBROUTINE(ast_format)( CHARACTER_RETURN_VALUE(RESULT),
    GENPTR_INTEGER(AXIS)
    GENPTR_DOUBLE(VALUE)
    const char *result;
-   int i;
+   size_t i;
 
    astAt( "AST_FORMAT", NULL, 0 );
    astWatchSTATUS(

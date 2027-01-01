@@ -1,0 +1,2 @@
+AST__BADIN
+astRead(XmlChan): Failed to read <crd:Position2D unit="arcsec"> element: contains more than one <Size> element. AST can only use the first

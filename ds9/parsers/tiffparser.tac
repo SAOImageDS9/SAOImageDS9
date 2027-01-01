@@ -6,19 +6,15 @@
 
 %start command
 
-%token AUTO_
 %token MASK_
-%token NATIVE_
 %token NEW_
-%token PHOTO_
 %token SLICE_
 
 %%
 
 # XPA/SAMP only. Options in any order before the file name: new, slice
-# and mask as for the other image commands, and native, photo or auto to
-# choose the reader for this load (see tiff.tcl, TIFFChoose). No quote
-# characters in comments here: taccle reads each line as a Tcl list.
+# and mask as for the other image commands. No quote characters in
+# comments here: taccle reads each line as a Tcl list.
 command : tiff 
  ;
 
@@ -33,9 +29,6 @@ opts : {set _ {}}
 opt : NEW_ {CreateFrame; set _ {}}
  | SLICE_ {set _ slice}
  | MASK_ {set _ mask}
- | NATIVE_ {set _ native}
- | PHOTO_ {set _ photo}
- | AUTO_ {set _ auto}
  ;
 
 %%

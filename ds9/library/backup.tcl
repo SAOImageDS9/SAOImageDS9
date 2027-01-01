@@ -852,7 +852,6 @@ proc BackupFrameLoadAlloc {which varname fdir rdir} {
 	    }
 	}
 	nrrd {$which save fits image file \"$ffn\"}
-	tiff {$which save fits image file \"$ffn\"}
 	xisf {
 	    # Only reached when the XISF file is gone (BackupFrameLoad
 	    # tries BackupXisfFile first). FitsXisf's header carries the
@@ -868,7 +867,10 @@ proc BackupFrameLoadAlloc {which varname fdir rdir} {
 	    # reloading from the file is preferred whenever it still exists.
 	    $which save fits image file \"$ffn\"
 	}
+	tiff -
 	photo {
+	    # a TIFF whose source is gone (stdin, XPA data) as a photo: an
+	    # RGB frame keeps its three channels as an RGB cube
 	    switch -- [$which get type] {
 		base -
 		3d {$which save fits image file \"$ffn\"}

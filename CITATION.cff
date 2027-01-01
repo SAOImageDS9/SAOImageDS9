@@ -1,0 +1,82 @@
+cff-version: 1.2.0
+message: >-
+  If SAOImageDS9 contributes to a scientific publication, please cite both
+  Fruscione et al. 2026 (the software package and its ongoing development)
+  and Joye & Mandel 2003 (the original DS9 reference). See CITATION.md.
+type: software
+title: SAOImageDS9
+abstract: >-
+  SAOImageDS9 is an astronomical imaging and data visualization application.
+  It supports FITS images and binary tables, multiple frame buffers, region
+  manipulation, and many scale algorithms and colormaps, and communicates
+  with external analysis tasks via XPA and SAMP.
+authors:
+  - given-names: Antonella
+    family-names: Fruscione
+    orcid: "https://orcid.org/0000-0002-6414-3954"
+  - given-names: Kenny
+    family-names: Glotfelty
+    orcid: "https://orcid.org/0009-0000-5187-673X"
+  - given-names: William
+    family-names: Joye
+  - given-names: Jonathan
+    family-names: McDowell
+    orcid: "https://orcid.org/0000-0002-7093-295X"
+repository-code: "https://github.com/SAOImageDS9/SAOImageDS9"
+url: "https://ds9.si.edu/"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.1172112
+    description: Zenodo archive of the source code (all versions)
+keywords:
+  - astronomy
+  - astrophysics
+  - FITS
+  - image display
+  - data visualization
+preferred-citation:
+  type: article
+  title: "SAOImageDS9: An Essential Tool for Astronomical Exploration"
+  authors:
+    - given-names: Antonella
+      family-names: Fruscione
+      orcid: "https://orcid.org/0000-0002-6414-3954"
+    - given-names: Kenny
+      family-names: Glotfelty
+      orcid: "https://orcid.org/0009-0000-5187-673X"
+    - given-names: William
+      family-names: Joye
+    - given-names: Jonathan
+      family-names: McDowell
+      orcid: "https://orcid.org/0000-0002-7093-295X"
+  journal: The Astronomical Journal
+  volume: 172
+  issue: 2
+  start: 116
+  year: 2026
+  month: 7
+  doi: 10.3847/1538-3881/ae84c1
+references:
+  - type: conference-paper
+    title: New Features of SAOImage DS9
+    authors:
+      - given-names: William A.
+        family-names: Joye
+      - given-names: Eric
+        family-names: Mandel
+    collection-title: Astronomical Data Analysis Software and Systems XII
+    collection-type: proceedings
+    editors:
+      - given-names: H. E.
+        family-names: Payne
+      - given-names: R. I.
+        family-names: Jedrzejewski
+      - given-names: R. N.
+        family-names: Hook
+    publisher:
+      name: Astronomical Society of the Pacific
+    volume: 295
+    notes: ASP Conference Series, Vol. 295
+    start: 489
+    year: 2003
+    url: "https://ui.adsabs.harvard.edu/abs/2003ASPC..295..489J/abstract"

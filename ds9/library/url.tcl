@@ -132,7 +132,7 @@ proc LoadURLFitsFile {fn layer mode multi} {
     return [ProcessLoad]
 }
 
-proc LoadURLFitsHTTP {url layer mode multi} {
+proc LoadURLFitsHTTP {url layer mode multi {redirects 0}} {
     global ds9
     global ihttp
 
@@ -208,8 +208,12 @@ proc LoadURLFitsHTTP {url layer mode multi} {
 		    if {[file exists $fn]} {
 			catch {file delete -force $fn}
 		    }
+		    if {$redirects >= $ihttp(redirect,max)} {
+			Error [HTTPRedirectMsg $value]
+			return
+		    }
 		    set url $value
-		    LoadURLFitsHTTP $url $layer $mode $multi
+		    LoadURLFitsHTTP $url $layer $mode $multi [incr redirects]
 		    return
 		}
 	    }

@@ -395,6 +395,8 @@ proc HVProcessURLHTTPFinish {varname token} {
     upvar #0 $varname var
     global $varname
 
+    set nn [HTTPRedirectTake $varname]
+
     global debug
     if {$debug(tcl,hv)} {
 	puts stderr "HVProcessURLHTTPFinish"
@@ -465,6 +467,10 @@ proc HVProcessURLHTTPFinish {varname token} {
 
 		    HVClearTmpFile $varname
 
+		    if {![HTTPRedirectOK $varname $nn]} {
+			HVError $varname [HTTPRedirectMsg $value]
+			return
+		    }
 		    if {[info exists var(widget)]} {
 			HVLoadURL $varname [$var(widget) resolve $value] {} $var(sync)
 		    } else {

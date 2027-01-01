@@ -11,6 +11,9 @@ proc HTTPDef {} {
     # 1 minute
     set ihttp(timeout) 60000
 
+    # most redirects one request may follow
+    set ihttp(redirect,max) 10
+
     # prefs only
     set phttp(proxy) 0
     set phttp(proxy,host) {}
@@ -18,6 +21,39 @@ proc HTTPDef {} {
     set phttp(auth) 0
     set phttp(auth,user) {}
     set phttp(auth,passwd) {}
+}
+
+# A server that redirects to itself would otherwise be followed until a
+# sync request (which nests one call per hop) dies with "too many nested
+# evaluations". A request keeps its hop count in var(redirects) while it
+# follows a redirect. HTTPRedirectTake returns that count and clears it,
+# so whatever the request ends with, the next one starts from zero.
+proc HTTPRedirectTake {varname} {
+    upvar #0 $varname var
+
+    if {![info exists var(redirects)]} {
+	return 0
+    }
+    set nn $var(redirects)
+    unset var(redirects)
+    return $nn
+}
+
+# return 1, with the hop counted in var(redirects), if one more redirect
+# may be followed after nn of them
+proc HTTPRedirectOK {varname nn} {
+    upvar #0 $varname var
+    global ihttp
+
+    if {$nn >= $ihttp(redirect,max)} {
+	return 0
+    }
+    set var(redirects) [expr {$nn+1}]
+    return 1
+}
+
+proc HTTPRedirectMsg {url} {
+    return "[msgcat::mc {Too many redirects}] $url"
 }
 
 proc PrefsDialogHTTP {} {

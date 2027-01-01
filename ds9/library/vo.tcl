@@ -292,6 +292,8 @@ proc VOFinish {varname token} {
     upvar #0 $varname var
     global $varname
 
+    set nn [HTTPRedirectTake $varname]
+
     if {!($var(active))} {
 	VOReset $varname
 	set var(valid) 0
@@ -335,6 +337,10 @@ proc VOFinish {varname token} {
 		    http::cleanup $token
 		    unset var(token)
 
+		    if {![HTTPRedirectOK $varname $nn]} {
+			VOError $varname [HTTPRedirectMsg $value]
+			return
+		    }
 		    VOLoad $varname $value
 		}
 	    }

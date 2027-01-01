@@ -305,6 +305,8 @@ proc IMGSVRGetURLFinish {varname token} {
     upvar #0 $varname var
     global $varname
 
+    set nn [HTTPRedirectTake $varname]
+
     global debug
     if {$debug(tcl,image)} {
 	puts stderr "IMGSVRGetURLFinish $varname"
@@ -373,6 +375,13 @@ proc IMGSVRGetURLFinish {varname token} {
 		    http::cleanup $token
 		    unset var(token)
 
+		    if {![HTTPRedirectOK $varname $nn]} {
+			eval [list $var(proc,error) $varname [HTTPRedirectMsg $value]]
+			if {$var(sync)} {
+			    Error [HTTPRedirectMsg $value]
+			}
+			return
+		    }
 		    IMGSVRGetURL $varname $value $var(qq)
 		}
 	    }

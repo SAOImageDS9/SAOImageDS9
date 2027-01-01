@@ -110,7 +110,6 @@ proc ProcessCommand {argv argc} {
     set file(type) auto
     set file(mode) {}
     set file(layer) {}
-    set file(tiff) {}
     set file(mosaic) wcs
 
     set noopts 0
@@ -525,12 +524,6 @@ proc ProcessCommand {argv argc} {
 	    -tif -
 	    -tiff {
 		set file(type) tiff
-		# optional reader for the TIFFs that follow (tiff.tcl)
-		switch -- [lindex $argv [expr $i+1]] {
-		    native -
-		    photo -
-		    auto {incr i; set file(tiff) [lindex $argv $i]}
-		}
 	    }
 	    -tile {incr i; ProcessTileCmd argv i}
 	    -title {
@@ -933,7 +926,7 @@ proc CommandLineLoadBase {item argvname iname} {
 	}
 	tiff {
 	    MultiLoad $file(layer) $file(mode)
-	    ImportTIFFFile $item $file(mode) $file(layer) $file(tiff)
+	    ImportTIFFFile $item $file(mode) $file(layer)
 	}
 	gif -
 	jpeg -
@@ -1049,7 +1042,7 @@ proc CommandLineLoadRGB {item argvname iname} {
 
 	tiff {
 	    MultiLoadRGB
-	    ImportTIFFFile $item $file(mode) {} $file(tiff)
+	    ImportTIFFFile $item $file(mode) {}
 	}
 	gif -
 	jpeg -
@@ -1303,7 +1296,7 @@ proc CommandLineLoad3D {item argvname iname} {
 	}
 	tiff {
 	    MultiLoad $file(layer) $file(mode)
-	    ImportTIFFFile $item $file(mode) $file(layer) $file(tiff)
+	    ImportTIFFFile $item $file(mode) $file(layer)
 	}
 	gif -
 	jpeg -

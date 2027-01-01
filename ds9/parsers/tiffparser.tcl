@@ -61,179 +61,92 @@ proc tiff::unsetupvalues {numsyms} {
 }
 
 array set tiff::table {
-  9:262,target 10
   0:257 reduce
   0:258 reduce
-  11:263,target 5
-  5:0,target 11
   0:259 reduce
   0:260 reduce
-  9:0 reduce
-  8:257,target 6
-  6:260,target 8
-  6:259,target 8
-  0:266,target 3
-  0:261 reduce
-  11:0 reduce
-  0:262 reduce
-  10:258,target 7
-  0:263 reduce
-  6:257 reduce
-  0:264 goto
+  5:0,target 8
+  8:257,target 5
+  6:260,target 6
+  6:259,target 6
+  0:261 goto
+  0:262 goto
+  0:263 goto
   3:257,target 4
-  9:261,target 10
-  7:263,target 9
+  6:257 reduce
   6:258 reduce
-  0:265 goto
-  3:267,target 11
   8:257 reduce
   6:260 reduce
   6:259 reduce
-  0:266 goto
-  11:262,target 5
   8:258 reduce
-  6:261 reduce
   8:260 reduce
   8:259 reduce
-  6:262 reduce
-  6:258,target 8
-  0:265,target 2
-  8:261 reduce
-  6:263 reduce
-  6:0,target 8
-  10:257,target 7
-  8:262 reduce
+  6:258,target 6
+  6:0,target 6
   2:0 reduce
-  8:263 reduce
-  9:260,target 10
-  9:259,target 10
-  7:262,target 9
-  11:261,target 5
   6:0 reduce
-  6:257,target 8
-  0:264,target 1
-  7:0,target 9
-  9:258,target 10
-  7:261,target 9
-  5:263,target 11
+  6:257,target 6
+  7:0,target 7
   0:0,target 4
-  10:0,target 7
-  11:260,target 5
-  11:259,target 5
-  0:263,target 4
-  10:257 reduce
-  10:258 reduce
-  10:260 reduce
-  10:259 reduce
-  10:261 reduce
-  9:257,target 10
-  7:260,target 9
-  7:259,target 9
-  5:262,target 11
-  10:262 reduce
-  8:0,target 6
+  0:263,target 3
+  7:260,target 7
+  7:259,target 7
+  3:264,target 8
+  8:0,target 5
   3:0 reduce
-  11:258,target 5
-  10:263 reduce
   1:0,target 0
-  11:0,target 5
-  0:262,target 4
-  8:263,target 6
+  0:262,target 2
   7:0 reduce
-  7:258,target 9
-  5:261,target 11
+  7:258,target 7
   3:257 shift
-  3:263,target 10
   3:258 shift
-  11:257,target 5
-  5:257 reduce
   3:259 shift
   3:260 shift
-  9:0,target 10
+  5:257 reduce
+  0:261,target 1
   5:258 reduce
-  0:261,target 4
-  3:261 shift
-  8:262,target 6
   7:257 reduce
-  5:260 reduce
-  5:259 reduce
   2:0,target 1
-  3:262 shift
+  5:259 reduce
+  5:260 reduce
   7:258 reduce
-  5:261 reduce
-  3:263 shift
-  10:263,target 7
-  9:257 reduce
   7:260 reduce
   7:259 reduce
-  5:262 reduce
-  9:258 reduce
-  7:261 reduce
-  7:257,target 9
-  5:263 reduce
-  5:260,target 11
-  5:259,target 11
+  3:264 goto
+  7:257,target 7
   0:0 reduce
-  3:262,target 9
-  9:260 reduce
-  9:259 reduce
-  7:262 reduce
-  9:261 reduce
-  7:263 reduce
-  3:267 goto
-  9:262 reduce
+  5:259,target 8
+  5:260,target 8
   0:259,target 4
   0:260,target 4
-  9:263 reduce
-  8:261,target 6
-  6:263,target 8
   4:0 reduce
-  10:262,target 7
   3:0,target 2
-  5:258,target 11
-  3:261,target 8
+  5:258,target 8
   8:0 reduce
-  10:0 reduce
   0:258,target 4
-  8:260,target 6
-  8:259,target 6
-  6:262,target 8
-  10:261,target 7
-  5:257,target 11
+  8:260,target 5
+  8:259,target 5
   3:259,target 6
   3:260,target 7
-  9:263,target 10
+  5:257,target 8
   4:0,target 3
-  11:257 reduce
-  11:258 reduce
   0:257,target 4
   1:0 accept
-  11:260 reduce
-  11:259 reduce
-  8:258,target 6
-  6:261,target 8
-  11:261 reduce
-  11:262 reduce
-  10:260,target 7
-  10:259,target 7
-  11:263 reduce
+  8:258,target 5
   3:258,target 5
   5:0 reduce
 }
 
 array set tiff::rules {
-  9,l 267
-  11,l 267
-  2,l 265
-  6,l 267
-  3,l 265
-  7,l 267
-  0,l 268
-  4,l 266
-  8,l 267
-  10,l 267
-  1,l 264
-  5,l 266
+  2,l 262
+  6,l 264
+  3,l 262
+  7,l 264
+  0,l 265
+  4,l 263
+  8,l 264
+  1,l 261
+  5,l 263
 }
 
 array set tiff::rules {
@@ -241,112 +154,88 @@ array set tiff::rules {
   0,dc 1
   8,dc 1
   3,dc 2
-  10,dc 1
   6,dc 1
   1,dc 1
-  9,dc 1
   4,dc 0
-  11,dc 1
   7,dc 1
   2,dc 1
 }
 
 array set tiff::rules {
-  7,line 37
-  10,line 40
-  4,line 32
-  1,line 25
-  9,line 39
-  6,line 36
-  3,line 29
-  8,line 38
-  11,line 41
-  5,line 33
-  2,line 28
+  7,line 33
+  4,line 28
+  1,line 21
+  6,line 32
+  3,line 25
+  8,line 34
+  5,line 29
+  2,line 24
 }
 
 array set tiff::lr1_table {
-  0 {{0 0 0} {1 0 0} {2 0 0} {3 0 0} {4 {0 257 258 259 260 261 262 263} 0} {5 {0 257 258 259 260 261 262 263} 0}}
+  0 {{0 0 0} {1 0 0} {2 0 0} {3 0 0} {4 {0 257 258 259 260} 0} {5 {0 257 258 259 260} 0}}
   1 {{0 0 1}}
   2 {{1 0 1}}
-  3 {{2 0 1} {3 0 1} {5 {0 257 258 259 260 261 262 263} 1} {6 {0 257 258 259 260 261 262 263} 0} {7 {0 257 258 259 260 261 262 263} 0} {8 {0 257 258 259 260 261 262 263} 0} {9 {0 257 258 259 260 261 262 263} 0} {10 {0 257 258 259 260 261 262 263} 0} {11 {0 257 258 259 260 261 262 263} 0}}
-  0,trans {{264 1} {265 2} {266 3}}
+  3 {{2 0 1} {3 0 1} {5 {0 257 258 259 260} 1} {6 {0 257 258 259 260} 0} {7 {0 257 258 259 260} 0} {8 {0 257 258 259 260} 0}}
+  0,trans {{261 1} {262 2} {263 3}}
   4 {{3 0 2}}
   1,trans {}
-  5 {{11 {0 257 258 259 260 261 262 263} 1}}
+  5 {{8 {0 257 258 259 260} 1}}
   2,trans {}
-  6 {{8 {0 257 258 259 260 261 262 263} 1}}
-  3,trans {{257 4} {258 5} {259 6} {260 7} {261 8} {262 9} {263 10} {267 11}}
-  7 {{9 {0 257 258 259 260 261 262 263} 1}}
+  6 {{6 {0 257 258 259 260} 1}}
+  3,trans {{257 4} {258 5} {259 6} {260 7} {264 8}}
+  7 {{7 {0 257 258 259 260} 1}}
   4,trans {}
-  8 {{6 {0 257 258 259 260 261 262 263} 1}}
+  8 {{5 {0 257 258 259 260} 2}}
   5,trans {}
-  10 {{7 {0 257 258 259 260 261 262 263} 1}}
-  9 {{10 {0 257 258 259 260 261 262 263} 1}}
   6,trans {}
-  11 {{5 {0 257 258 259 260 261 262 263} 2}}
   7,trans {}
   8,trans {}
-  10,trans {}
-  9,trans {}
-  11,trans {}
 }
 
 array set tiff::token_id_table {
-  264,line 24
-  265,title {}
-  261,line 14
-  257,t 0
-  257,line 7
-  262,t 0
-  259,title MASK
-  260,title NATIVE
-  266,t 1
-  error error
-  264,title {}
-  266,line 31
-  268,title {}
-  error,line 19
-  258,t 0
-  263,line 16
-  error,title {}
-  263,t 0
-  259,line 12
-  260,line 13
-  258,title AUTO
-  267,t 1
-  263,title SLICE
-  268,line 42
-  267,title {}
-  257 STRING_
-  258 AUTO_
-  259,t 0
-  259 MASK_
-  260 NATIVE_
-  260,t 0
-  261 NEW_
-  265,line 27
-  262 PHOTO_
-  263 SLICE_
-  257,title string
-  264 command
-  264,t 1
-  265 tiff
-  262,line 15
-  266 opts
-  267 opt
-  268,t 1
-  268 start'
-  262,title PHOTO
-  0 {$}
+  264,line 31
+  262,title {}
   0,t 0
+  0 {$}
+  263,title {}
+  264,title {}
   error,t 0
+  error error
+  265,title {}
   258,line 11
-  266,title {}
-  261,t 0
-  267,line 35
+  261,line 20
+  error,line 16
+  257 STRING_
+  257,t 0
+  263,line 27
+  258 MASK_
+  258,t 0
+  error,title {}
+  260,t 0
+  260 SLICE_
+  259 NEW_
+  259,t 0
+  265,line 35
+  261,t 1
+  261 command
+  262,t 1
+  262 tiff
+  257,line 7
+  263,t 1
+  263 opts
+  264,t 1
+  264 opt
+  260,line 13
+  257,title string
+  259,line 12
   265,t 1
-  261,title NEW
+  265 start'
+  258,title MASK
+  262,line 23
+  260,title SLICE
+  259,title NEW
+  261,title {}
 }
 
 proc tiff::yyparse {} {
@@ -450,9 +339,6 @@ proc tiff::yyparse {} {
                     6 { CreateFrame; set _ {} }
                     7 { set _ slice }
                     8 { set _ mask }
-                    9 { set _ native }
-                    10 { set _ photo }
-                    11 { set _ auto }
                 }
                 unsetupvalues $dc
                 # pop off tokens from the stack if normal rule
